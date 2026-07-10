@@ -25,6 +25,7 @@ CodeDNA MCP 服务是 Codex 的子进程，不能反向枚举或强制调用宿�
 - 不让 CodeDNA MCP 子进程直接控制其他宿主插件。
 - 不承诺所有输入都能完成，也不把未执行的步骤报告为已完成。
 - 不在每个任务中调用所有插件；所有插件是候选池，只有相关能力进入路线。
+- 不从 GitHub 盲目复制代码。候选实现必须经过许可证、维护状态、依赖、适配成本和安全性检查，再由 Codex 决定复用方式。
 
 ## 兼容性与结构约束
 
@@ -105,11 +106,14 @@ interface CapabilityDescriptor {
 }
 
 interface CapabilityRouteStep {
+  stage: "research" | "design" | "implementation" | "validation" | "presentation";
   capability_id?: string;
   required_capability: string;
-  purpose: string;
+  why_this_capability: string;
+  host_execution_prompt: string;
   inputs: string[];
   expected_output: string;
+  result_review: string;
   fallback?: string;
 }
 
@@ -117,13 +121,22 @@ interface CapabilityRoute {
   selected_capabilities: string[];
   steps: CapabilityRouteStep[];
   unmet_requirements: string[];
+  install_suggestions: Array<{ capability: string; reason: string }>;
   host_must_execute: true;
 }
 ```
 
 Codex 宿主从当前会话暴露的技能、MCP 工具、应用和内置工具构造 `available_capabilities`。CodeDNA 对描述进行语义匹配并生成路线。如果宿主没有提供能力目录，CodeDNA 返回抽象能力需求，例如“本地文件读取”“归档解包”“二进制静态分析”，由宿主做最终解析。
 
-CodeDNA 不声称自己调用了其他插件。每个路线步骤都由宿主执行并产生真实工具结果。
+CodeDNA 不声称自己调用了其他插件。每个路线步骤都由宿主执行并产生真实工具结果。路线不是简单的插件名单，而是按阶段给出调用原因、可直接交给 Codex 的执行提示、预期产物、回传复核要求和备用路线。
+
+初始能力路由至少识别以下组合：
+
+- UI 设计与美化：Product Design、ImageGen 或 Figma 类能力负责设计探索和视觉资产，Codex 负责实现，Computer Use 或浏览器能力负责真实界面验证。
+- 桌面操作与验收：Computer Use 负责操作本地应用和记录可见结果，CodeDNA 复核证据是否满足验收标准。
+- 网站构建与发布：前端设计能力负责设计方向，Codex 负责代码，Sites 类能力负责预览或发布，浏览器能力负责最终检查。
+- GitHub 参考实现：GitHub 能力负责搜索、读取和比较候选仓库；Codex 检查许可证、活跃度、依赖、适配成本和安全风险后再选择复用、改写或放弃。
+- 当前会话缺少所需插件：CodeDNA 返回安装建议和原因，由 Codex 宿主使用可用的安装建议机制或提供降级路线。
 
 ### 工作流集成
 
@@ -143,8 +156,10 @@ CodeDNA 不声称自己调用了其他插件。每个路线步骤都由宿主执
 2. 扫描项目并生成 Requirement Strand、Analysis Strand 和 Pairing Result。
 3. 使用研究意图、分析结果和能力目录生成能力路线。
 4. 将研究意图和能力路线编译进 Codex Execution Brief。
-5. Codex 宿主按顺序调用相关能力。
-6. CodeDNA 对最终 diff、输出和验证证据执行现有复核流程。
+5. 用户确认方案后，Codex 宿主按路线阶段和顺序调用相关能力。
+6. 每个插件结果作为下一步骤输入；失败时使用备用路线或重新路由。
+7. CodeDNA 对设计产物、候选代码、最终 diff、运行结果和验证证据执行现有复核流程。
+8. 复核不通过时生成修复任务并重新进入相关阶段，直到交付或明确报告不可完成部分。
 
 `CodexExecutionBrief` 增加 `authorization_mode`、`research_intent` 和 `capability_route`。Markdown 只展示紧凑路线，不重复输出完整内部对象。
 
@@ -156,6 +171,8 @@ CodeDNA 不声称自己调用了其他插件。每个路线步骤都由宿主执
 - 不询问重复的授权问题。
 - 从当前会话能力中选择所有相关插件，而不是调用全部插件。
 - 使用 CodeDNA 路线作为建议，由宿主结合实际工具可用性执行。
+- 方案确认后，按每个路线步骤的 `host_execution_prompt` 主动调用对应插件，不要求用户再次指定插件名称。
+- 将插件输出回传到 CodeDNA 的现有评审或修复链路，再决定继续、修复、换插件或降级。
 - 宿主拒绝或缺少能力时，继续完成可执行部分并报告精确阻塞点。
 
 ## 状态与错误处理
@@ -194,6 +211,9 @@ CodeDNA 不声称自己调用了其他插件。每个路线步骤都由宿主执
 - CodeDNA 始终保留原始请求和真实动作。
 - 本地研究请求默认不重复询问授权。
 - 所有已安装能力可进入候选池，但输出只包含任务相关能力。
+- 每个能力步骤包含阶段、调用原因、宿主执行提示、预期产物、回传复核要求和备用路线。
+- UI、桌面控制、网站和 GitHub 场景能组合多个相关插件形成连续交付链路。
+- GitHub 候选代码在呈现或复用前经过许可证、维护状态、依赖、适配成本和安全性检查。
 - MCP 服务不声称或模拟宿主插件调用。
 - Codex 宿主可直接按路线执行，并能对缺失能力进行降级。
 - 无法执行的步骤有精确原因，未执行内容不会被标记为完成。
