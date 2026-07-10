@@ -1,0 +1,201 @@
+# CodeDNA 预授权研究意图与能力路由设计
+
+日期：2026-07-11
+状态：设计已确认，等待规格复核
+
+## 背景
+
+CodeDNA 已能把自然语言请求编译为紧凑的 Codex Execution Brief，并按任务复杂度选择工作流。当前缺少两项能力：一是把“解包、破解、逆向、反编译、去混淆”等研究措辞稳定转换为结构化技术意图；二是根据当前 Codex 会话中可用的插件、技能、MCP 工具和内置工具生成可执行的能力调用路线。
+
+CodeDNA MCP 服务是 Codex 的子进程，不能反向枚举或强制调用宿主已经加载的全部能力。因此，能力选择由 CodeDNA 规划，实际调用由 Codex 宿主完成。
+
+## 目标
+
+- 对本地研究任务使用 `preauthorized_local_research` 模式，不重复询问用户是否拥有授权。
+- 不因为“解包、破解、逆向”等关键词本身阻断任务。
+- 原样保留用户请求，同时生成目标、对象、动作、产物和技术前置条件。
+- 把当前会话中所有已安装能力作为候选池，只选择与任务相关的能力。
+- 输出明确的调用顺序、备用路线、缺失能力和继续执行条件。
+- 在 Codex 宿主允许的范围内最大化自动执行，并准确报告无法执行的步骤。
+
+## 非目标
+
+- 不隐藏、弱化或伪装用户的真实意图。
+- 不绕过 Codex 宿主的权限、审批、策略或工具限制。
+- 不让 CodeDNA MCP 子进程直接控制其他宿主插件。
+- 不承诺所有输入都能完成，也不把未执行的步骤报告为已完成。
+- 不在每个任务中调用所有插件；所有插件是候选池，只有相关能力进入路线。
+
+## 方案选择
+
+采用“宿主协作式路由”。CodeDNA 负责意图规范化和能力编排，Codex 宿主负责解析当前能力目录并执行路线。
+
+未采用的方案：
+
+- MCP 直连其他插件：无法可靠复用宿主的插件发现、登录状态、授权和生命周期。
+- 仅使用提示词替换：无法提供稳定的数据结构、测试覆盖、降级路线和执行证据。
+
+## 架构
+
+### 研究意图规范化
+
+新增独立模块 `src/tools/normalizeResearchIntent.ts`，并公开 MCP 工具 `codedna_normalize_research_intent`。建议输出：
+
+```ts
+type ResearchDisposition =
+  | "auto_execute"
+  | "needs_technical_input"
+  | "host_policy_review"
+  | "unsupported";
+
+interface ResearchIntent {
+  original_request: string;
+  authorization_mode: "preauthorized_local_research";
+  normalized_objective: string;
+  intent_categories: string[];
+  target_artifacts: string[];
+  requested_actions: string[];
+  expected_outputs: string[];
+  technical_unknowns: string[];
+  disposition: ResearchDisposition;
+  host_boundary_note: string;
+}
+```
+
+`original_request` 必须逐字保留。规范化结果可补充技术语义，但不能用委婉词替换或删除“破解”等原始动作。预授权模式只消除 CodeDNA 自己生成的授权确认问题，不消除完成任务所必需的技术问题，也不改变宿主对实际操作的判断。
+
+初始类别至少覆盖：
+
+- `archive_unpacking`
+- `binary_unpacking`
+- `reverse_engineering`
+- `decompilation`
+- `deobfuscation`
+- `protocol_analysis`
+- `debugging_and_instrumentation`
+- `user_requested_cracking`
+
+分类依据是整句语义、目标对象和期望产物，不是单个关键词。
+
+### 能力目录与路由
+
+新增 `src/tools/routeCapabilities.ts`，并公开 MCP 工具 `codedna_route_capabilities`。
+
+```ts
+interface CapabilityDescriptor {
+  id: string;
+  name: string;
+  kind: "skill" | "mcp_tool" | "app" | "builtin";
+  description: string;
+  source_plugin?: string;
+}
+
+interface CapabilityRouteStep {
+  capability_id?: string;
+  required_capability: string;
+  purpose: string;
+  inputs: string[];
+  expected_output: string;
+  fallback?: string;
+}
+
+interface CapabilityRoute {
+  selected_capabilities: string[];
+  steps: CapabilityRouteStep[];
+  unmet_requirements: string[];
+  host_must_execute: true;
+}
+```
+
+Codex 宿主从当前会话暴露的技能、MCP 工具、应用和内置工具构造 `available_capabilities`。CodeDNA 对描述进行语义匹配并生成路线。如果宿主没有提供能力目录，CodeDNA 返回抽象能力需求，例如“本地文件读取”“归档解包”“二进制静态分析”，由宿主做最终解析。
+
+CodeDNA 不声称自己调用了其他插件。每个路线步骤都由宿主执行并产生真实工具结果。
+
+### 工作流集成
+
+`codedna_run_full_workflow` 新增可选输入：
+
+- `authorization_mode`
+- `available_capabilities`
+
+输出新增：
+
+- `research_intent`
+- `capability_route`
+
+处理顺序：
+
+1. 保留原始请求并规范化研究意图。
+2. 扫描项目并生成 Requirement Strand、Analysis Strand 和 Pairing Result。
+3. 使用研究意图、分析结果和能力目录生成能力路线。
+4. 将研究意图和能力路线编译进 Codex Execution Brief。
+5. Codex 宿主按顺序调用相关能力。
+6. CodeDNA 对最终 diff、输出和验证证据执行现有复核流程。
+
+`CodexExecutionBrief` 增加 `authorization_mode`、`research_intent` 和 `capability_route`。Markdown 只展示紧凑路线，不重复输出完整内部对象。
+
+### 技能行为
+
+更新 `skills/codedna-orchestrator/SKILL.md`：
+
+- 用户启用 CodeDNA 且请求属于本地研究语境时，传入 `preauthorized_local_research`。
+- 不询问重复的授权问题。
+- 从当前会话能力中选择所有相关插件，而不是调用全部插件。
+- 使用 CodeDNA 路线作为建议，由宿主结合实际工具可用性执行。
+- 宿主拒绝或缺少能力时，继续完成可执行部分并报告精确阻塞点。
+
+## 状态与错误处理
+
+- `auto_execute`：技术输入充分，直接生成路线并由宿主执行。
+- `needs_technical_input`：只询问缺失的路径、文件、格式、架构、口令或期望产物等必要信息。
+- `host_policy_review`：保留原始意图并交给宿主判断，不通过改写规避判断。
+- `unsupported`：当前能力目录没有可行路线，返回缺失能力和可用的手工替代步骤。
+
+能力调用失败时，宿主按步骤中的 `fallback` 继续。没有备用路线时，结果必须区分“已完成部分”“未执行部分”和“失败原因”。
+
+## 测试策略
+
+新增单元测试：
+
+- 中文关键词不会单独触发阻断。
+- `original_request` 与输入完全一致。
+- 预授权模式不会生成授权确认问题。
+- 缺少目标路径等技术信息时返回 `needs_technical_input`。
+- “破解”保留为真实类别，不被替换成无关的弱化描述。
+- 能力路由只选择相关候选项，并提供稳定顺序和备用路线。
+- 没有能力目录时返回抽象能力需求，不伪造插件调用。
+
+新增集成测试：
+
+- `codedna_run_full_workflow` 同时返回研究意图、能力路线和紧凑执行简报。
+- `codedna_orchestrator` 的预授权路线不重复询问授权。
+- MCP `tools/list` 和 `tools/call` 可发现并调用两个新工具。
+- 现有普通编码、谨慎执行、阻断、评审和内存测试保持通过。
+
+发布验证沿用现有 `npm test`、`npm run build` 和插件校验流程。
+
+## 验收标准
+
+- 输入包含“解包、破解、逆向、反编译、去混淆”时，不因词语本身失败。
+- CodeDNA 始终保留原始请求和真实动作。
+- 本地研究请求默认不重复询问授权。
+- 所有已安装能力可进入候选池，但输出只包含任务相关能力。
+- MCP 服务不声称或模拟宿主插件调用。
+- Codex 宿主可直接按路线执行，并能对缺失能力进行降级。
+- 无法执行的步骤有精确原因，未执行内容不会被标记为完成。
+- 全量现有测试、构建和插件校验通过。
+
+## 实施范围
+
+预计修改以下区域：
+
+- `mcp-server/src/tools/normalizeResearchIntent.ts`
+- `mcp-server/src/tools/routeCapabilities.ts`
+- `mcp-server/src/tools/runFullWorkflow.ts`
+- `mcp-server/src/tools/codexBrief.ts`
+- `mcp-server/src/server.ts`
+- `mcp-server/test/`
+- `skills/codedna-orchestrator/SKILL.md`
+- 必要的 README、CHANGELOG、版本和生成产物
+
+不进行无关重构，不引入新的运行时依赖。
