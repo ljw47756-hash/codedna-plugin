@@ -3,6 +3,8 @@ import type { PairingResult } from "../types/pairingResult.js";
 import type { ProjectProfile } from "../types/projectProfile.js";
 import type { RequirementStrand } from "../types/requirementStrand.js";
 import { uniqueStrings } from "./common.js";
+import type { ResearchIntent } from "./normalizeResearchIntent.js";
+import type { CapabilityRoute } from "./routeCapabilities.js";
 
 export type WorkflowRoute = "tiny" | "simple" | "normal" | "complex" | "high_risk" | "review_only" | "plan_only" | "blocked";
 
@@ -20,6 +22,8 @@ export interface CodexExecutionBrief {
   verification: string[];
   review_gate: string;
   markdown: string;
+  research_intent?: ResearchIntent;
+  capability_route?: CapabilityRoute;
 }
 
 export function compileCodexExecutionBrief(input: {
@@ -27,6 +31,8 @@ export function compileCodexExecutionBrief(input: {
   analysis: AnalysisStrand;
   pairing: PairingResult;
   project_profile?: ProjectProfile;
+  research_intent?: ResearchIntent;
+  capability_route?: CapabilityRoute;
 }): CodexExecutionBrief {
   const objective = compact(input.requirement.core_goal || input.requirement.original_request, 220);
   const executionMode = input.pairing.execution_level;
@@ -43,6 +49,26 @@ export function compileCodexExecutionBrief(input: {
     intent_type: intentType
   });
   const reviewGate = reviewGateFor(executionMode, route.workflow_route, intentType);
+  const researchSection = input.research_intent
+    ? [
+        "Research Intent:",
+        `- Authorization: ${input.research_intent.authorization_mode}`,
+        `- Categories: ${input.research_intent.intent_categories.join(", ") || "none"}`,
+        `- Disposition: ${input.research_intent.disposition}`
+      ]
+    : [];
+  const routeSection = input.capability_route
+    ? [
+        "Capability Route:",
+        ...input.capability_route.steps.flatMap((step, index) => [
+          `${index + 1}. [${step.stage}] ${step.required_capability}${step.capability_id ? ` via ${step.capability_id}` : " via host resolution"}`,
+          `   Why: ${step.why_this_capability}`,
+          `   Host Prompt: ${step.host_execution_prompt}`,
+          `   Expected: ${step.expected_output}`,
+          `   Review: ${step.result_review}`
+        ])
+      ]
+    : [];
 
   const markdown = [
     "# Codex Execution Brief",
@@ -65,6 +91,10 @@ export function compileCodexExecutionBrief(input: {
     "Verification:",
     bullets(verification),
     "",
+    ...researchSection,
+    ...(researchSection.length ? [""] : []),
+    ...routeSection,
+    ...(routeSection.length ? [""] : []),
     "Review Gate:",
     `- ${reviewGate}`
   ].join("\n");
@@ -80,7 +110,9 @@ export function compileCodexExecutionBrief(input: {
     execution_steps: executionSteps,
     verification,
     review_gate: reviewGate,
-    markdown
+    markdown,
+    ...(input.research_intent ? { research_intent: input.research_intent } : {}),
+    ...(input.capability_route ? { capability_route: input.capability_route } : {})
   };
 }
 

@@ -6,12 +6,16 @@ import type { ProjectProfile } from "../types/projectProfile.js";
 import type { RequirementStrand } from "../types/requirementStrand.js";
 import { compileCodexExecutionBrief } from "./codexBrief.js";
 import { uniqueStrings } from "./common.js";
+import type { ResearchIntent } from "./normalizeResearchIntent.js";
+import type { CapabilityRoute } from "./routeCapabilities.js";
 
 export interface GenerateTaskPackInput {
   requirement_strand: RequirementStrand;
   analysis_strand: AnalysisStrand;
   pairing_result: PairingResult;
   project_profile?: ProjectProfile;
+  research_intent?: ResearchIntent;
+  capability_route?: CapabilityRoute;
   save?: boolean;
 }
 
@@ -66,7 +70,9 @@ function renderTaskPack(input: GenerateTaskPackInput, taskId: string): string {
     requirement,
     analysis,
     pairing,
-    project_profile: input.project_profile
+    project_profile: input.project_profile,
+    research_intent: input.research_intent,
+    capability_route: input.capability_route
   });
   return `# ${isBlocked(pairing) ? "CodeDNA Clarification Pack" : "Codex Task Pack"}
 
