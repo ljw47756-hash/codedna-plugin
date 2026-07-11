@@ -1,5 +1,5 @@
 import type { AnalysisStrand } from "../types/analysisStrand.js";
-import type { ResearchIntent } from "./normalizeResearchIntent.js";
+import { isResearchRequest, normalizeResearchIntent, type ResearchIntent } from "./normalizeResearchIntent.js";
 
 export interface CapabilityDescriptor {
   id: string;
@@ -51,7 +51,8 @@ const aliases: Record<string, string[]> = {
 };
 
 export function routeCapabilities(input: RouteCapabilitiesInput): CapabilityRoute {
-  const requirements = requiredCapabilities(input);
+  const researchIntent = researchIntentFor(input);
+  const requirements = requiredCapabilities(input, researchIntent);
   const catalog = input.available_capabilities ?? [];
   const selected: string[] = [];
   const unmet: string[] = [];
@@ -67,7 +68,7 @@ export function routeCapabilities(input: RouteCapabilitiesInput): CapabilityRout
       required_capability: required,
       why_this_capability: reasonFor(required),
       host_execution_prompt: `Use ${match?.name ?? required} to ${promptFor(required)} Objective: ${input.objective}`,
-      inputs: input.research_intent?.target_artifacts.length ? input.research_intent.target_artifacts : [input.objective],
+      inputs: researchIntent?.target_artifacts.length ? researchIntent.target_artifacts : [input.objective],
       expected_output: `Evidence produced by ${required}.`,
       result_review: `Return the ${required} result to CodeDNA and verify it against the objective before continuing.`,
       fallback: `Use an available Codex built-in equivalent or report that ${required} is unavailable.`
@@ -83,24 +84,34 @@ export function routeCapabilities(input: RouteCapabilitiesInput): CapabilityRout
   };
 }
 
-function requiredCapabilities(input: RouteCapabilitiesInput): string[] {
+function researchIntentFor(input: RouteCapabilitiesInput): ResearchIntent | undefined {
+  if (input.research_intent) return input.research_intent;
+  if (!input.objective.trim()) return undefined;
+  const normalized = normalizeResearchIntent({ request: input.objective });
+  return isResearchRequest(input.objective) || normalized.target_artifacts.length ? normalized : undefined;
+}
+
+function requiredCapabilities(input: RouteCapabilitiesInput, researchIntent: ResearchIntent | undefined): string[] {
   const values: string[] = [];
-  const categories = input.research_intent?.intent_categories ?? [];
-  if (input.research_intent) values.push("local file inspection");
+  const categories = researchIntent?.intent_categories ?? [];
+  if (researchIntent) values.push("local file inspection");
   if (categories.some((item) => item.includes("unpacking"))) values.push("archive or binary unpacking");
   if (categories.some((item) => ["reverse_engineering", "decompilation", "deobfuscation", "user_requested_cracking"].includes(item))) {
     values.push("binary static analysis");
   }
-  if (/github|pull request|\bpr\b|issue|鍙傝€冧唬鐮亅鍙傝€冨疄鐜皘reference implementation/iu.test(input.objective)) values.push("github code discovery");
-  if (/鍙傝€冧唬鐮亅鍙傝€冨疄鐜皘reference implementation/iu.test(input.objective)) values.push("code implementation");
-  if (/\bui\b|\bux\b|interface|椤甸潰|鐣岄潰|璁捐|缇庡寲|polish/iu.test(input.objective)) {
+  if (/github|pull request|\bpr\b|issue|参考代码|参考实现|reference implementation/iu.test(input.objective)) values.push("github code discovery");
+  if (/参考代码|参考实现|reference implementation/iu.test(input.objective)) values.push("code implementation");
+  if (/\bui\b|\bux\b|interface|页面|界面|设计|美化|polish/iu.test(input.objective)) {
     values.push("product design", "code implementation", "desktop UI validation");
   }
-  if (/deploy|hosting|鍙戝竷缃戠珯|閮ㄧ讲缃戠珯|host website/iu.test(input.objective)) values.push("website hosting");
-  if (/browser|chrome|缃戦〉|娴忚鍣?/iu.test(input.objective)) values.push("browser control");
-  if (/generate image|image generation|鐢熸垚鍥剧墖|鍥惧儚鐢熸垚/iu.test(input.objective)) values.push("image generation");
+  if (/deploy|hosting|发布网站|部署网站|host website/iu.test(input.objective)) values.push("website hosting");
+  if (/browser|chrome|网页|浏览器/iu.test(input.objective)) values.push("browser control");
+  if (/generate image|image generation|生成图片|图像生成/iu.test(input.objective)) values.push("image generation");
   if (input.analysis_strand?.test_plan.length) values.push("project testing");
-  return [...new Set(values)];
+  return [...new Set(values)]
+    .map((required, index) => ({ required, index }))
+    .sort((left, right) => stageOrder(stageFor(left.required)) - stageOrder(stageFor(right.required)) || left.index - right.index)
+    .map(({ required }) => required);
 }
 
 function stageFor(required: string): CapabilityRouteStep["stage"] {
@@ -111,12 +122,16 @@ function stageFor(required: string): CapabilityRouteStep["stage"] {
   return "research";
 }
 
+function stageOrder(stage: CapabilityRouteStep["stage"]): number {
+  return ["research", "design", "implementation", "validation", "presentation"].indexOf(stage);
+}
+
 function reasonFor(required: string): string {
   const reasons: Record<string, string> = {
     "product design": "A design-specialized capability can produce a clearer UI direction before Codex edits implementation files.",
     "code implementation": "Codex must convert the approved design or selected reference into scoped repository changes.",
     "desktop UI validation": "Visible interaction must be checked in the real application after implementation.",
-    "github code discovery": "Candidate implementations can reduce rework when Codex checks relevance, license, maintenance, dependencies, and security before reuse.",
+    "github code discovery": "Candidate implementations can reduce rework when Codex checks relevance, license, maintenance, dependencies, adaptation cost, and security before reuse.",
     "website hosting": "A hosted or preview URL makes the final result inspectable.",
     "image generation": "Purpose-built visual assets can improve the result when the task needs original bitmap media."
   };
@@ -124,7 +139,7 @@ function reasonFor(required: string): string {
 }
 
 function promptFor(required: string): string {
-  if (required === "github code discovery") return "find relevant candidate code, then report license, maintenance, dependency, adaptation, and security findings before reuse.";
+  if (required === "github code discovery") return "find relevant candidate code, then report license, maintenance, dependencies, adaptation cost, and security findings before reuse.";
   if (required === "product design") return "produce a concrete design direction and implementation-ready visual requirements.";
   if (required === "code implementation") return "implement the approved route in the repository, run focused checks, and return the diff and verification evidence.";
   if (required === "desktop UI validation") return "exercise the implemented UI and capture visible verification evidence.";
@@ -134,7 +149,17 @@ function promptFor(required: string): string {
 function bestMatch(required: string, catalog: CapabilityDescriptor[]): CapabilityDescriptor | undefined {
   const terms = aliases[required] ?? required.toLowerCase().split(/\s+/);
   return catalog
-    .map((item) => ({ item, score: terms.filter((term) => `${item.name} ${item.description} ${item.source_plugin ?? ""}`.toLowerCase().includes(term)).length }))
+    .map((item) => ({ item, score: terms.filter((term) => hasAliasPhrase(item, term)).length }))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => right.score - left.score || left.item.id.localeCompare(right.item.id))[0]?.item;
+}
+
+function hasAliasPhrase(item: CapabilityDescriptor, alias: string): boolean {
+  const phrase = tokens(alias);
+  const candidate = tokens(`${item.id} ${item.name} ${item.description} ${item.source_plugin ?? ""}`);
+  return phrase.length > 0 && candidate.some((_, index) => phrase.every((token, offset) => candidate[index + offset] === token));
+}
+
+function tokens(value: string): string[] {
+  return value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }

@@ -14,7 +14,7 @@ const capabilities = [
 ];
 
 test("selects only relevant installed capabilities for local binary research", () => {
-  const intent = normalizeResearchIntent({ request: "瑙ｅ寘 C:\\lab\\sample.exe 骞堕€嗗悜鍒嗘瀽銆?" });
+  const intent = normalizeResearchIntent({ request: "解包 C:\\lab\\sample.exe 并逆向分析。" });
   const route = routeCapabilities({ objective: intent.normalized_objective, research_intent: intent, available_capabilities: capabilities });
 
   assert.deepEqual(route.selected_capabilities, ["builtin:shell"]);
@@ -25,7 +25,7 @@ test("selects only relevant installed capabilities for local binary research", (
 });
 
 test("returns abstract requirements when the host supplies no catalog", () => {
-  const intent = normalizeResearchIntent({ request: "閫嗗悜 C:\\lab\\sample.bin 骞惰緭鍑哄垎鏋愭姤鍛娿€?" });
+  const intent = normalizeResearchIntent({ request: "逆向 C:\\lab\\sample.bin 并输出分析报告。" });
   const route = routeCapabilities({ objective: intent.normalized_objective, research_intent: intent });
 
   assert.equal(route.selected_capabilities.length, 0);
@@ -33,9 +33,67 @@ test("returns abstract requirements when the host supplies no catalog", () => {
   assert.ok(route.steps.every((step) => step.capability_id === undefined));
 });
 
+test("routes objective-only local inspection through the Task 1 normalizer", () => {
+  const route = routeCapabilities({ objective: "Inspect C:\\lab\\sample.exe", available_capabilities: capabilities });
+
+  assert.deepEqual(route.selected_capabilities, ["builtin:shell"]);
+  assert.deepEqual(route.steps.map((step) => step.required_capability), ["local file inspection"]);
+});
+
+test("adds unpacking and static-analysis requirements for objective-only binary research", () => {
+  const route = routeCapabilities({ objective: "Unpack C:\\lab\\sample.exe and reverse engineer it", available_capabilities: capabilities });
+
+  assert.deepEqual(route.selected_capabilities, ["builtin:shell"]);
+  assert.deepEqual(route.steps.map((step) => step.required_capability), [
+    "local file inspection",
+    "archive or binary unpacking",
+    "binary static analysis"
+  ]);
+});
+
+test("uses deterministic ID tie-breaking and lists a selected capability once", () => {
+  const shellCatalog = [
+    { id: "z-shell", name: "Shell", kind: "builtin" as const, description: "Run terminal commands." },
+    { id: "a-shell", name: "Shell", kind: "builtin" as const, description: "Run terminal commands." },
+    { id: "a-shell", name: "Shell duplicate", kind: "builtin" as const, description: "Run terminal commands." }
+  ];
+  const route = routeCapabilities({ objective: "Unpack C:\\lab\\sample.exe and reverse engineer it", available_capabilities: shellCatalog });
+
+  assert.deepEqual(route.selected_capabilities, ["a-shell"]);
+  assert.equal(new Set(route.steps.map((step) => step.required_capability)).size, route.steps.length);
+});
+
+test("does not route browser control to a tempting website descriptor", () => {
+  const route = routeCapabilities({
+    objective: "Use a browser to verify the page",
+    available_capabilities: [{ id: "sites", name: "Sites", kind: "skill", description: "Build, preview, and host websites." }]
+  });
+
+  assert.deepEqual(route.selected_capabilities, []);
+  assert.deepEqual(route.unmet_requirements, ["browser control"]);
+  assert.deepEqual(route.install_suggestions, [{ capability: "browser control", reason: "browser control is required to produce evidence for this task." }]);
+  assert.match(route.steps[0].fallback ?? "", /browser control is unavailable/);
+});
+
+test("routes GitHub reference discovery before staged UI work with complete audit wording", () => {
+  const route = routeCapabilities({
+    objective: "Find a GitHub reference implementation, then redesign and polish the UI",
+    available_capabilities: capabilities
+  });
+
+  assert.deepEqual(route.selected_capabilities, ["github:repo", "product-design", "codex:host", "computer-use"]);
+  assert.deepEqual(route.steps.map((step) => step.stage), ["research", "design", "implementation", "validation"]);
+  const githubStep = route.steps[0];
+  for (const phrase of ["license", "maintenance", "dependencies", "adaptation cost", "security"]) {
+    assert.match(githubStep.why_this_capability, new RegExp(phrase));
+    assert.match(githubStep.host_execution_prompt, new RegExp(phrase));
+  }
+});
+
 test("can route an ordinary GitHub task when a host catalog is provided", () => {
   const route = routeCapabilities({ objective: "Review the current GitHub pull request", available_capabilities: capabilities });
   assert.deepEqual(route.selected_capabilities, ["github:repo"]);
+  assert.equal(route.selected_capabilities.includes("imagegen"), false);
 });
 
 test("builds a staged UI design and validation route", () => {
