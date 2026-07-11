@@ -17,6 +17,7 @@
 **/mcp-server/node_modules/
 **/mcp-server/data/
 /.npm/
+/.worktrees/
 
 # Local configuration and secrets
 .env
