@@ -242,7 +242,7 @@ test("direct and task-pack briefs render every capability route detail identical
   });
 });
 
-test("omits missing capability fallbacks from direct and embedded briefs", async () => {
+test("normalizes optional capability fallbacks in direct and embedded briefs", async () => {
   await withMemory(async (memory) => {
     const request = "Unpack C:\\lab\\sample.exe, reverse engineer it, and write a structured report.";
     const fixture = await createDeterministicFixture(memory, request);
@@ -250,10 +250,12 @@ test("omits missing capability fallbacks from direct and embedded briefs", async
       objective: fixture.requirement.core_goal,
       analysis_strand: fixture.analysis
     });
-    const steps = capabilityRoute.steps.map((step) => ({ ...step }));
-    assert.ok(steps.length >= 2);
+    const steps = capabilityRoute.steps.slice(0, 4).map((step) => ({ ...step }));
+    assert.equal(steps.length, 4);
     delete steps[0].fallback;
-    assert.ok(steps[1].fallback);
+    steps[1].fallback = "";
+    steps[2].fallback = "   \t";
+    steps[3].fallback = "  Use the shell fallback. \t";
     const routeWithOptionalFallback = { ...capabilityRoute, steps };
     const directBrief = compileCodexExecutionBrief({
       requirement: fixture.requirement,
@@ -269,17 +271,16 @@ test("omits missing capability fallbacks from direct and embedded briefs", async
       save: false
     }, memory);
     const embeddedBrief = extractEmbeddedCodexBrief(pack.codex_task_pack.markdown);
-    const expectedFallbackLines = steps.flatMap((step) =>
-      step.fallback ? [`   Fallback: ${step.fallback}`] : []
-    );
+    const expectedFallbackLines = ["   Fallback: Use the shell fallback."];
 
     assert.equal(embeddedBrief, directBrief.markdown);
     for (const markdown of [directBrief.markdown, embeddedBrief]) {
+      assert.doesNotMatch(markdown, /^   Fallback:[ \t]*$/m);
+      assert.doesNotMatch(markdown, /Fallback: undefined/);
       assert.deepEqual(
         markdown.split("\n").filter((line) => line.startsWith("   Fallback:")),
         expectedFallbackLines
       );
-      assert.doesNotMatch(markdown, /Fallback: undefined/);
     }
   });
 });
