@@ -242,6 +242,48 @@ test("direct and task-pack briefs render every capability route detail identical
   });
 });
 
+test("omits missing capability fallbacks from direct and embedded briefs", async () => {
+  await withMemory(async (memory) => {
+    const request = "Unpack C:\\lab\\sample.exe, reverse engineer it, and write a structured report.";
+    const fixture = await createDeterministicFixture(memory, request);
+    const capabilityRoute = routeCapabilities({
+      objective: fixture.requirement.core_goal,
+      analysis_strand: fixture.analysis
+    });
+    const steps = capabilityRoute.steps.map((step) => ({ ...step }));
+    assert.ok(steps.length >= 2);
+    delete steps[0].fallback;
+    assert.ok(steps[1].fallback);
+    const routeWithOptionalFallback = { ...capabilityRoute, steps };
+    const directBrief = compileCodexExecutionBrief({
+      requirement: fixture.requirement,
+      analysis: fixture.analysis,
+      pairing: fixture.pairing,
+      capability_route: routeWithOptionalFallback
+    });
+    const pack = await generateTaskPack({
+      requirement_strand: fixture.requirement,
+      analysis_strand: fixture.analysis,
+      pairing_result: fixture.pairing,
+      capability_route: routeWithOptionalFallback,
+      save: false
+    }, memory);
+    const embeddedBrief = extractEmbeddedCodexBrief(pack.codex_task_pack.markdown);
+    const expectedFallbackLines = steps.flatMap((step) =>
+      step.fallback ? [`   Fallback: ${step.fallback}`] : []
+    );
+
+    assert.equal(embeddedBrief, directBrief.markdown);
+    for (const markdown of [directBrief.markdown, embeddedBrief]) {
+      assert.deepEqual(
+        markdown.split("\n").filter((line) => line.startsWith("   Fallback:")),
+        expectedFallbackLines
+      );
+      assert.doesNotMatch(markdown, /Fallback: undefined/);
+    }
+  });
+});
+
 test("retains missing research target clarification without asking for authorization", async () => {
   await withMemory(async (memory) => {
     const result = await runFullWorkflow({
