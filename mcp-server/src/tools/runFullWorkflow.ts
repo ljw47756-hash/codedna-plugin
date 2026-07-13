@@ -140,6 +140,15 @@ export async function runFullWorkflow(
     );
     taskPackPath = pack.artifact_path;
   }
+  const workflowClarificationQuestions = clarificationQuestions(
+    pairingResult,
+    warnings,
+    parsed.requirement_strand,
+    analysis.analysis_strand
+  );
+  const researchClarificationQuestions = researchIntent?.technical_unknowns.length
+    ? uniqueStrings([...workflowClarificationQuestions, ...researchIntent.technical_unknowns])
+    : workflowClarificationQuestions;
 
   return {
     requirement_strand: parsed.requirement_strand,
@@ -150,7 +159,7 @@ export async function runFullWorkflow(
     task_pack_path: taskPackPath,
     codex_execution_brief: codexExecutionBrief,
     next_action: nextAction(pairingResult, mode),
-    clarification_questions: clarificationQuestions(pairingResult, warnings, parsed.requirement_strand, analysis.analysis_strand),
+    clarification_questions: researchClarificationQuestions,
     warnings: uniqueStrings(warnings),
     ...(researchIntent ? { research_intent: researchIntent } : {}),
     ...(capabilityRoute ? { capability_route: capabilityRoute } : {})

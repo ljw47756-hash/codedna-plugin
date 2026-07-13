@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { MemoryStore } from "../src/storage/memoryStore.js";
+import { compileCodexExecutionBrief } from "../src/tools/codexBrief.js";
 import { generateTaskPack } from "../src/tools/generateTaskPack.js";
 import { normalizeResearchIntent } from "../src/tools/normalizeResearchIntent.js";
 import { pairStrands } from "../src/tools/pairStrands.js";
@@ -21,6 +22,35 @@ async function withMemory<T>(fn: (memory: MemoryStore) => Promise<T>): Promise<T
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
+}
+
+async function createDeterministicFixture(memory: MemoryStore, request: string) {
+  const parsed = await parseRequirement({ request, save: false }, memory);
+  const analysis = await reverseAnalyze({ requirement_strand: parsed.requirement_strand, save: false }, memory);
+  const pairing = await pairStrands({
+    requirement_strand: parsed.requirement_strand,
+    analysis_strand: analysis.analysis_strand,
+    save: false
+  }, memory);
+  const createdAt = "2026-07-11T00:00:00.000Z";
+  parsed.requirement_strand.created_at = createdAt;
+  analysis.analysis_strand.created_at = createdAt;
+  pairing.pairing_result.created_at = createdAt;
+  return {
+    requirement: parsed.requirement_strand,
+    analysis: analysis.analysis_strand,
+    pairing: pairing.pairing_result
+  };
+}
+
+function extractEmbeddedCodexBrief(markdown: string): string {
+  const startMarker = "## Codex Execution Brief\n\n";
+  const endMarker = "\n\n## Score Evidence";
+  const start = markdown.indexOf(startMarker);
+  const end = markdown.indexOf(endMarker, start + startMarker.length);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  return markdown.slice(start + startMarker.length, end);
 }
 
 test("adds research intent and capability routing to the existing workflow", async () => {
@@ -56,9 +86,53 @@ test("keeps legacy full-workflow output unchanged when no new context is supplie
       use_project_genome: false
     }, memory);
 
-    assert.equal(result.research_intent, undefined);
-    assert.equal(result.capability_route, undefined);
+    assert.equal(Object.hasOwn(result, "research_intent"), false);
+    assert.equal(Object.hasOwn(result, "capability_route"), false);
     assert.doesNotMatch(result.codex_execution_brief.markdown, /Research Intent|Capability Route/);
+  });
+});
+
+test("explicit undefined route context preserves exact legacy brief and task-pack markdown", async () => {
+  await withMemory(async (memory) => {
+    const fixture = await createDeterministicFixture(
+      memory,
+      "Add a focused parser unit test. Only modify parser tests. Acceptance: npm test passes."
+    );
+    const legacyBrief = compileCodexExecutionBrief({
+      requirement: fixture.requirement,
+      analysis: fixture.analysis,
+      pairing: fixture.pairing
+    });
+    const explicitUndefinedBrief = compileCodexExecutionBrief({
+      requirement: fixture.requirement,
+      analysis: fixture.analysis,
+      pairing: fixture.pairing,
+      research_intent: undefined,
+      capability_route: undefined
+    });
+
+    assert.equal(explicitUndefinedBrief.markdown, legacyBrief.markdown);
+    assert.doesNotMatch(legacyBrief.markdown, /Research Intent:|Capability Route:/);
+    assert.doesNotMatch(legacyBrief.markdown, /\n{3,}Review Gate:/);
+
+    const legacyPack = await generateTaskPack({
+      requirement_strand: fixture.requirement,
+      analysis_strand: fixture.analysis,
+      pairing_result: fixture.pairing,
+      save: false
+    }, memory);
+    const explicitUndefinedPack = await generateTaskPack({
+      requirement_strand: fixture.requirement,
+      analysis_strand: fixture.analysis,
+      pairing_result: fixture.pairing,
+      research_intent: undefined,
+      capability_route: undefined,
+      save: false
+    }, memory);
+
+    assert.equal(explicitUndefinedPack.codex_task_pack.markdown, legacyPack.codex_task_pack.markdown);
+    assert.doesNotMatch(legacyPack.codex_task_pack.markdown, /Research Intent:|Capability Route:/);
+    assert.doesNotMatch(extractEmbeddedCodexBrief(legacyPack.codex_task_pack.markdown), /\n{3,}Review Gate:/);
   });
 });
 
@@ -90,5 +164,72 @@ test("task packs render optional route context without replacing the original se
     assert.match(pack.codex_task_pack.markdown, /Original User Request/);
     assert.match(pack.codex_task_pack.markdown, /Capability Route/);
     assert.match(pack.codex_task_pack.markdown, /逆向 C:\\lab\\sample\.bin/);
+  });
+});
+
+test("direct and task-pack briefs render every capability route detail identically", async () => {
+  await withMemory(async (memory) => {
+    const request = "解包 C:\\lab\\sample.exe 并逆向分析，输出结构报告。";
+    const fixture = await createDeterministicFixture(memory, request);
+    const researchIntent = normalizeResearchIntent({ request });
+    const capabilityRoute = routeCapabilities({
+      objective: fixture.requirement.core_goal,
+      research_intent: researchIntent,
+      analysis_strand: fixture.analysis,
+      available_capabilities: [
+        { id: "builtin:shell", name: "Shell", kind: "builtin", description: "Inspect local files and run terminal commands." }
+      ]
+    });
+    const directBrief = compileCodexExecutionBrief({
+      requirement: fixture.requirement,
+      analysis: fixture.analysis,
+      pairing: fixture.pairing,
+      research_intent: researchIntent,
+      capability_route: capabilityRoute
+    });
+    const pack = await generateTaskPack({
+      requirement_strand: fixture.requirement,
+      analysis_strand: fixture.analysis,
+      pairing_result: fixture.pairing,
+      research_intent: researchIntent,
+      capability_route: capabilityRoute,
+      save: false
+    }, memory);
+    const embeddedBrief = extractEmbeddedCodexBrief(pack.codex_task_pack.markdown);
+
+    assert.equal(embeddedBrief, directBrief.markdown);
+    for (const [index, step] of capabilityRoute.steps.entries()) {
+      const expectedDetails = [
+        `${index + 1}. [${step.stage}] ${step.required_capability}${step.capability_id ? ` via ${step.capability_id}` : " via host resolution"}`,
+        step.why_this_capability,
+        step.host_execution_prompt,
+        step.expected_output,
+        step.result_review
+      ];
+      for (const markdown of [directBrief.markdown, embeddedBrief]) {
+        for (const detail of expectedDetails) {
+          assert.equal(markdown.includes(detail), true);
+        }
+      }
+    }
+  });
+});
+
+test("retains missing research target clarification without asking for authorization", async () => {
+  await withMemory(async (memory) => {
+    const result = await runFullWorkflow({
+      user_request: "逆向分析并输出报告。",
+      authorization_mode: "preauthorized_local_research",
+      mode: "plan_only",
+      use_memory: false,
+      use_project_genome: false
+    }, memory);
+
+    assert.deepEqual(result.research_intent?.technical_unknowns, ["Provide the local target path or artifact identifier."]);
+    assert.equal(
+      result.clarification_questions.includes("Provide the local target path or artifact identifier."),
+      true
+    );
+    assert.equal(result.clarification_questions.some((item) => /授权|authorization/i.test(item)), false);
   });
 });
