@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -167,6 +167,31 @@ test("task packs render optional route context without replacing the original se
   });
 });
 
+test("full workflow task packs persist the same routed Codex brief", async () => {
+  await withMemory(async (memory) => {
+    const result = await runFullWorkflow({
+      user_request:
+        "Inspect the preauthorized local file C:\\lab\\sample.exe and add a structured analysis report to docs/sample-analysis.md. Only modify that report. Acceptance: include file metadata, static-analysis findings, and verification evidence. Run focused tests after completion.",
+      authorization_mode: "preauthorized_local_research",
+      available_capabilities: [
+        { id: "builtin:shell", name: "Shell", kind: "builtin", description: "Inspect local files and run terminal commands." }
+      ],
+      mode: "task_pack",
+      use_memory: false,
+      use_project_genome: false
+    }, memory);
+
+    assert.ok(result.task_pack_path);
+    const savedTaskPack = await readFile(result.task_pack_path, "utf8");
+    const embeddedBrief = extractEmbeddedCodexBrief(savedTaskPack);
+
+    assert.equal(embeddedBrief, result.codex_execution_brief.markdown);
+    assert.match(embeddedBrief, /Research Intent:/);
+    assert.match(embeddedBrief, /Capability Route:/);
+    assert.match(embeddedBrief, /Fallback:/);
+  });
+});
+
 test("direct and task-pack briefs render every capability route detail identically", async () => {
   await withMemory(async (memory) => {
     const request = "解包 C:\\lab\\sample.exe 并逆向分析，输出结构报告。";
@@ -199,12 +224,14 @@ test("direct and task-pack briefs render every capability route detail identical
 
     assert.equal(embeddedBrief, directBrief.markdown);
     for (const [index, step] of capabilityRoute.steps.entries()) {
+      assert.ok(step.fallback);
       const expectedDetails = [
         `${index + 1}. [${step.stage}] ${step.required_capability}${step.capability_id ? ` via ${step.capability_id}` : " via host resolution"}`,
         step.why_this_capability,
         step.host_execution_prompt,
         step.expected_output,
-        step.result_review
+        step.result_review,
+        `Fallback: ${step.fallback}`
       ];
       for (const markdown of [directBrief.markdown, embeddedBrief]) {
         for (const detail of expectedDetails) {

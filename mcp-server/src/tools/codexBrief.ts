@@ -65,7 +65,8 @@ export function compileCodexExecutionBrief(input: {
           `   Why: ${step.why_this_capability}`,
           `   Host Prompt: ${step.host_execution_prompt}`,
           `   Expected: ${step.expected_output}`,
-          `   Review: ${step.result_review}`
+          `   Review: ${step.result_review}`,
+          `   Fallback: ${step.fallback}`
         ])
       ]
     : [];
