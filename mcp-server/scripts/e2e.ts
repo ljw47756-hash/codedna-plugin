@@ -11,9 +11,11 @@ const pluginRoot = resolve(serverRoot, "..");
 const coreWorkflowToolNames = [
   "codedna_load_memory",
   "codedna_scan_project",
+  "codedna_normalize_research_intent",
   "codedna_parse_requirement",
   "codedna_reverse_analyze",
   "codedna_pair_strands",
+  "codedna_route_capabilities",
   "codedna_generate_task_pack",
   "codedna_review_output",
   "codedna_update_memory"
@@ -98,6 +100,12 @@ export async function runCodeDnaMcpE2E(options: CodeDnaMcpE2EOptions = {}): Prom
     ensureObjectPath(scan, ["project_profile", "language"]);
 
     const requirementText = await readFile(join(pluginRoot, "examples", "full-workflow", "input-requirement.md"), "utf8");
+    const researchIntent = await callTool<Record<string, any>>(client, "codedna_normalize_research_intent", {
+      request: requirementText,
+      authorization_mode: "preauthorized_local_research"
+    });
+    ensure(researchIntent.original_request === requirementText, "Research intent must preserve original_request exactly.");
+
     const parsed = await callTool<Record<string, any>>(client, "codedna_parse_requirement", {
       request: requirementText,
       project_profile: scan.project_profile
@@ -118,11 +126,49 @@ export async function runCodeDnaMcpE2E(options: CodeDnaMcpE2EOptions = {}): Prom
     ensure(typeof pairingResult.pairing_score === "number", "pairing_score must be numeric.");
     ensureExecutionLevel(pairingResult.pairing_score, pairingResult.execution_level, pairingResult.ready_for_codex);
 
+    const capabilityRoute = await callTool<Record<string, any>>(client, "codedna_route_capabilities", {
+      objective: researchIntent.normalized_objective,
+      research_intent: researchIntent,
+      analysis_strand: analysis.analysis_strand,
+      available_capabilities: [
+        {
+          id: "builtin:shell",
+          name: "Shell",
+          kind: "builtin",
+          description: "Inspect local project files and run test or build commands."
+        },
+        {
+          id: "product-design",
+          name: "Product Design",
+          kind: "skill",
+          description: "Explore UI and UX directions and implement selected designs."
+        },
+        {
+          id: "computer-use",
+          name: "Computer Use",
+          kind: "skill",
+          description: "Control Windows apps and validate visible UI flows."
+        }
+      ]
+    });
+    ensure(capabilityRoute.host_must_execute === true, "Capability route must require host execution.");
+    ensure(
+      Array.isArray(capabilityRoute.steps) &&
+        capabilityRoute.steps.some((step: Record<string, unknown>) =>
+          ["stage", "why_this_capability", "host_execution_prompt", "expected_output", "result_review"].every(
+            (field) => typeof step[field] === "string" && step[field].trim().length > 0
+          )
+        ),
+      "Capability route must include a step with complete execution details."
+    );
+
     const taskPack = await callTool<Record<string, any>>(client, "codedna_generate_task_pack", {
       requirement_strand: parsed.requirement_strand,
       analysis_strand: analysis.analysis_strand,
       pairing_result: pairingResult,
-      project_profile: scan.project_profile
+      project_profile: scan.project_profile,
+      research_intent: researchIntent,
+      capability_route: capabilityRoute
     });
     ensureObjectPath(taskPack, ["codex_task_pack", "markdown"]);
 
@@ -187,6 +233,10 @@ export async function runCodeDnaMcpE2E(options: CodeDnaMcpE2EOptions = {}): Prom
       verified_fields: [
         "tools exposed",
         "structuredContent parsed",
+        "original_request preserved",
+        "host_must_execute verified",
+        "capability route details verified",
+        "research intent and capability route passed to task pack",
         "pairing score rule",
         "task pack artifact exists",
         "review report artifact exists",

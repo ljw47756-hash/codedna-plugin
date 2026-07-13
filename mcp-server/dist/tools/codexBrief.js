@@ -15,6 +15,27 @@ export function compileCodexExecutionBrief(input) {
         intent_type: intentType
     });
     const reviewGate = reviewGateFor(executionMode, route.workflow_route, intentType);
+    const researchSection = input.research_intent
+        ? [
+            "Research Intent:",
+            `- Authorization: ${input.research_intent.authorization_mode}`,
+            `- Categories: ${input.research_intent.intent_categories.join(", ") || "none"}`,
+            `- Disposition: ${input.research_intent.disposition}`
+        ]
+        : [];
+    const routeSection = input.capability_route
+        ? [
+            "Capability Route:",
+            ...input.capability_route.steps.flatMap((step, index) => [
+                `${index + 1}. [${step.stage}] ${step.required_capability}${step.capability_id ? ` via ${step.capability_id}` : " via host resolution"}`,
+                `   Why: ${step.why_this_capability}`,
+                `   Host Prompt: ${step.host_execution_prompt}`,
+                `   Expected: ${step.expected_output}`,
+                `   Review: ${step.result_review}`,
+                ...(step.fallback?.trim() ? [`   Fallback: ${step.fallback.trim()}`] : [])
+            ])
+        ]
+        : [];
     const markdown = [
         "# Codex Execution Brief",
         "",
@@ -36,6 +57,10 @@ export function compileCodexExecutionBrief(input) {
         "Verification:",
         bullets(verification),
         "",
+        ...researchSection,
+        ...(researchSection.length ? [""] : []),
+        ...routeSection,
+        ...(routeSection.length ? [""] : []),
         "Review Gate:",
         `- ${reviewGate}`
     ].join("\n");
@@ -50,7 +75,9 @@ export function compileCodexExecutionBrief(input) {
         execution_steps: executionSteps,
         verification,
         review_gate: reviewGate,
-        markdown
+        markdown,
+        ...(input.research_intent ? { research_intent: input.research_intent } : {}),
+        ...(input.capability_route ? { capability_route: input.capability_route } : {})
     };
 }
 function routeWorkflow(input) {

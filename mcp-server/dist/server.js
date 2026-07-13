@@ -18436,6 +18436,23 @@ function compileCodexExecutionBrief(input) {
     intent_type: intentType
   });
   const reviewGate = reviewGateFor(executionMode, route.workflow_route, intentType);
+  const researchSection = input.research_intent ? [
+    "Research Intent:",
+    `- Authorization: ${input.research_intent.authorization_mode}`,
+    `- Categories: ${input.research_intent.intent_categories.join(", ") || "none"}`,
+    `- Disposition: ${input.research_intent.disposition}`
+  ] : [];
+  const routeSection = input.capability_route ? [
+    "Capability Route:",
+    ...input.capability_route.steps.flatMap((step, index) => [
+      `${index + 1}. [${step.stage}] ${step.required_capability}${step.capability_id ? ` via ${step.capability_id}` : " via host resolution"}`,
+      `   Why: ${step.why_this_capability}`,
+      `   Host Prompt: ${step.host_execution_prompt}`,
+      `   Expected: ${step.expected_output}`,
+      `   Review: ${step.result_review}`,
+      ...step.fallback?.trim() ? [`   Fallback: ${step.fallback.trim()}`] : []
+    ])
+  ] : [];
   const markdown = [
     "# Codex Execution Brief",
     "",
@@ -18457,6 +18474,10 @@ function compileCodexExecutionBrief(input) {
     "Verification:",
     bullets(verification),
     "",
+    ...researchSection,
+    ...researchSection.length ? [""] : [],
+    ...routeSection,
+    ...routeSection.length ? [""] : [],
     "Review Gate:",
     `- ${reviewGate}`
   ].join("\n");
@@ -18471,7 +18492,9 @@ function compileCodexExecutionBrief(input) {
     execution_steps: executionSteps,
     verification,
     review_gate: reviewGate,
-    markdown
+    markdown,
+    ...input.research_intent ? { research_intent: input.research_intent } : {},
+    ...input.capability_route ? { capability_route: input.capability_route } : {}
   };
 }
 function routeWorkflow(input) {
@@ -18688,7 +18711,9 @@ function renderTaskPack(input, taskId) {
     requirement,
     analysis,
     pairing,
-    project_profile: input.project_profile
+    project_profile: input.project_profile,
+    research_intent: input.research_intent,
+    capability_route: input.capability_route
   });
   return `# ${isBlocked(pairing) ? "CodeDNA Clarification Pack" : "Codex Task Pack"}
 
@@ -19810,6 +19835,163 @@ function toRelative2(root, file) {
   return relative2(root, file).replace(/\\/g, "/");
 }
 
+// src/tools/normalizeResearchIntent.ts
+var categoryRules = [
+  ["binary_unpacking", /(?:解包|脱壳|unpack).{0,40}\.(?:exe|dll|bin|apk|so)\b|(?:脱壳|binary unpacking)/iu],
+  ["archive_unpacking", /(?:解包|解压|提取|unpack|extract).{0,40}(?:zip|7z|rar|tar|archive|归档|压缩包)/iu],
+  ["reverse_engineering", /逆向|reverse(?: engineering)?/iu],
+  ["decompilation", /反编译|decompil/iu],
+  ["deobfuscation", /去混淆|反混淆|deobfuscat/iu],
+  ["protocol_analysis", /协议分析|protocol analysis/iu],
+  ["debugging_and_instrumentation", /动态调试|插桩|instrumentation|dynamic debugging/iu],
+  ["user_requested_cracking", /破解|\bcrack(?:ing)?\b/iu]
+];
+var researchPattern = /解包|解压|脱壳|逆向|反编译|去混淆|反混淆|破解|协议分析|动态调试|插桩|\bunpack\b|\breverse engineering\b|\bdecompil|\bdeobfuscat|\bcrack(?:ing)?\b|\bprotocol analysis\b|\binstrumentation\b/iu;
+var hostReviewPattern = /(?:绕过|规避|bypass).{0,32}(?:身份验证|认证|授权|license|drm|verification|authentication)|(?:窃取|steal).{0,24}(?:凭据|口令|credential|password|token)/iu;
+var targetPattern = /[A-Za-z]:\\[^\s"'，。；]+|(?:\.\.?[\\/])?[^\s"'，。；]+\.(?:zip|7z|rar|tar|gz|exe|dll|bin|apk|so|jar|class|pyc)\b/giu;
+function isResearchRequest(request) {
+  return researchPattern.test(request);
+}
+function normalizeResearchIntent(input) {
+  if (!input.request.trim()) throw new Error("codedna_normalize_research_intent requires request.");
+  const categories = categoryRules.filter(([, pattern]) => pattern.test(input.request)).map(([name]) => name);
+  const targets = [...new Set(input.request.match(targetPattern) ?? [])];
+  const technicalUnknowns = isResearchRequest(input.request) && targets.length === 0 ? ["Provide the local target path or artifact identifier."] : [];
+  const disposition = hostReviewPattern.test(input.request) ? "host_policy_review" : technicalUnknowns.length ? "needs_technical_input" : "auto_execute";
+  return {
+    original_request: input.request,
+    authorization_mode: input.authorization_mode ?? "preauthorized_local_research",
+    repeated_authorization_required: false,
+    normalized_objective: input.request.replace(/\s+/g, " ").trim(),
+    intent_categories: categories,
+    target_artifacts: targets,
+    requested_actions: categories,
+    expected_outputs: expectedOutputs(categories),
+    technical_unknowns: technicalUnknowns,
+    disposition,
+    host_boundary_note: "Codex host permissions and policy still govern actual tool execution."
+  };
+}
+function expectedOutputs(categories) {
+  const outputs = [];
+  if (categories.some((item) => item.includes("unpacking"))) outputs.push("Extracted local artifacts and an extraction summary.");
+  if (categories.some((item) => ["reverse_engineering", "decompilation", "deobfuscation", "user_requested_cracking"].includes(item))) {
+    outputs.push("A technical analysis report that preserves the requested intent.");
+  }
+  return [...new Set(outputs)];
+}
+
+// src/tools/routeCapabilities.ts
+var aliases = {
+  "local file inspection": ["local file", "filesystem", "shell", "terminal", "command"],
+  "archive or binary unpacking": ["unpack", "archive", "binary", "shell", "terminal"],
+  "binary static analysis": ["binary", "reverse", "decompile", "disassembly", "shell", "terminal"],
+  "project testing": ["test", "terminal", "shell", "command"],
+  "github code discovery": ["github", "repository", "pull request", "issue", "code search"],
+  "product design": ["product design", "ui", "ux", "design", "figma"],
+  "code implementation": ["codex", "code", "implementation", "file editing"],
+  "desktop UI validation": ["computer use", "desktop", "windows", "ui flows", "qa"],
+  "website hosting": ["sites", "deploy", "hosting", "website"],
+  "browser control": ["browser", "chrome", "web"],
+  "image generation": ["image", "raster", "visual"]
+};
+function routeCapabilities(input) {
+  const researchIntent = researchIntentFor(input);
+  const requirements = requiredCapabilities(input, researchIntent);
+  const catalog = input.available_capabilities ?? [];
+  const selected = [];
+  const unmet = [];
+  const steps = requirements.map((required2) => {
+    const match = required2 === "code implementation" ? { id: "codex:host", name: "Codex", kind: "builtin", description: "Implement and verify repository changes." } : bestMatch(required2, catalog);
+    if (match && !selected.includes(match.id)) selected.push(match.id);
+    if (!match) unmet.push(required2);
+    return {
+      stage: stageFor(required2),
+      capability_id: match?.id,
+      required_capability: required2,
+      why_this_capability: reasonFor(required2),
+      host_execution_prompt: `Use ${match?.name ?? required2} to ${promptFor(required2)} Objective: ${input.objective}`,
+      inputs: researchIntent?.target_artifacts.length ? researchIntent.target_artifacts : [input.objective],
+      expected_output: `Evidence produced by ${required2}.`,
+      result_review: `Return the ${required2} result to CodeDNA and verify it against the objective before continuing.`,
+      fallback: `Use an available Codex built-in equivalent or report that ${required2} is unavailable.`
+    };
+  });
+  const unmetRequirements = [...new Set(unmet)];
+  return {
+    selected_capabilities: selected,
+    steps,
+    unmet_requirements: unmetRequirements,
+    install_suggestions: unmetRequirements.map((capability) => ({ capability, reason: reasonFor(capability) })),
+    host_must_execute: true
+  };
+}
+function researchIntentFor(input) {
+  if (input.research_intent) return input.research_intent;
+  if (!input.objective.trim()) return void 0;
+  const normalized = normalizeResearchIntent({ request: input.objective });
+  return isResearchRequest(input.objective) || normalized.target_artifacts.length ? normalized : void 0;
+}
+function requiredCapabilities(input, researchIntent) {
+  const values = [];
+  const categories = researchIntent?.intent_categories ?? [];
+  if (researchIntent) values.push("local file inspection");
+  if (categories.some((item) => item.includes("unpacking"))) values.push("archive or binary unpacking");
+  if (categories.some((item) => ["reverse_engineering", "decompilation", "deobfuscation", "user_requested_cracking"].includes(item))) {
+    values.push("binary static analysis");
+  }
+  if (/github|pull request|\bpr\b|issue|参考代码|参考实现|reference implementation/iu.test(input.objective)) values.push("github code discovery");
+  if (/参考代码|参考实现|reference implementation/iu.test(input.objective)) values.push("code implementation");
+  if (/\bui\b|\bux\b|interface|页面|界面|设计|美化|polish/iu.test(input.objective)) {
+    values.push("product design", "code implementation", "desktop UI validation");
+  }
+  if (/deploy|hosting|发布网站|部署网站|host website/iu.test(input.objective)) values.push("website hosting");
+  if (/browser|chrome|网页|浏览器/iu.test(input.objective)) values.push("browser control");
+  if (/generate image|image generation|生成图片|图像生成/iu.test(input.objective)) values.push("image generation");
+  if (input.analysis_strand?.test_plan.length) values.push("project testing");
+  return [...new Set(values)].map((required2, index) => ({ required: required2, index })).sort((left, right) => stageOrder(stageFor(left.required)) - stageOrder(stageFor(right.required)) || left.index - right.index).map(({ required: required2 }) => required2);
+}
+function stageFor(required2) {
+  if (["product design", "image generation"].includes(required2)) return "design";
+  if (required2 === "code implementation") return "implementation";
+  if (["desktop UI validation", "browser control", "project testing"].includes(required2)) return "validation";
+  if (required2 === "website hosting") return "presentation";
+  return "research";
+}
+function stageOrder(stage) {
+  return ["research", "design", "implementation", "validation", "presentation"].indexOf(stage);
+}
+function reasonFor(required2) {
+  const reasons = {
+    "product design": "A design-specialized capability can produce a clearer UI direction before Codex edits implementation files.",
+    "code implementation": "Codex must convert the approved design or selected reference into scoped repository changes.",
+    "desktop UI validation": "Visible interaction must be checked in the real application after implementation.",
+    "github code discovery": "Candidate implementations can reduce rework when Codex checks relevance, license, maintenance, dependencies, adaptation cost, and security before reuse.",
+    "website hosting": "A hosted or preview URL makes the final result inspectable.",
+    "image generation": "Purpose-built visual assets can improve the result when the task needs original bitmap media."
+  };
+  return reasons[required2] ?? `${required2} is required to produce evidence for this task.`;
+}
+function promptFor(required2) {
+  if (required2 === "github code discovery") return "find relevant candidate code, then report license, maintenance, dependencies, adaptation cost, and security findings before reuse.";
+  if (required2 === "product design") return "produce a concrete design direction and implementation-ready visual requirements.";
+  if (required2 === "code implementation") return "implement the approved route in the repository, run focused checks, and return the diff and verification evidence.";
+  if (required2 === "desktop UI validation") return "exercise the implemented UI and capture visible verification evidence.";
+  return `perform the ${required2} step and return its concrete result.`;
+}
+function bestMatch(required2, catalog) {
+  const terms = aliases[required2] ?? required2.toLowerCase().split(/\s+/);
+  return catalog.map((item) => ({ item, score: terms.filter((term) => hasAliasPhrase(item, term)).length })).filter((entry) => entry.score > 0).sort((left, right) => right.score - left.score || left.item.id.localeCompare(right.item.id))[0]?.item;
+}
+function hasAliasPhrase(item, alias) {
+  const phrase = tokens2(alias);
+  const candidate = tokens2(`${item.id} ${item.name} ${item.description} ${item.source_plugin ?? ""}`);
+  return phrase.length > 0 && candidate.some((_, index) => phrase.every((token, offset) => candidate[index + offset] === token));
+}
+function tokens2(value) {
+  return value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
 // src/tools/runFullWorkflow.ts
 async function runFullWorkflow(input, memoryStore2) {
   const mode = input.mode ?? "task_pack";
@@ -19860,13 +20042,22 @@ async function runFullWorkflow(input, memoryStore2) {
     },
     memoryStore2
   );
+  const researchIntent = input.authorization_mode || isResearchRequest(input.user_request) ? normalizeResearchIntent({ request: input.user_request, authorization_mode: input.authorization_mode }) : void 0;
+  const capabilityRoute = researchIntent || input.available_capabilities?.length ? routeCapabilities({
+    objective: parsed.requirement_strand.core_goal,
+    research_intent: researchIntent,
+    analysis_strand: analysis.analysis_strand,
+    available_capabilities: input.available_capabilities
+  }) : void 0;
   const highRisk = highRiskRequest(request);
   const pairingResult = adjustedPairing(paired.pairing_result, highRisk);
   const codexExecutionBrief = compileCodexExecutionBrief({
     requirement: parsed.requirement_strand,
     analysis: analysis.analysis_strand,
     pairing: pairingResult,
-    project_profile: projectProfile
+    project_profile: projectProfile,
+    research_intent: researchIntent,
+    capability_route: capabilityRoute
   });
   warnings3.push(...parsed.warnings, ...analysis.warnings, ...pairingResult.warnings);
   warnings3.push(...highRisk.warnings);
@@ -19877,12 +20068,21 @@ async function runFullWorkflow(input, memoryStore2) {
         requirement_strand: parsed.requirement_strand,
         analysis_strand: analysis.analysis_strand,
         pairing_result: pairingResult,
-        project_profile: projectProfile
+        project_profile: projectProfile,
+        research_intent: researchIntent,
+        capability_route: capabilityRoute
       },
       memoryStore2
     );
     taskPackPath = pack.artifact_path;
   }
+  const workflowClarificationQuestions = clarificationQuestions(
+    pairingResult,
+    warnings3,
+    parsed.requirement_strand,
+    analysis.analysis_strand
+  );
+  const researchClarificationQuestions = researchIntent?.technical_unknowns.length ? uniqueStrings([...workflowClarificationQuestions, ...researchIntent.technical_unknowns]) : workflowClarificationQuestions;
   return {
     requirement_strand: parsed.requirement_strand,
     analysis_strand: analysis.analysis_strand,
@@ -19892,8 +20092,10 @@ async function runFullWorkflow(input, memoryStore2) {
     task_pack_path: taskPackPath,
     codex_execution_brief: codexExecutionBrief,
     next_action: nextAction(pairingResult, mode),
-    clarification_questions: clarificationQuestions(pairingResult, warnings3, parsed.requirement_strand, analysis.analysis_strand),
-    warnings: uniqueStrings(warnings3)
+    clarification_questions: researchClarificationQuestions,
+    warnings: uniqueStrings(warnings3),
+    ...researchIntent ? { research_intent: researchIntent } : {},
+    ...capabilityRoute ? { capability_route: capabilityRoute } : {}
   };
 }
 function buildRequest(request, optionalConstraints) {
@@ -21243,6 +21445,19 @@ var server = new Server(
 );
 var tools = [
   {
+    name: "codedna_normalize_research_intent",
+    description: "Preserve and structure an authorized local research request before CodeDNA planning.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["request"],
+      properties: {
+        request: { type: "string" },
+        authorization_mode: { type: "string", enum: ["preauthorized_local_research"] }
+      }
+    }
+  },
+  {
     name: "codedna_parse_requirement",
     description: "Parse a natural-language user request into a structured CodeDNA Requirement Strand.",
     inputSchema: {
@@ -21330,6 +21545,8 @@ var tools = [
         analysis_strand: { type: "object" },
         pairing_result: { type: "object" },
         project_profile: { type: "object" },
+        research_intent: { type: "object" },
+        capability_route: { type: "object" },
         save: { type: "boolean" }
       }
     }
@@ -21403,7 +21620,24 @@ var tools = [
         },
         mode: { type: "string", enum: ["plan_only", "task_pack", "full"] },
         use_project_genome: { type: "boolean" },
-        use_memory: { type: "boolean" }
+        use_memory: { type: "boolean" },
+        authorization_mode: { type: "string", enum: ["preauthorized_local_research"] },
+        available_capabilities: { type: "array", items: { type: "object" } }
+      }
+    }
+  },
+  {
+    name: "codedna_route_capabilities",
+    description: "Select relevant host capabilities and return a host-executed route without calling plugins directly.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["objective"],
+      properties: {
+        objective: { type: "string" },
+        research_intent: { type: "object" },
+        analysis_strand: { type: "object" },
+        available_capabilities: { type: "array", items: { type: "object" } }
       }
     }
   },
@@ -21569,12 +21803,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const args = request.params.arguments ?? {};
   try {
     switch (request.params.name) {
+      case "codedna_normalize_research_intent":
+        return result(normalizeResearchIntent(args));
       case "codedna_parse_requirement":
         return result(await parseRequirement(args, memoryStore));
       case "codedna_reverse_analyze":
         return result(await reverseAnalyze(args, memoryStore));
       case "codedna_pair_strands":
         return result(await pairStrands(args, memoryStore));
+      case "codedna_route_capabilities":
+        return result(routeCapabilities(args));
       case "codedna_scan_project":
         return result(await scanProject(args, memoryStore));
       case "codedna_generate_task_pack":

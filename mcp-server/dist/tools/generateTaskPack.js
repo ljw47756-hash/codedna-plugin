@@ -31,7 +31,9 @@ function renderTaskPack(input, taskId) {
         requirement,
         analysis,
         pairing,
-        project_profile: input.project_profile
+        project_profile: input.project_profile,
+        research_intent: input.research_intent,
+        capability_route: input.capability_route
     });
     return `# ${isBlocked(pairing) ? "CodeDNA Clarification Pack" : "Codex Task Pack"}
 
