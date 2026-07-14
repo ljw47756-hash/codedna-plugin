@@ -235,3 +235,61 @@ CodeDNA 不声称自己调用了其他插件。每个路线步骤都由宿主执
 - 必要的 README、CHANGELOG、版本和生成产物
 
 上述修改不得改变原有模块所有权或拆分现有工作流。不进行无关重构，不引入新的运行时依赖。
+
+## Approved Positioning Addendum: Dynamic Genome Expression (2026-07-14)
+
+This addendum refines the runtime positioning without removing or renaming the existing double-strand architecture, Project Genome, memory, review tools, or capability-routing tools.
+
+### Responsibility Boundary
+
+- Codex 5.6 sol owns task reasoning, implementation planning, coding, verification decisions, and final selection of host tools.
+- Official and third-party plugins own their specialized execution. CodeDNA must not wrap, imitate, replace, or claim to have directly invoked those plugins.
+- CodeDNA owns persistent project genes, user-confirmed rules, requirement-to-evidence traceability, post-execution review, and confirmed memory evolution.
+- Capability routing is host-executed guidance for explicit CodeDNA orchestration. It must not override a better native Codex tool choice.
+
+### Runtime Modes
+
+- `native`: default for ordinary coding work. Codex executes directly. CodeDNA performs no project scan, strand generation, task-pack generation, memory write, capability route, or blocking confirmation.
+- `genome_assist`: enabled when the user explicitly selects CodeDNA for project context. CodeDNA returns one compact set of relevant project genes, hard constraints, and acceptance criteria; Codex remains the planner and executor.
+- `audit`: enabled for an explicit CodeDNA review or a configured post-execution quality gate. CodeDNA reviews the real diff, tests, and tool evidence and returns concrete findings, `pass`, or a focused repair brief.
+- `full_genome`: enabled only by an explicit user request such as "full CodeDNA" or by an existing project policy that explicitly requires full audit. It may run the complete Requirement, Analysis, Pairing, Task Pack, Guardrails, Review, and Memory chain.
+
+Installing or enabling CodeDNA alone must not move a generic feature, bug fix, refactor, or small coding request out of `native` mode.
+
+### Dynamic Double-Strand Expression
+
+The double strand remains the CodeDNA core. Runtime work activates only the mappings relevant to the current task:
+
+- Goal <-> implementation task
+- Feature <-> code module
+- Constraint <-> risk control
+- Acceptance criterion <-> test evidence
+- Preference <-> implementation pattern
+- Confirmed memory <-> reuse decision
+
+Small tasks may express no CodeDNA genes. `genome_assist` expresses a compact subset. `full_genome` expresses the complete chain. Existing public MCP interfaces remain available and additive.
+
+### Non-Conflict Capability Policy
+
+- Build a candidate catalog only from skills, MCP tools, apps, and built-in tools exposed by the Codex host in the current session.
+- Treat all exposed capabilities as candidates, select only relevant capabilities, and let Codex make the final executable choice.
+- Do not hard-code an official plugin as mandatory when an equivalent host capability is better or already selected by Codex.
+- After one user confirmation of an explicit orchestration plan, do not request plugin-by-plugin confirmation. Host-mandated authorization or safety prompts remain outside CodeDNA control.
+- When no CodeDNA constraint, finding, or repair action exists, return `pass_through` or `pass` instead of generic analysis text.
+
+### Performance Contract
+
+- `native`: zero CodeDNA pre-execution MCP calls and zero CodeDNA confirmations.
+- `genome_assist`: at most one compact pre-execution CodeDNA request before Codex begins implementation.
+- `audit`: one post-execution review pass unless concrete findings require a repair cycle.
+- Project Genome refreshes only when missing, explicitly requested, or stale against the project state.
+- Long-term memory writes remain confirmation-gated.
+- Focused verification is the default for narrow changes; full-suite and independent multi-agent review are reserved for broad, high-risk, release, or explicitly requested work.
+
+### Additional Acceptance Criteria
+
+- A generic coding task behaves the same with CodeDNA installed as it does with CodeDNA disabled unless CodeDNA is explicitly selected or a project policy activates it.
+- CodeDNA does not duplicate Codex planning or official-plugin functionality.
+- Explicit CodeDNA capability orchestration can consider every current-session capability while Codex performs the actual calls.
+- The complete double-strand workflow remains available through `full_genome` and existing MCP tools.
+- Public documentation clearly states when CodeDNA adds value and when native Codex execution is preferred.

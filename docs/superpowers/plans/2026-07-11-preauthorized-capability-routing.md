@@ -903,3 +903,36 @@ git commit -m "Release preauthorized capability routing"
 - [ ] Run both plugin validators and record their success output.
 - [ ] Run `git status --short --branch` and confirm only intentional commits remain.
 - [ ] Review the final diff to confirm no original module was moved, renamed, deleted, or given a new required parameter.
+
+## Approved Task 5 Addendum: Native-First Genome Supervision
+
+This addendum supersedes the original Task 5 requirements to preserve the broad automatic trigger and to insert capability routing into every staged coding workflow. Tasks 1-4 remain valid and their additive MCP interfaces stay available.
+
+Task 5 must implement the approved positioning below before release:
+
+- Narrow the orchestrator trigger so a generic feature, bug fix, refactor, or coding request remains native Codex work unless the user explicitly selects CodeDNA or an existing project policy requires it.
+- Document four modes: `native`, `genome_assist`, `audit`, and `full_genome`.
+- Keep Codex 5.6 sol responsible for reasoning, coding, verification decisions, and final host-tool selection.
+- Keep official and third-party plugins responsible for specialized execution. CodeDNA may route explicit multi-capability work but must not wrap, replace, imitate, or claim direct control of host plugins.
+- Preserve Requirement, Analysis, Pairing, Task Pack, Guardrails, Project Genome, Review, and Memory Evolution as the complete `full_genome` path.
+- Make `genome_assist` a single compact project-gene and acceptance-criteria handoff, not a staged duplicate plan.
+- Make `audit` consume real diff, test, and tool evidence and return only concrete findings, `pass`, or a focused repair brief.
+- Make `native` perform zero CodeDNA pre-execution MCP calls and zero CodeDNA confirmations.
+- Refresh Project Genome only when missing, explicitly requested, or stale. Keep long-term memory writes confirmation-gated.
+- After one confirmation of an explicit CodeDNA orchestration plan, do not ask for plugin-by-plugin confirmation. Host-required authorization remains unchanged.
+- Use focused verification for narrow work. Reserve full-suite and independent multi-agent review for broad, high-risk, release, or explicitly requested work.
+- Return `pass_through` or `pass` when CodeDNA has no actionable constraint, finding, or repair step. Do not emit generic planning prose merely to prove the plugin ran.
+
+Before editing the skill, extend `mcp-server/test/orchestratorCapabilityGuidance.test.ts` so RED proves the current skill lacks this contract. The final test must verify at least:
+
+- all four mode names;
+- native Codex ownership of ordinary coding and final tool selection;
+- no generic automatic trigger;
+- zero pre-execution CodeDNA calls in `native`;
+- one compact handoff in `genome_assist`;
+- explicit-only or project-policy `full_genome` activation;
+- current-session capability candidates and host-executed routing;
+- no plugin-by-plugin reconfirmation after one plan confirmation;
+- focused verification for narrow work;
+- `pass_through` or `pass` for no-action results;
+- preservation of the existing double-strand and memory architecture.
