@@ -22,12 +22,24 @@ test("orchestrator frontmatter has only the approved narrow CodeDNA triggers", a
   const frontmatter = skill.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
 
   assertGuidance(frontmatter, [
-    ["explicit CodeDNA selection or mention", /description:.*(?:explicit|select|mention|@).*CodeDNA/i],
+    ["affirmative CodeDNA selection or request", /description:.*(?:affirmative|explicit)[\s\S]{0,80}(?:select|request)[\s\S]{0,40}CodeDNA/i],
     ["explicit audit or full genome request", /description:.*(?:audit|full[_ -]?genome)/i],
     ["existing project policy trigger", /description:.*(?:existing|configured).*project policy/i]
   ]);
+  assert.doesNotMatch(frontmatter, /\bmentions?\b/i);
   assert.doesNotMatch(frontmatter, /benefits? from (?:automatic )?CodeDNA routing/i);
   assert.doesNotMatch(frontmatter, /benefit from structured routing before implementation/i);
+});
+
+test("negative CodeDNA mentions and explicit opt-outs stay native", async () => {
+  const skill = await readSkill();
+
+  assertGuidance(skill, [
+    ["mention alone is insufficient", /mention(?:ing)? CodeDNA alone[\s\S]{0,120}(?:not|never)[\s\S]{0,80}(?:select|activate|trigger)/i],
+    ["negative mention stays native", /negative mention[\s\S]{0,120}`?native`?/i],
+    ["explicit opt-out stays native", /explicit opt-out[\s\S]{0,120}`?native`?/i],
+    ["installed but do not use example", /CodeDNA (?:is|已) installed[\s\S]{0,80}(?:do not|don't) use[\s\S]{0,80}`?native`?/i]
+  ]);
 });
 
 test("orchestrator defines four native-first runtime modes and bounded CodeDNA calls", async () => {
@@ -74,6 +86,37 @@ test("explicit multi-capability orchestration is current-session and host-execut
     ["Codex may choose a better native tool", /Codex[\s\S]{0,180}(?:better native|override)[\s\S]{0,120}(?:tool|route)/i],
     ["specialized plugins retain execution ownership", /official and third-party plugins[\s\S]{0,180}(?:own|responsible for)[\s\S]{0,100}specialized execution/i],
     ["capability examples are not mandatory", /Product Design[\s\S]{0,260}(?:examples?|not mandatory|never mandatory)/i]
+  ]);
+});
+
+test("UI work requires a relevant current-session visible validation capability", async () => {
+  const skill = await readSkill();
+
+  assertGuidance(skill, [
+    ["UI visual interaction scope", /UI, visual, or interaction task/i],
+    ["current-session visible validation selection", /must select[\s\S]{0,140}current-session[\s\S]{0,120}relevant[\s\S]{0,80}visible validation capability/i],
+    ["Codex makes the final validation choice", /Codex[\s\S]{0,140}(?:final|ultimately)[\s\S]{0,100}(?:select|choice)[\s\S]{0,100}visible validation capability/i],
+    ["validation examples are non-mandatory", /Chrome, Computer Use, and browser[\s\S]{0,140}(?:examples|non-mandatory|not mandatory)/i],
+    ["missing visible capability fallback", /no relevant visible validation capability[\s\S]{0,180}execute[\s\S]{0,100}available validation[\s\S]{0,140}report[\s\S]{0,80}(?:gap|missing)/i]
+  ]);
+  assert.doesNotMatch(skill, /must use (?:Chrome|Computer Use|(?:a )?browser)/i);
+});
+
+test("affirmative local research is normalized before optional capability routing", async () => {
+  const skill = await readSkill();
+  const normalizationIndex = skill.search(/any affirmative CodeDNA local research request/i);
+  const routingSectionIndex = skill.indexOf("## Explicit Capability Orchestration");
+
+  assert.notEqual(normalizationIndex, -1, "Missing route-independent local research normalization rule");
+  assert.ok(
+    normalizationIndex < routingSectionIndex,
+    "Local research normalization must be defined before the multi-capability routing section"
+  );
+  assertGuidance(skill, [
+    ["affirmative research normalizes first", /any affirmative CodeDNA local research request[\s\S]{0,180}first[\s\S]{0,80}`codedna_normalize_research_intent`/i],
+    ["single and multi-capability normalization", /regardless[\s\S]{0,100}single capability[\s\S]{0,100}multiple capabilities/i],
+    ["preauthorized normalization mode", /`codedna_normalize_research_intent`[\s\S]{0,160}`?authorization_mode`?[\s\S]{0,80}`?preauthorized_local_research`?/i],
+    ["routing only when needed", /only (?:if|when)[\s\S]{0,140}(?:needs?|requires?)[\s\S]{0,100}(?:capability )?routing[\s\S]{0,100}`codedna_route_capabilities`/i]
   ]);
 });
 

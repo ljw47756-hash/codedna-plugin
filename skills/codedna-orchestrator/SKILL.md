@@ -1,6 +1,6 @@
 ---
 name: codedna-orchestrator
-description: "Use when the user explicitly selects or mentions CodeDNA, requests a CodeDNA audit or full_genome workflow, or an existing project policy requires CodeDNA."
+description: "Use when the user affirmatively selects or requests CodeDNA, explicitly requests a CodeDNA audit or full_genome workflow, or an existing project policy requires CodeDNA."
 ---
 
 # CodeDNA Native-First Genome Supervisor
@@ -24,7 +24,7 @@ Choose exactly one runtime mode:
 | `audit` | The user explicitly requests a CodeDNA audit, or a configured project quality gate requires it | Review real diff, test, and host-tool evidence once, then return concrete findings, `pass`, or a focused repair brief. |
 | `full_genome` | Only an explicit full CodeDNA/full genome request, or an existing project policy that explicitly requires the full audit chain | The preserved Requirement, Analysis, Pairing, Task Pack, Guardrails, Review, and Memory Evolution chain may run. |
 
-An explicit mention of CodeDNA without a request for audit or the full chain selects the smallest useful mode, normally `genome_assist`. If no CodeDNA constraint or context is relevant, return `pass_through`.
+Only an affirmative CodeDNA selection or request, or an existing project policy, selects a CodeDNA mode. Mentioning CodeDNA alone is not sufficient to select or activate CodeDNA. A negative mention or explicit opt-out stays `native`; for example, "CodeDNA is installed but do not use it" stays `native`. An affirmative selection without a request for audit or the full chain selects the smallest useful mode, normally `genome_assist`. If no CodeDNA constraint or context is relevant, return `pass_through`.
 
 ## Native Contract
 
@@ -92,16 +92,19 @@ Express only genes relevant to the current task while preserving these pairings:
 
 Small tasks in `native` express no CodeDNA genes. `genome_assist` expresses a compact subset. `full_genome` can express the complete Project Genome and double-strand chain.
 
+## Local Research Normalization
+
+For any affirmative CodeDNA local research request under `preauthorized_local_research`, first call `codedna_normalize_research_intent` with `authorization_mode = preauthorized_local_research`, regardless of whether final execution uses a single capability or multiple capabilities. Preserve the original request and action words; do not hide or weaken them to influence host decisions. Only if the normalized objective needs capability routing, call `codedna_route_capabilities`; otherwise continue with the relevant single or native capability.
+
 ## Explicit Capability Orchestration
 
 Capability routing is for explicit multi-capability orchestration only. When that condition is met:
 
 1. Build a current-session catalog containing all capabilities exposed by the host: skills, MCP tools, apps, and built-in tools. Treat them as candidates and select only relevant ones.
-2. For preauthorized local research, call `codedna_normalize_research_intent` with `authorization_mode = preauthorized_local_research`. Preserve the original request and action words; do not hide or weaken them to influence host decisions.
-3. Call `codedna_route_capabilities` with the normalized objective and current-session catalog.
-4. Ask the Codex host to execute the selected route steps. CodeDNA provides host-executed guidance and never calls host plugins directly.
-5. Codex makes the final executable choice and may override the suggested route for a better native tool or capability.
-6. Feed material execution evidence back into the selected `audit` or `full_genome` review path.
+2. Call `codedna_route_capabilities` with the objective and current-session catalog, using the normalized objective for local research.
+3. Ask the Codex host to execute the selected route steps. CodeDNA provides host-executed guidance and never calls host plugins directly.
+4. Codex makes the final executable choice and may override the suggested route for a better native tool or capability.
+5. Feed material execution evidence back into the selected `audit` or `full_genome` review path.
 
 Product Design, ImageGen, Chrome, Computer Use, GitHub, and Sites are examples, not mandatory capabilities. Never hard-code them as required; availability and task relevance determine the candidate set. Specialized execution remains with the official and third-party plugins that provide it.
 
@@ -115,6 +118,8 @@ Product Design, ImageGen, Chrome, Computer Use, GitHub, and Sites are examples, 
 - Long-term memory changes always require the existing confirmation gate.
 
 ## Verification Scope
+
+For every UI, visual, or interaction task, after implementation Codex must select from the current-session catalog one relevant visible validation capability and use it to inspect the result. Codex makes the final selection of the visible validation capability. Chrome, Computer Use, and browser tools are non-mandatory examples, never hard-coded requirements. If no relevant visible validation capability is available, execute the available validation and explicitly report the visible-validation gap or missing capability.
 
 Narrow changes use focused verification by default. Full-suite testing and independent multi-agent review are reserved for broad changes, high-risk changes, release work, or an explicit user or project-policy requirement. CodeDNA does not expand verification merely because it is installed.
 
