@@ -85,10 +85,8 @@ export async function runCodeDnaMcpE2E(options: CodeDnaMcpE2EOptions = {}): Prom
   await client.connect(transport);
   try {
     const tools = await client.listTools();
-    const available = new Set(tools.tools.map((tool) => tool.name));
-    for (const name of requiredToolNames) {
-      ensure(available.has(name), `MCP server did not expose required tool: ${name}`);
-    }
+    const availableToolNames = tools.tools.map((tool) => tool.name);
+    ensureExactToolNames(availableToolNames, requiredToolNames);
 
     const loadMemory = await callTool<Record<string, unknown>>(client, "codedna_load_memory", {});
     ensureObjectPath(loadMemory, ["memory", "common_project_rules"]);
@@ -171,6 +169,26 @@ export async function runCodeDnaMcpE2E(options: CodeDnaMcpE2EOptions = {}): Prom
       capability_route: capabilityRoute
     });
     ensureObjectPath(taskPack, ["codex_task_pack", "markdown"]);
+    const taskPackMarkdown = String(taskPack.codex_task_pack.markdown);
+    const verifiedRouteStep = capabilityRoute.steps.find((step: Record<string, unknown>) =>
+      ["stage", "why_this_capability", "host_execution_prompt", "expected_output", "result_review"].every(
+        (field) => typeof step[field] === "string" && step[field].trim().length > 0
+      )
+    );
+    ensure(verifiedRouteStep, "Capability route did not provide a complete step for task-pack verification.");
+    ensureIncludes(taskPackMarkdown, "Research Intent:", "Research Intent heading");
+    ensureIncludes(taskPackMarkdown, String(researchIntent.original_request).trim(), "research intent original_request");
+    ensureIncludes(taskPackMarkdown, String(researchIntent.authorization_mode), "research intent authorization_mode");
+    ensureIncludes(taskPackMarkdown, String(researchIntent.disposition), "research intent disposition");
+    ensureIncludes(taskPackMarkdown, "Capability Route:", "Capability Route heading");
+    ensureIncludes(taskPackMarkdown, `[${verifiedRouteStep.stage}]`, "capability route stage");
+    ensureIncludes(taskPackMarkdown, `Why: ${verifiedRouteStep.why_this_capability}`, "capability route why");
+    ensureIncludes(taskPackMarkdown, `Host Prompt: ${verifiedRouteStep.host_execution_prompt}`, "capability route host prompt");
+    ensureIncludes(taskPackMarkdown, `Expected: ${verifiedRouteStep.expected_output}`, "capability route expected output");
+    ensureIncludes(taskPackMarkdown, `Review: ${verifiedRouteStep.result_review}`, "capability route result review");
+    if (typeof verifiedRouteStep.fallback === "string" && verifiedRouteStep.fallback.trim()) {
+      ensureIncludes(taskPackMarkdown, `Fallback: ${verifiedRouteStep.fallback.trim()}`, "capability route fallback");
+    }
 
     const sampleOutput = await readFile(join(pluginRoot, "mcp-server", "test-inputs", "sample-codex-output.md"), "utf8");
     const review = await callTool<Record<string, any>>(client, "codedna_review_output", {
@@ -224,7 +242,7 @@ export async function runCodeDnaMcpE2E(options: CodeDnaMcpE2EOptions = {}): Prom
       ok: true,
       mcp_server_command: `${command} ${args.join(" ")}`.trim(),
       tools_called: [...coreWorkflowToolNames],
-      tools_available: [...requiredToolNames],
+      tools_available: availableToolNames,
       pairing_score: pairingResult.pairing_score,
       execution_level: pairingResult.execution_level,
       ready_for_codex: pairingResult.ready_for_codex,
@@ -236,7 +254,8 @@ export async function runCodeDnaMcpE2E(options: CodeDnaMcpE2EOptions = {}): Prom
         "original_request preserved",
         "host_must_execute verified",
         "capability route details verified",
-        "research intent and capability route passed to task pack",
+        "task pack research intent rendered",
+        "task pack capability route rendered",
         "pairing score rule",
         "task pack artifact exists",
         "review report artifact exists",
@@ -281,6 +300,23 @@ function ensure(condition: unknown, message: string): asserts condition {
   if (!condition) {
     throw new Error(message);
   }
+}
+
+function ensureExactToolNames(actualNames: string[], expectedNames: readonly string[]): void {
+  const actualSet = new Set(actualNames);
+  const expectedSet = new Set(expectedNames);
+  const duplicates = [...new Set(actualNames.filter((name, index) => actualNames.indexOf(name) !== index))];
+  const missing = expectedNames.filter((name) => !actualSet.has(name));
+  const extra = [...actualSet].filter((name) => !expectedSet.has(name));
+  ensure(
+    duplicates.length === 0 && missing.length === 0 && extra.length === 0 && actualNames.length === expectedNames.length,
+    `MCP tool inventory mismatch. Missing: ${missing.join(", ") || "none"}; extra: ${extra.join(", ") || "none"}; duplicates: ${duplicates.join(", ") || "none"}.`
+  );
+}
+
+function ensureIncludes(markdown: string, expected: string, label: string): void {
+  ensure(expected.length > 0, `Cannot verify empty ${label}.`);
+  ensure(markdown.includes(expected), `Task-pack Markdown is missing ${label}: ${expected}`);
 }
 
 function ensureObjectPath(source: Record<string, any>, path: string[]): void {
