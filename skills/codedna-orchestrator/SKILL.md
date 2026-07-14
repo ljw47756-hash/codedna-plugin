@@ -1,148 +1,137 @@
 ---
 name: codedna-orchestrator
-description: "Use when CodeDNA is selected or when a coding request benefits from automatic CodeDNA routing before editing: requirement capture, reverse analysis, pairing, compact Codex brief, guardrails, review, and memory."
+description: "Use when the user explicitly selects or mentions CodeDNA, requests a CodeDNA audit or full_genome workflow, or an existing project policy requires CodeDNA."
 ---
 
-# CodeDNA Orchestrator
+# CodeDNA Native-First Genome Supervisor
 
-## skill_name
+## Core Position
 
-codedna-orchestrator
+Codex 5.6 sol is the planner and executor. It owns task reasoning, implementation planning, coding, verification decisions, and final host-tool selection. Official and third-party plugins own their specialized execution; CodeDNA must not wrap, imitate, replace, or claim to invoke them directly.
 
+CodeDNA owns persistent project genes, user-confirmed rules, hard constraints, requirement-to-evidence pairing, post-execution review, and confirmation-gated Memory Evolution. It supplies compact genome context or review evidence without duplicating Codex planning.
 
-## CodeDNA Core Chain
+Installing or enabling CodeDNA alone must not activate, trigger, intercept, or move a generic feature, bug fix, refactor, or small coding request out of native Codex execution.
 
-Every CodeDNA skill belongs to this main chain:
+## Mode Selection
+
+Choose exactly one runtime mode:
+
+| Mode | Activation | Contract |
+|---|---|---|
+| `native` | Default for ordinary coding, including when CodeDNA is merely installed | Codex executes directly with zero CodeDNA pre-execution MCP calls and zero CodeDNA confirmation requests. Do not scan, parse, analyze, pair, route, generate a task pack, or write memory. |
+| `genome_assist` | The user explicitly selects CodeDNA for project context, or an existing project policy requires compact genome context | Return at most one compact handoff containing relevant project genes, hard constraints, and acceptance criteria. Codex still plans and executes. |
+| `audit` | The user explicitly requests a CodeDNA audit, or a configured project quality gate requires it | Review real diff, test, and host-tool evidence once, then return concrete findings, `pass`, or a focused repair brief. |
+| `full_genome` | Only an explicit full CodeDNA/full genome request, or an existing project policy that explicitly requires the full audit chain | The preserved Requirement, Analysis, Pairing, Task Pack, Guardrails, Review, and Memory Evolution chain may run. |
+
+An explicit mention of CodeDNA without a request for audit or the full chain selects the smallest useful mode, normally `genome_assist`. If no CodeDNA constraint or context is relevant, return `pass_through`.
+
+## Native Contract
+
+Ordinary coding stays native: Codex executes directly using its normal skills, built-in tools, MCP tools, and apps. Native mode has no CodeDNA setup cost, no CodeDNA confirmation, and no CodeDNA post-processing requirement. Do not produce CodeDNA planning prose to show that the plugin is available.
+
+## Genome Assist Contract
+
+1. Read `.codedna/project-genome.json` directly when it exists.
+2. Project Genome refreshes only when missing, explicitly requested, or demonstrably stale. Staleness requires observable project-state or policy evidence; task complexity alone is not evidence.
+3. If a refresh is needed, make at most one compact pre-execution CodeDNA request using a build/load-class operation such as `codedna_build_project_genome`. Do not precede it with a separate scan.
+4. In `genome_assist`, do not run staged parse, analysis, or pairing calls, and do not generate a task pack or guardrails.
+5. Return one compact genome context: relevant genes, hard constraints, acceptance criteria, and any evidence source needed by Codex. When none apply, return `pass_through`.
+
+Existing genome data read directly from the workspace does not justify extra MCP calls. Codex begins implementation after this single handoff and does not repeat its own plan through CodeDNA.
+
+## Audit Contract
+
+Audit is post-execution supervision:
+
+1. Collect the real diff, focused test results, and material host-tool evidence.
+2. Make one `codedna_review_diff` call. Use `codedna_review_output` only when no diff is available.
+3. Return concrete review findings ordered by impact, or `pass` when there is no actionable issue.
+4. When repair is needed, return a focused repair brief tied to the failed constraint and evidence. A repair cycle may be reviewed again after Codex executes it.
+
+Do not emit a generic analysis report merely to prove that CodeDNA ran.
+
+## Full Genome Contract
+
+`full_genome` is available only for an explicit user request or an existing project policy that requires the complete chain. It preserves the CodeDNA double-strand architecture:
 
 ```text
 User Requirement Strand
     <-> Bidirectional Pairing Review
 Reverse Analysis Strand
     -> Codex Task Pack
-    -> Code Execution
+    -> Guardrails
+    -> Codex / specialized host execution
     -> Reverse Review
     -> Memory Evolution
 ```
 
-## Codex Assistance Rule
+The complete path may use:
 
-CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
+1. `codedna_parse_requirement` to preserve the original user request verbatim and produce the Requirement Strand.
+2. `codedna_reverse_analyze` to produce the Analysis Strand.
+3. `codedna_pair_strands` for Requirement <-> Analysis evidence pairing.
+4. `codedna_generate_task_pack` and `codedna_generate_guardrails` when their saved artifacts are useful.
+5. Codex and relevant host capabilities for implementation and verification.
+6. `codedna_review_diff`, or `codedna_review_output` only when no diff exists.
+7. `codedna_generate_repair_task` only for concrete findings.
+8. `codedna_propose_memory_update` and a confirmation tool before durable memory writes.
 
-## Token Efficiency Rule
+Project Genome remains available in this path, with the same missing, explicitly requested, or demonstrably stale refresh rule. Memory writes remain confirmation-gated.
 
-CodeDNA's primary job is to compile the user's natural-language request into a compact Codex Execution Brief: objective, intent type, workflow route, allowed scope, hard constraints, execution steps, verification, and review gate. Do not paste full strands, full task packs, case-library details, or long internal reasoning into chat unless the user explicitly asks for them.
+## Dynamic Double-Strand Expression
 
-## Automatic Routing Rule
+Express only genes relevant to the current task while preserving these pairings:
 
-When the user has enabled, selected, or at-mentioned CodeDNA, do not require a special phrase such as "use full workflow". Treat the user's normal request as the input and route it by complexity:
+- Goal <-> implementation task
+- Feature <-> code module
+- Constraint <-> risk control
+- Acceptance criterion <-> test evidence
+- Preference <-> implementation pattern
+- Confirmed memory <-> reuse decision
 
-- `tiny` or `simple`: use the compact brief directly and avoid long artifacts unless persistence is useful.
-- `normal`: run requirement capture, reverse analysis, pairing, and the compact brief.
-- `complex`: add project scan or Project Genome, then produce guardrails before Codex edits.
-- `high_risk`: add Project Genome and guardrails, proceed cautiously, and require post-diff review.
-- `review_only`: review the supplied output, diff, logs, or summary; do not plan new implementation.
-- `plan_only`: produce analysis and risk/verification guidance only; do not edit files.
-- `blocked`: ask the missing clarification questions before Codex edits files.
+Small tasks in `native` express no CodeDNA genes. `genome_assist` expresses a compact subset. `full_genome` can express the complete Project Genome and double-strand chain.
 
-Fixed trigger phrases remain useful for smoke tests and documentation, but they are not required for normal use.
+## Explicit Capability Orchestration
 
-## Progress Display Rule
+Capability routing is for explicit multi-capability orchestration only. When that condition is met:
 
-Prefer staged MCP calls for normal work so Codex can show visible progress: scan, parse, analyze, pair, brief, guardrails, execute, review. Use `codedna_run_full_workflow` only for smoke tests, quick one-shot diagnostics, or when the user explicitly asks for a single full-workflow tool call. A long all-in-one MCP call can appear stuck on the first progress item even while it is running correctly.
+1. Build a current-session catalog containing all capabilities exposed by the host: skills, MCP tools, apps, and built-in tools. Treat them as candidates and select only relevant ones.
+2. For preauthorized local research, call `codedna_normalize_research_intent` with `authorization_mode = preauthorized_local_research`. Preserve the original request and action words; do not hide or weaken them to influence host decisions.
+3. Call `codedna_route_capabilities` with the normalized objective and current-session catalog.
+4. Ask the Codex host to execute the selected route steps. CodeDNA provides host-executed guidance and never calls host plugins directly.
+5. Codex makes the final executable choice and may override the suggested route for a better native tool or capability.
+6. Feed material execution evidence back into the selected `audit` or `full_genome` review path.
 
-## when_to_use
-Use this skill when CodeDNA is the selected plugin and the user asks for a feature, bug fix, refactor, multi-file change, architecture change, test plan, review, or any request that would benefit from structured routing before implementation. Also use it when the user explicitly says CodeDNA, task pack, requirement strand, analysis strand, pairing, or plugin workflow.
+Product Design, ImageGen, Chrome, Computer Use, GitHub, and Sites are examples, not mandatory capabilities. Never hard-code them as required; availability and task relevance determine the candidate set. Specialized execution remains with the official and third-party plugins that provide it.
 
-## when_not_to_use
+## Confirmation And Authorization
 
-Do not use this skill for tiny factual questions, simple terminal lookups, or requests where the user only wants an explanation and no implementation planning. If the user asks only to review a completed Codex result, start with `code-review` instead.
+- After one user confirmation of an explicit orchestration plan, continue without plugin-by-plugin confirmation.
+- A later `pairing_score` does not trigger reconfirmation or reopen an already confirmed solution.
+- Ask only for genuinely blocking technical input required to continue, such as a missing target path, artifact, format, architecture, credential, or expected output.
+- Do not repeat authorization questions for `preauthorized_local_research`.
+- Host safety and authorization requirements remain unchanged and outside CodeDNA control.
+- Long-term memory changes always require the existing confirmation gate.
 
-## input_expected
+## Verification Scope
 
-- The user's original request.
-- Optional target project path.
-- Optional Codex output, diff, logs, or summary when reviewing completed work.
-- Optional user preference or memory instruction.
+Narrow changes use focused verification by default. Full-suite testing and independent multi-agent review are reserved for broad changes, high-risk changes, release work, or an explicit user or project-policy requirement. CodeDNA does not expand verification merely because it is installed.
 
-## output_expected
+## Output Contract
 
-- Pairing score and execution level.
-- Saved task pack path when a task is ready or needs clarification.
-- Saved review report path after Codex output review.
-- Clear next action: execute, proceed cautiously, ask clarification, repair, or update memory.
+Return the smallest actionable result for the selected mode:
 
-## workflow_steps
+- `native`: normal Codex work; if CodeDNA was explicitly queried but has no action, `pass_through`.
+- `genome_assist`: compact genome context, or `pass_through`.
+- `audit`: concrete review findings, `pass`, or a focused repair brief.
+- `full_genome`: the next executable brief, blocking technical input, concrete review findings, `pass`, or a focused repair brief.
 
-1. If a project path is available, call `codedna_scan_project`; build or refresh `codedna_build_project_genome` for complex or high-risk tasks.
-2. Call `codedna_parse_requirement` to preserve the original request and extract goals, constraints, preferences, acceptance criteria, and unknowns.
-3. Call `codedna_reverse_analyze` to translate the request into Codex-ready technical tasks, affected files, risks, and verification.
-4. Call `codedna_pair_strands` to decide whether execution is full, cautious, or blocked.
-5. If `pairing_score` is below 70, stop and ask only the generated clarification questions.
-6. Read the `workflow_route` from the compact Codex Execution Brief and choose the smallest sufficient next step.
-7. If ready, call `codedna_generate_task_pack` when a saved artifact is useful, but use only its compact Codex Execution Brief as the implementation prompt by default.
-8. Before editing complex or high-risk routes, call `codedna_generate_guardrails`; then Codex executes using the brief and guardrails, not the full internal workflow text.
-9. After Codex produces a diff, call `codedna_review_diff`; use `codedna_review_output` only when no diff is available.
-10. If review or validation fails, call `codedna_generate_repair_task` and use it as the next concise Codex prompt.
-11. If the user expresses a preference, call `codedna_propose_memory_update`; write durable memory only after confirmation.
+Do not return long reports, internal reasoning, full strands, or full task packs solely to demonstrate plugin activity. Surface only constraints, evidence, findings, and next actions that change what Codex should do.
 
-## mcp_tools_to_call
+## Failure Handling
 
-- `codedna_load_memory`
-- `codedna_scan_project`
-- `codedna_build_project_genome`
-- `codedna_run_full_workflow` only for smoke tests, quick one-shot diagnostics, or explicit single-call workflow requests.
-- `codedna_parse_requirement`
-- `codedna_reverse_analyze`
-- `codedna_pair_strands`
-- `codedna_generate_task_pack`
-- `codedna_generate_guardrails`
-- `codedna_validate_changes`
-- `codedna_review_diff`
-- `codedna_review_output`
-- `codedna_generate_repair_task`
-- `codedna_propose_memory_update`
-- `codedna_confirm_memory_update`
-- `codedna_generate_test_plan`
-- `codedna_score_outcome`
-- `codedna_update_memory`
-
-## rules
-
-- For complex coding work, run the staged CodeDNA workflow before editing files.
-- Convert user language into the compact Codex Execution Brief before asking Codex to implement.
-- Do not paste full artifacts into chat when the brief is enough.
-- Preserve the original user request verbatim inside the Requirement Strand.
-- Treat constraints as hard gates, not suggestions.
-- If `pairing_score < 70`, ask the user for missing information and do not implement.
-- If the user says "just write the code", still generate the smallest task pack and risk summary first.
-- Use `execution_level = cautious` as permission to proceed only with assumptions visible.
-- Codex must obey guardrails before editing files.
-- Codex must output changed files, verification evidence, and enough diff or summary data for `codedna_review_diff`.
-- Prefer `codedna_review_diff` after code changes; use `codedna_review_output` only when a diff is unavailable.
-- Do not write long-term user memory unless the user explicitly asks to remember it or confirms a proposal.
-- Score the outcome with `codedna_score_outcome` when deciding whether to complete, repair, add tests, or ask the user.
-
-## failure_handling
-
-- If project scanning fails, continue with a generic analysis and mark file choices as assumptions.
-- If MCP tools are unavailable, tell the user the CodeDNA MCP server is not loaded and provide the manual task-pack fallback.
-- If pairing is blocked, surface `missing_information` as concise questions.
-- If review finds issues, generate a focused repair task instead of reimplementing the entire feature.
-- If a high-risk request touches environment, package-manager, or core configuration files, proceed only in cautious or blocked mode.
-
-## example_user_request
-
-"Add a login page, keep the existing style, do not touch unrelated files, and run tests."
-
-## example_output_shape
-
-```json
-{
-  "next_action": "generate_guardrails_then_execute_cautiously",
-  "pairing_score": 86,
-  "execution_level": "cautious",
-  "task_pack_path": "data/tasks/<task-id>.codex_task.md",
-  "guardrail_id": "guardrail-...",
-  "notes": ["Proceed with listed assumptions and verification plan."]
-}
-```
+- If explicit CodeDNA tools are unavailable, name the unavailable operation and report the exact unfinished CodeDNA step; do not claim it ran.
+- If a Project Genome cannot be refreshed, use a fresh existing genome only when its evidence supports the task; otherwise report the missing context without inventing genes.
+- If a routed host capability is unavailable or declined, Codex may choose a supported native alternative and must report any unfinished result precisely.
+- If review finds no action, return `pass`. If genome context adds no constraint, return `pass_through`.
