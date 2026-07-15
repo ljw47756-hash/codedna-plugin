@@ -92,6 +92,26 @@ function readmeSection(readme: string, start: string, end: string): string {
   return readme.slice(startIndex, endIndex);
 }
 
+function readmeFencedPromptBlocks(readme: string): string[] {
+  return [...readme.matchAll(/```text\s*\r?\n([\s\S]*?)\r?\n```/gi)].map((match) => match[1]);
+}
+
+function assertReadmeActivationExamples(readme: string): void {
+  const examples = readmeSection(readme, "## 常用触发方式", "## 第一次测试");
+  const firstTest = readmeSection(readme, "## 第一次测试", "## 生成文件在哪里");
+  const promptBlocks = readmeFencedPromptBlocks(readme);
+
+  assert.ok(promptBlocks.length > 0, "README must contain fenced prompt blocks");
+  assertExplicitAuditReviewExamples(promptBlocks.join("\n"), "README fenced prompt blocks");
+  assert.match(examples, /native[\s\S]{0,160}原生 Codex[\s\S]{0,160}(?:不要(?:使用|调用)?|不使用|不调用) CodeDNA/i);
+  assert.match(examples, /CodeDNA genome_assist/i);
+  assertExplicitAuditReviewExamples(examples, "README common trigger examples");
+  assert.match(examples, /CodeDNA full_genome/i);
+  assert.match(examples, /preauthorized_local_research[\s\S]{0,160}CodeDNA genome_assist/i);
+  assert.match(firstTest, /native Codex[\s\S]{0,120}(?:Do not|Don't) use CodeDNA/i);
+  assert.match(firstTest, /CodeDNA genome_assist/i);
+}
+
 test("all current-package skills require affirmative CodeDNA activation before specialized direct use", async () => {
   const skillNames = await currentSkillNames();
   assertExactSkillInventory(skillNames, "Current package skill inventory");
@@ -146,6 +166,43 @@ test("README audit assertion rejects generic review pressure even beside a posit
   );
 });
 
+test("README activation assertion rejects a generic fenced review prompt after first test", () => {
+  const readmeWithLateGenericReview = `## 常用触发方式
+
+\`\`\`text
+保持 native：只使用原生 Codex，不调用 CodeDNA。
+\`\`\`
+\`\`\`text
+使用 CodeDNA genome_assist 提取项目基因。
+\`\`\`
+\`\`\`text
+使用 CodeDNA audit 只审查这个 diff。
+\`\`\`
+\`\`\`text
+使用 CodeDNA full_genome 运行完整链路。
+\`\`\`
+\`\`\`text
+这是 preauthorized_local_research。使用 CodeDNA genome_assist 规范化意图。
+\`\`\`
+
+## 第一次测试
+
+\`\`\`text
+Use native Codex only. Do not use CodeDNA.
+\`\`\`
+\`\`\`text
+Use CodeDNA genome_assist for this task.
+\`\`\`
+\`\`\`text
+只审查这个 diff，不要继续开发。
+\`\`\`
+
+## 生成文件在哪里
+`;
+
+  assert.throws(() => assertReadmeActivationExamples(readmeWithLateGenericReview));
+});
+
 test("skill inventory assertions reject deletions and mirror-only additions", () => {
   assert.doesNotThrow(() => assertExactSkillInventory(expectedSkillNames, "positive fixture"));
   assert.doesNotThrow(() => assertMatchingSkillInventories(expectedSkillNames, expectedSkillNames));
@@ -179,16 +236,7 @@ test("default prompts explicitly select CodeDNA genome assist, audit, full genom
 
 test("README examples explicitly distinguish native execution from each selected CodeDNA mode", async () => {
   const readme = await readPackageFile("README.md");
-  const examples = readmeSection(readme, "## 常用触发方式", "## 第一次测试");
-  const firstTest = readmeSection(readme, "## 第一次测试", "## 生成文件在哪里");
-
-  assert.match(examples, /native[\s\S]{0,160}原生 Codex[\s\S]{0,160}(?:不要(?:使用|调用)?|不使用|不调用) CodeDNA/i);
-  assert.match(examples, /CodeDNA genome_assist/i);
-  assertExplicitAuditReviewExamples(examples, "README common trigger examples");
-  assert.match(examples, /CodeDNA full_genome/i);
-  assert.match(examples, /preauthorized_local_research[\s\S]{0,160}CodeDNA genome_assist/i);
-  assert.match(firstTest, /native Codex[\s\S]{0,120}(?:Do not|Don't) use CodeDNA/i);
-  assert.match(firstTest, /CodeDNA genome_assist/i);
+  assertReadmeActivationExamples(readme);
 });
 
 test("repository mirror matches modified current-package policy files when present", async (t) => {
