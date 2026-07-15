@@ -1,6 +1,6 @@
 ---
 name: bug-repair
-description: Use when a failed Codex result, failing test, or CodeDNA review report needs a constrained repair task.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for constrained repair tasks within that selected CodeDNA mode."
 ---
 
 # Bug Repair
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use when Codex output failed tests, introduced a regression, violated constraints, or received a CodeDNA Review Report with `needs_fix`.
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill when Codex output failed tests, introduced a regression, violated constraints, or received a CodeDNA Review Report with `needs_fix`.
 
 ## when_not_to_use
 

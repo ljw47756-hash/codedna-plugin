@@ -1,6 +1,6 @@
 ---
 name: codex-task-pack
-description: Use when producing a copy-ready Markdown task pack for Codex implementation.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for CodeDNA task-pack generation within that selected CodeDNA mode."
 ---
 
 # Codex Task Pack
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use after pairing review when the user needs a Codex-ready implementation brief, especially for complex coding work or when the user says "generate a task pack".
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill after pairing review when the user needs a CodeDNA implementation brief or explicitly requests a CodeDNA task pack.
 
 ## when_not_to_use
 
@@ -46,7 +46,7 @@ Do not generate an execution brief for blocked tasks except as a clarification p
 
 ## output_expected
 
-Markdown task pack, guardrails, required tests, and readiness JSON saved under `data/tasks/` and `data/guardrails/`.
+Compact Codex Execution Brief first, including `workflow_route`, with the full Markdown task pack saved under `data/tasks/` when persistence is useful. Guardrails and required tests are saved or returned separately.
 
 ## workflow_steps
 
@@ -55,7 +55,7 @@ Markdown task pack, guardrails, required tests, and readiness JSON saved under `
 3. Call `codedna_generate_task_pack`.
 4. If `pairing_score < 70`, present it as a blocked clarification pack and do not execute.
 5. If ready, call `codedna_generate_guardrails`.
-6. Use the Markdown and guardrails together as the Codex implementation contract.
+6. Use the task pack's `Codex Execution Brief`, `workflow_route`, and guardrails as the Codex implementation contract; do not paste the whole task pack unless the user asks for it.
 7. After implementation, require a diff or changed-file summary for `codedna_review_diff`.
 
 ## mcp_tools_to_call
@@ -67,7 +67,10 @@ Markdown task pack, guardrails, required tests, and readiness JSON saved under `
 
 ## rules
 
-- Include Task ID, Pairing Score, Execution Level, Original Request, Requirement Strand Summary, Analysis Strand Summary, Project Profile Summary, Allowed Files, Forbidden Files, Implementation Plan, Risks, Assumptions, Acceptance Criteria, Test Plan, Rollback Plan, Codex Self-check, and Required Final Response Format.
+- Put the compact Codex Execution Brief before internal evidence sections.
+- Let the route control handoff depth: simple routes stay brief, complex and high-risk routes require guardrails and review.
+- Keep full Task ID, Pairing Score, Execution Level, Original Request, Requirement Strand Summary, Analysis Strand Summary, Project Profile Summary, Allowed Files, Forbidden Files, Implementation Plan, Risks, Assumptions, Acceptance Criteria, Test Plan, Rollback Plan, Codex Self-check, and Required Final Response Format inside the saved artifact.
+- In chat, summarize the brief and artifact path instead of dumping the full artifact by default.
 - Do not omit user constraints.
 - Do not hide assumptions.
 - A blocked task pack must say not to execute directly.

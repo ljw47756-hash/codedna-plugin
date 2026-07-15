@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Use after Codex produces a diff, log, summary, or implementation result that should be reviewed against CodeDNA.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for evidence-based review within that selected CodeDNA mode."
 ---
 
 # Code Review
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use when the user asks to review Codex output, check a diff, inspect logs, verify whether a task was completed, or decide if another repair prompt is needed.
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill when the user asks for CodeDNA review of Codex output, a diff, logs, completion evidence, or a possible repair prompt.
 
 ## when_not_to_use
 

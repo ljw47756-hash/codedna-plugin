@@ -107,7 +107,7 @@ CodeDNA 是工具型插件，所以它通常会分散显示在两个位置：
 原生 Codex 任务：
 
 ```text
-修复登录验证码校验失败的问题，只能改登录相关文件，修完跑测试。
+保持 native：只使用原生 Codex 修复登录验证码校验失败的问题，不要调用 CodeDNA；只能改登录相关文件，修完跑测试。
 ```
 
 请求一次紧凑的项目基因辅助：
@@ -125,13 +125,13 @@ CodeDNA 是工具型插件，所以它通常会分散显示在两个位置：
 审查 Codex 已经完成的输出：
 
 ```text
-只审查这个 diff，不要继续开发，检查是否有无关文件、架构风险和测试缺口。
+使用 CodeDNA audit 只审查这个 diff，不要继续开发，检查是否有无关文件、架构风险和测试缺口。
 ```
 
 已授权的本地研究任务可以直接保留原始动作词：
 
 ```text
-这是 `preauthorized_local_research`。用 CodeDNA 规范化研究意图，并由 Codex 选择当前会话中合适的能力分析这个本地样本。
+这是 `preauthorized_local_research`。使用 CodeDNA genome_assist 规范化研究意图，并由 Codex 选择当前会话中合适的原生能力分析这个本地样本。
 ```
 
 `genome_assist` 的 build/load、research normalization 与 capability routing 共享一次执行前 CodeDNA 调用预算：一次任务最多消费其中一种；如果需要 normalization、routing 和完整 Project Genome，请明确请求 `full_genome`。Project Genome 只在缺失、明确要求刷新或有可观察证据表明已过期时刷新。
@@ -147,7 +147,7 @@ UI、视觉或交互任务完成后，Codex 会从当前会话候选中选择一
 ```text
 Project: C:\path\to\your\project
 Task:
-Fix a typo in README.md and verify the diff.
+Use native Codex only. Do not use CodeDNA. Fix a typo in README.md and verify the diff.
 ```
 
 它应保持 `native`，不会因为 CodeDNA 已安装而先调用 CodeDNA 或要求确认。然后再显式测试 genome assist：

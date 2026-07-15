@@ -1,6 +1,6 @@
 ---
 name: memory-evolution
-description: Use when CodeDNA should load or update local memory about user preferences, successful patterns, rejected patterns, or task history.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for confirmation-gated CodeDNA memory operations within that selected CodeDNA mode."
 ---
 
 # Memory Evolution
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use when the user says "remember this", "do this next time", "I prefer", "never do that again", confirms a memory proposal, or when a completed task reveals a reusable successful or rejected pattern.
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill when the user asks CodeDNA to remember a preference, confirms a CodeDNA memory proposal, or a completed CodeDNA task reveals a reusable successful or rejected pattern.
 
 ## when_not_to_use
 

@@ -1,6 +1,6 @@
 ---
 name: requirement-capture
-description: Use when transforming a natural-language coding request into a structured CodeDNA Requirement Strand.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for CodeDNA Requirement Strand capture within that selected CodeDNA mode."
 ---
 
 # Requirement Capture
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use when the user gives a feature request, bug request, refactor request, design preference, restriction, acceptance criterion, or project instruction that should become structured JSON before planning.
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill when a request should become a structured CodeDNA Requirement Strand before full-genome planning.
 
 ## when_not_to_use
 

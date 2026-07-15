@@ -1,6 +1,6 @@
 ---
 name: test-planner
-description: Use when turning CodeDNA acceptance criteria, risks, and project scan data into a focused verification plan.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for CodeDNA verification planning within that selected CodeDNA mode."
 ---
 
 # Test Planner
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use when the user asks how to test a CodeDNA task, when acceptance criteria need verification mapping, or when a task pack needs a stronger Test Plan.
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill when a CodeDNA task needs acceptance-to-evidence mapping or a stronger Test Plan.
 
 ## when_not_to_use
 

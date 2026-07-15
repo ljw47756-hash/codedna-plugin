@@ -1,6 +1,6 @@
 ---
 name: codex-task-pack
-description: Use when producing a copy-ready Markdown task pack for Codex implementation.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for CodeDNA task-pack generation within that selected CodeDNA mode."
 ---
 
 # Codex Task Pack
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use after pairing review when the user needs a Codex-ready implementation brief, especially for complex coding work or when the user says "generate a task pack".
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill after pairing review when the user needs a CodeDNA implementation brief or explicitly requests a CodeDNA task pack.
 
 ## when_not_to_use
 

@@ -40,12 +40,12 @@
     "privacyPolicyURL": "https://github.com/ljw47756-hash/codedna-plugin#privacy-and-data",
     "termsOfServiceURL": "https://github.com/ljw47756-hash/codedna-plugin/blob/main/LICENSE",
     "defaultPrompt": [
-      "Fix this coding task with minimal, verified changes.",
-      "Analyze this request first and do not edit files yet.",
-      "Review this Codex result against my original request.",
-      "Use CodeDNA genome_assist to provide relevant project genes before Codex implements this task.",
-      "Run the explicit CodeDNA full_genome workflow for this high-risk change.",
-      "Route this authorized local research task through the relevant installed capabilities."
+      "Use CodeDNA genome_assist to provide only relevant project genes, hard constraints, and acceptance criteria before Codex implements this task.",
+      "Use CodeDNA audit to review this completed Codex result against the real diff, tests, tool evidence, and my original request.",
+      "Use CodeDNA full_genome for this high-risk change, including the complete requirement, analysis, pairing, guardrail, implementation, and audit chain.",
+      "Use CodeDNA genome_assist to refresh the Project Genome only if it is missing, explicitly requested, or demonstrably stale.",
+      "Use CodeDNA audit to produce concrete findings or pass from the available implementation evidence.",
+      "Use CodeDNA genome_assist for this preauthorized_local_research task: normalize the research intent, then let Codex choose and execute the relevant native capabilities."
     ],
     "brandColor": "#38BDF8",
     "composerIcon": "./assets/icon.png",

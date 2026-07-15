@@ -1,6 +1,6 @@
 ---
 name: codedna-orchestrator
-description: "Use when the user affirmatively selects or requests CodeDNA, explicitly requests a CodeDNA audit or full_genome workflow, or an existing project policy requires CodeDNA."
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly to select and supervise genome_assist, an explicit CodeDNA audit, or full_genome."
 ---
 
 # CodeDNA Native-First Genome Supervisor
@@ -12,6 +12,10 @@ Codex 5.6 sol is the planner and executor. It owns task reasoning, implementatio
 CodeDNA owns persistent project genes, user-confirmed rules, hard constraints, requirement-to-evidence pairing, post-execution review, and confirmation-gated Memory Evolution. It supplies compact genome context or review evidence without duplicating Codex planning.
 
 Installing or enabling CodeDNA alone must not activate, trigger, intercept, or move a generic feature, bug fix, refactor, or small coding request out of native Codex execution.
+
+## when_to_use
+
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill to choose and supervise `genome_assist`, `audit`, or `full_genome` according to the selection rules below.
 
 ## Mode Selection
 

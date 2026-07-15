@@ -1,6 +1,6 @@
 ---
 name: pairing-review
-description: Use when comparing Requirement and Analysis strands before deciding whether Codex may execute a task.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for CodeDNA strand pairing within that selected CodeDNA mode."
 ---
 
 # Pairing Review
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use after both Requirement Strand and Analysis Strand exist. This skill decides whether the task is ready for Codex, cautious, or blocked.
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill after both CodeDNA Requirement and Analysis Strands exist to decide whether execution is ready, cautious, or blocked.
 
 ## when_not_to_use
 

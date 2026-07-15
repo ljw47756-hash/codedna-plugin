@@ -1,6 +1,6 @@
 ---
 name: reverse-analysis
-description: Use when deriving a technical Analysis Strand from a Requirement Strand and optional project profile.
+description: "Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Use directly for CodeDNA reverse analysis within that selected CodeDNA mode."
 ---
 
 # Reverse Analysis
@@ -29,7 +29,7 @@ Reverse Analysis Strand
 CodeDNA does not replace Codex. The MCP tools produce structured strands, scores, guardrails, task packs, reports, and memory proposals. After each CodeDNA stage, Codex must use its own reasoning, coding, inspection, and verification capabilities to continue the work safely.
 
 ## when_to_use
-Use after `requirement-capture` when the user request needs technical decomposition into architecture, modules, affected files, risks, tests, rollback, and assumptions.
+Activate this skill only after the user affirmatively selects or requests CodeDNA, or when an existing project policy explicitly requires CodeDNA. Within that selected CodeDNA mode, use this skill after `requirement-capture` when the Requirement Strand needs technical decomposition into architecture, modules, files, risks, tests, rollback, and assumptions.
 
 ## when_not_to_use
 
@@ -73,7 +73,7 @@ An Analysis Strand with `technical_goal`, `suggested_architecture`, `required_mo
 
 ## failure_handling
 
-- If project profile is missing, generate a generic plan and recommend `codedna_scan_project` or `codedna_run_full_workflow`.
+- If project profile is missing, generate a generic plan and recommend `codedna_scan_project`; use `codedna_run_full_workflow` only when the user explicitly wants a one-shot diagnostic workflow.
 - If affected files are uncertain, keep them conservative.
 - If dependencies are unknown, mark install/test commands as assumptions.
 
