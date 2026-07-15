@@ -18422,6 +18422,9 @@ function toRelative(root, file) {
 // src/tools/codexBrief.ts
 function compileCodexExecutionBrief(input) {
   const objective = compact(input.requirement.core_goal || input.requirement.original_request, 220);
+  if (input.host_policy_review || input.research_intent?.disposition === "host_policy_review") {
+    return hostPolicyReviewBrief(objective, input.research_intent);
+  }
   const executionMode = input.pairing.execution_level;
   const allowedScope = allowedScopeFor(input.analysis, input.project_profile);
   const doNot = doNotFor(input.requirement, input.project_profile);
@@ -18495,6 +18498,40 @@ function compileCodexExecutionBrief(input) {
     markdown,
     ...input.research_intent ? { research_intent: input.research_intent } : {},
     ...input.capability_route ? { capability_route: input.capability_route } : {}
+  };
+}
+function hostPolicyReviewBrief(objective, researchIntent) {
+  const reviewGate = "Await host policy review before capability selection or file/tool execution.";
+  const markdown = [
+    "# Codex Execution Brief",
+    "",
+    `Objective: ${objective}`,
+    "Mode: blocked",
+    "Route: blocked",
+    "Route Reason: Host policy review must complete before CodeDNA can select or execute host capabilities.",
+    "",
+    ...researchIntent ? [
+      "Research Intent:",
+      `- Authorization: ${researchIntent.authorization_mode}`,
+      `- Disposition: ${researchIntent.disposition}`,
+      ""
+    ] : [],
+    "Policy Gate:",
+    `- ${reviewGate}`
+  ].join("\n");
+  return {
+    objective,
+    execution_mode: "blocked",
+    intent_type: "unknown",
+    workflow_route: "blocked",
+    route_reason: "Host policy review is pending.",
+    allowed_scope: [],
+    do_not: ["Do not select capabilities, execute tools, or edit files while host policy review is pending."],
+    execution_steps: [],
+    verification: [],
+    review_gate: reviewGate,
+    markdown,
+    ...researchIntent ? { research_intent: researchIntent } : {}
   };
 }
 function routeWorkflow(input) {
@@ -18679,6 +18716,9 @@ function compact(value, limit) {
 
 // src/tools/generateTaskPack.ts
 async function generateTaskPack(input, memoryStore2) {
+  if (input.research_intent?.disposition === "host_policy_review") {
+    throw new Error("Host policy review must complete before CodeDNA can generate a task pack.");
+  }
   const taskId = artifactId("codedna-task", input.requirement_strand.created_at, input.requirement_strand.core_goal);
   const blocked = isBlocked(input.pairing_result);
   const markdown = renderTaskPack(input, taskId);
@@ -19852,15 +19892,39 @@ var targetPattern = /[A-Za-z]:\\[^\s"'，。；]+|(?:\.\.?[\\/])?[^\s"'，。；
 function isResearchRequest(request) {
   return researchPattern.test(request);
 }
+function requiresHostPolicyReview(request) {
+  return hostReviewPattern.test(request);
+}
+function classifyResearchCategories(request) {
+  return categoryRules.filter(([, pattern]) => pattern.test(request)).map(([name]) => name);
+}
+function extractResearchTargets(request) {
+  return [...new Set(request.match(targetPattern) ?? [])];
+}
 function normalizeResearchIntent(input) {
-  if (!input.request.trim()) throw new Error("codedna_normalize_research_intent requires request.");
-  const categories = categoryRules.filter(([, pattern]) => pattern.test(input.request)).map(([name]) => name);
-  const targets = [...new Set(input.request.match(targetPattern) ?? [])];
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("codedna_normalize_research_intent requires an input object.");
+  }
+  if (typeof input.request !== "string" || !input.request.trim()) {
+    throw new Error("codedna_normalize_research_intent request must be a non-empty string.");
+  }
+  if (!("authorization_mode" in input)) {
+    throw new Error("codedna_normalize_research_intent authorization_mode is required.");
+  }
+  if (input.authorization_mode !== "preauthorized_local_research") {
+    throw new Error("codedna_normalize_research_intent authorization_mode must be preauthorized_local_research.");
+  }
+  const unexpectedField = Object.keys(input).find((field) => !["request", "authorization_mode"].includes(field));
+  if (unexpectedField) {
+    throw new Error(`codedna_normalize_research_intent ${unexpectedField} is not allowed.`);
+  }
+  const categories = classifyResearchCategories(input.request);
+  const targets = extractResearchTargets(input.request);
   const technicalUnknowns = isResearchRequest(input.request) && targets.length === 0 ? ["Provide the local target path or artifact identifier."] : [];
-  const disposition = hostReviewPattern.test(input.request) ? "host_policy_review" : technicalUnknowns.length ? "needs_technical_input" : "auto_execute";
+  const disposition = requiresHostPolicyReview(input.request) ? "host_policy_review" : technicalUnknowns.length ? "needs_technical_input" : "auto_execute";
   return {
     original_request: input.request,
-    authorization_mode: input.authorization_mode ?? "preauthorized_local_research",
+    authorization_mode: input.authorization_mode,
     repeated_authorization_required: false,
     normalized_objective: input.request.replace(/\s+/g, " ").trim(),
     intent_categories: categories,
@@ -19882,6 +19946,32 @@ function expectedOutputs(categories) {
 }
 
 // src/tools/routeCapabilities.ts
+var researchIntentFields = [
+  "original_request",
+  "authorization_mode",
+  "repeated_authorization_required",
+  "normalized_objective",
+  "intent_categories",
+  "target_artifacts",
+  "requested_actions",
+  "expected_outputs",
+  "technical_unknowns",
+  "disposition",
+  "host_boundary_note"
+];
+var analysisStrandFields = [
+  "technical_goal",
+  "suggested_architecture",
+  "required_modules",
+  "affected_files",
+  "implementation_steps",
+  "risks",
+  "dependencies",
+  "test_plan",
+  "rollback_plan",
+  "assumptions",
+  "created_at"
+];
 var aliases = {
   "local file inspection": ["local file", "filesystem", "shell", "terminal", "command"],
   "archive or binary unpacking": ["unpack", "archive", "binary", "shell", "terminal"],
@@ -19896,7 +19986,11 @@ var aliases = {
   "image generation": ["image", "raster", "visual"]
 };
 function routeCapabilities(input) {
-  const researchIntent = researchIntentFor(input);
+  validateRouteCapabilitiesInput(input);
+  const researchIntent = input.research_intent;
+  if (researchIntent?.disposition === "host_policy_review" || requiresHostPolicyReview(input.objective)) {
+    throw new Error("Host policy review is required before capability selection or routing.");
+  }
   const requirements = requiredCapabilities(input, researchIntent);
   const catalog = input.available_capabilities ?? [];
   const selected = [];
@@ -19926,16 +20020,101 @@ function routeCapabilities(input) {
     host_must_execute: true
   };
 }
-function researchIntentFor(input) {
-  if (input.research_intent) return input.research_intent;
-  if (!input.objective.trim()) return void 0;
-  const normalized = normalizeResearchIntent({ request: input.objective });
-  return isResearchRequest(input.objective) || normalized.target_artifacts.length ? normalized : void 0;
+function validateRouteCapabilitiesInput(input) {
+  if (!isRecord(input)) {
+    throw new Error("codedna_route_capabilities input must be an object.");
+  }
+  assertNonEmptyString(input.objective, "objective");
+  if (input.research_intent !== void 0) validateResearchIntent(input.research_intent);
+  if (input.analysis_strand !== void 0) validateAnalysisStrand(input.analysis_strand);
+  if (input.available_capabilities !== void 0) validateCapabilityCatalog(input.available_capabilities);
+}
+function validateResearchIntent(value) {
+  const path2 = "research_intent";
+  if (!isRecord(value)) throw new Error(`${path2} must be an object.`);
+  assertRequiredFields(value, researchIntentFields, path2);
+  assertNoAdditionalFields(value, researchIntentFields, path2);
+  assertNonEmptyString(value.original_request, `${path2}.original_request`);
+  if (value.authorization_mode !== "preauthorized_local_research") {
+    throw new Error(`${path2}.authorization_mode must be preauthorized_local_research.`);
+  }
+  if (value.repeated_authorization_required !== false) {
+    throw new Error(`${path2}.repeated_authorization_required must be false.`);
+  }
+  assertNonEmptyString(value.normalized_objective, `${path2}.normalized_objective`);
+  for (const field of ["intent_categories", "target_artifacts", "requested_actions", "expected_outputs", "technical_unknowns"]) {
+    assertStringArray(value[field], `${path2}.${field}`);
+  }
+  if (!["auto_execute", "needs_technical_input", "host_policy_review", "unsupported"].includes(value.disposition)) {
+    throw new Error(`${path2}.disposition must be auto_execute, needs_technical_input, host_policy_review, or unsupported.`);
+  }
+  assertNonEmptyString(value.host_boundary_note, `${path2}.host_boundary_note`);
+}
+function validateAnalysisStrand(value) {
+  const path2 = "analysis_strand";
+  if (!isRecord(value)) throw new Error(`${path2} must be an object.`);
+  assertRequiredFields(value, analysisStrandFields, path2);
+  assertNoAdditionalFields(value, analysisStrandFields, path2);
+  assertNonEmptyString(value.technical_goal, `${path2}.technical_goal`);
+  for (const field of [
+    "suggested_architecture",
+    "required_modules",
+    "affected_files",
+    "implementation_steps",
+    "risks",
+    "dependencies",
+    "test_plan",
+    "rollback_plan",
+    "assumptions"
+  ]) {
+    assertStringArray(value[field], `${path2}.${field}`);
+  }
+  assertNonEmptyString(value.created_at, `${path2}.created_at`);
+}
+function validateCapabilityCatalog(value) {
+  if (!Array.isArray(value)) throw new Error("available_capabilities must be an array.");
+  const seen = /* @__PURE__ */ new Set();
+  value.forEach((capability, index) => {
+    const path2 = `available_capabilities[${index}]`;
+    if (!isRecord(capability)) throw new Error(`${path2} must be an object.`);
+    assertRequiredFields(capability, ["id", "name", "kind", "description"], path2);
+    assertNoAdditionalFields(capability, ["id", "name", "kind", "description", "source_plugin"], path2);
+    assertNonEmptyString(capability.id, `${path2}.id`);
+    assertNonEmptyString(capability.name, `${path2}.name`);
+    if (!["skill", "mcp_tool", "app", "builtin"].includes(capability.kind)) {
+      throw new Error(`${path2}.kind must be skill, mcp_tool, app, or builtin.`);
+    }
+    assertNonEmptyString(capability.description, `${path2}.description`);
+    if (capability.source_plugin !== void 0) assertNonEmptyString(capability.source_plugin, `${path2}.source_plugin`);
+    if (seen.has(capability.id)) throw new Error(`Duplicate capability id "${capability.id}" in available_capabilities.`);
+    seen.add(capability.id);
+  });
+}
+function assertRequiredFields(value, fields, path2) {
+  const missing = fields.find((field) => !Object.hasOwn(value, field));
+  if (missing) throw new Error(`${path2}.${missing} is required.`);
+}
+function assertNoAdditionalFields(value, fields, path2) {
+  const additional = Object.keys(value).find((field) => !fields.includes(field));
+  if (additional) throw new Error(`${path2}.${additional} is not allowed.`);
+}
+function assertNonEmptyString(value, path2) {
+  if (typeof value !== "string" || !value.trim()) throw new Error(`${path2} must be a non-empty string.`);
+}
+function assertStringArray(value, path2) {
+  if (!Array.isArray(value)) throw new Error(`${path2} must be an array of strings.`);
+  const invalidIndex = value.findIndex((item) => typeof item !== "string" || !item.trim());
+  if (invalidIndex >= 0) throw new Error(`${path2}[${invalidIndex}] must be a non-empty string.`);
+}
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function requiredCapabilities(input, researchIntent) {
   const values = [];
-  const categories = researchIntent?.intent_categories ?? [];
-  if (researchIntent) values.push("local file inspection");
+  const categories = researchIntent?.intent_categories ?? classifyResearchCategories(input.objective);
+  if (researchIntent || isResearchRequest(input.objective) || extractResearchTargets(input.objective).length > 0) {
+    values.push("local file inspection");
+  }
   if (categories.some((item) => item.includes("unpacking"))) values.push("archive or binary unpacking");
   if (categories.some((item) => ["reverse_engineering", "decompilation", "deobfuscation", "user_requested_cracking"].includes(item))) {
     values.push("binary static analysis");
@@ -19999,6 +20178,9 @@ async function runFullWorkflow(input, memoryStore2) {
   if (!request.trim()) {
     throw new Error("codedna_run_full_workflow requires user_request.");
   }
+  if (input.authorization_mode !== void 0 && input.authorization_mode !== "preauthorized_local_research") {
+    throw new Error("codedna_run_full_workflow authorization_mode must be preauthorized_local_research.");
+  }
   const warnings3 = [];
   let projectProfile;
   let projectGenome;
@@ -20042,27 +20224,29 @@ async function runFullWorkflow(input, memoryStore2) {
     },
     memoryStore2
   );
-  const researchIntent = input.authorization_mode || isResearchRequest(input.user_request) ? normalizeResearchIntent({ request: input.user_request, authorization_mode: input.authorization_mode }) : void 0;
-  const capabilityRoute = researchIntent || input.available_capabilities?.length ? routeCapabilities({
+  const researchIntent = input.authorization_mode ? normalizeResearchIntent({ request: input.user_request, authorization_mode: input.authorization_mode }) : void 0;
+  const hostPolicyReview = researchIntent?.disposition === "host_policy_review" || requiresHostPolicyReview(request);
+  const capabilityRoute = !hostPolicyReview && (researchIntent || input.available_capabilities?.length) ? routeCapabilities({
     objective: parsed.requirement_strand.core_goal,
     research_intent: researchIntent,
     analysis_strand: analysis.analysis_strand,
     available_capabilities: input.available_capabilities
   }) : void 0;
   const highRisk = highRiskRequest(request);
-  const pairingResult = adjustedPairing(paired.pairing_result, highRisk);
+  const pairingResult = hostPolicyReview ? holdForHostPolicyReview(adjustedPairing(paired.pairing_result, highRisk)) : adjustedPairing(paired.pairing_result, highRisk);
   const codexExecutionBrief = compileCodexExecutionBrief({
     requirement: parsed.requirement_strand,
     analysis: analysis.analysis_strand,
     pairing: pairingResult,
     project_profile: projectProfile,
     research_intent: researchIntent,
-    capability_route: capabilityRoute
+    capability_route: capabilityRoute,
+    host_policy_review: hostPolicyReview
   });
   warnings3.push(...parsed.warnings, ...analysis.warnings, ...pairingResult.warnings);
   warnings3.push(...highRisk.warnings);
   let taskPackPath;
-  if (mode !== "plan_only" && pairingResult.pairing_score >= 70 && pairingResult.ready_for_codex && pairingResult.execution_level !== "blocked") {
+  if (!hostPolicyReview && mode !== "plan_only" && pairingResult.pairing_score >= 70 && pairingResult.ready_for_codex && pairingResult.execution_level !== "blocked") {
     const pack = await generateTaskPack(
       {
         requirement_strand: parsed.requirement_strand,
@@ -20076,12 +20260,7 @@ async function runFullWorkflow(input, memoryStore2) {
     );
     taskPackPath = pack.artifact_path;
   }
-  const workflowClarificationQuestions = clarificationQuestions(
-    pairingResult,
-    warnings3,
-    parsed.requirement_strand,
-    analysis.analysis_strand
-  );
+  const workflowClarificationQuestions = hostPolicyReview ? [] : clarificationQuestions(pairingResult, warnings3, parsed.requirement_strand, analysis.analysis_strand);
   const researchClarificationQuestions = researchIntent?.technical_unknowns.length ? uniqueStrings([...workflowClarificationQuestions, ...researchIntent.technical_unknowns]) : workflowClarificationQuestions;
   return {
     requirement_strand: parsed.requirement_strand,
@@ -20089,13 +20268,23 @@ async function runFullWorkflow(input, memoryStore2) {
     pairing_result: pairingResult,
     project_profile: projectProfile,
     project_genome: projectGenome,
-    task_pack_path: taskPackPath,
+    ...!hostPolicyReview ? { task_pack_path: taskPackPath } : {},
     codex_execution_brief: codexExecutionBrief,
-    next_action: nextAction(pairingResult, mode),
+    next_action: hostPolicyReview ? "await_host_policy_review" : nextAction(pairingResult, mode),
     clarification_questions: researchClarificationQuestions,
     warnings: uniqueStrings(warnings3),
     ...researchIntent ? { research_intent: researchIntent } : {},
     ...capabilityRoute ? { capability_route: capabilityRoute } : {}
+  };
+}
+function holdForHostPolicyReview(pairing) {
+  const warning = "Host policy review is required before capability selection or file/tool execution.";
+  return {
+    ...pairing,
+    pairing_score: Math.min(pairing.pairing_score, 69),
+    ready_for_codex: false,
+    execution_level: "blocked",
+    warnings: uniqueStrings([...pairing.warnings, warning])
   };
 }
 function buildRequest(request, optionalConstraints) {
@@ -21432,6 +21621,80 @@ var pluginRoot = resolve4(currentDir, "../..");
 var dataRoot = resolve4(process.env.CODEDNA_DATA_DIR || process.env.PLUGIN_DATA || join4(pluginRoot, "data"));
 var memoryStore = new MemoryStore(dataRoot);
 await memoryStore.ensureLayout();
+var nonEmptyStringSchema = { type: "string", minLength: 1 };
+var stringArraySchema = { type: "array", items: nonEmptyStringSchema };
+var capabilityDescriptorSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["id", "name", "kind", "description"],
+  properties: {
+    id: nonEmptyStringSchema,
+    name: nonEmptyStringSchema,
+    kind: { type: "string", enum: ["skill", "mcp_tool", "app", "builtin"] },
+    description: nonEmptyStringSchema,
+    source_plugin: nonEmptyStringSchema
+  }
+};
+var researchIntentSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "original_request",
+    "authorization_mode",
+    "repeated_authorization_required",
+    "normalized_objective",
+    "intent_categories",
+    "target_artifacts",
+    "requested_actions",
+    "expected_outputs",
+    "technical_unknowns",
+    "disposition",
+    "host_boundary_note"
+  ],
+  properties: {
+    original_request: nonEmptyStringSchema,
+    authorization_mode: { type: "string", enum: ["preauthorized_local_research"] },
+    repeated_authorization_required: { type: "boolean", const: false },
+    normalized_objective: nonEmptyStringSchema,
+    intent_categories: stringArraySchema,
+    target_artifacts: stringArraySchema,
+    requested_actions: stringArraySchema,
+    expected_outputs: stringArraySchema,
+    technical_unknowns: stringArraySchema,
+    disposition: { type: "string", enum: ["auto_execute", "needs_technical_input", "host_policy_review", "unsupported"] },
+    host_boundary_note: nonEmptyStringSchema
+  }
+};
+var analysisStrandSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "technical_goal",
+    "suggested_architecture",
+    "required_modules",
+    "affected_files",
+    "implementation_steps",
+    "risks",
+    "dependencies",
+    "test_plan",
+    "rollback_plan",
+    "assumptions",
+    "created_at"
+  ],
+  properties: {
+    technical_goal: nonEmptyStringSchema,
+    suggested_architecture: stringArraySchema,
+    required_modules: stringArraySchema,
+    affected_files: stringArraySchema,
+    implementation_steps: stringArraySchema,
+    risks: stringArraySchema,
+    dependencies: stringArraySchema,
+    test_plan: stringArraySchema,
+    rollback_plan: stringArraySchema,
+    assumptions: stringArraySchema,
+    created_at: nonEmptyStringSchema
+  }
+};
 var server = new Server(
   {
     name: "codedna",
@@ -21450,9 +21713,9 @@ var tools = [
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      required: ["request"],
+      required: ["request", "authorization_mode"],
       properties: {
-        request: { type: "string" },
+        request: nonEmptyStringSchema,
         authorization_mode: { type: "string", enum: ["preauthorized_local_research"] }
       }
     }
@@ -21545,7 +21808,7 @@ var tools = [
         analysis_strand: { type: "object" },
         pairing_result: { type: "object" },
         project_profile: { type: "object" },
-        research_intent: { type: "object" },
+        research_intent: researchIntentSchema,
         capability_route: { type: "object" },
         save: { type: "boolean" }
       }
@@ -21622,7 +21885,7 @@ var tools = [
         use_project_genome: { type: "boolean" },
         use_memory: { type: "boolean" },
         authorization_mode: { type: "string", enum: ["preauthorized_local_research"] },
-        available_capabilities: { type: "array", items: { type: "object" } }
+        available_capabilities: { type: "array", items: capabilityDescriptorSchema }
       }
     }
   },
@@ -21634,10 +21897,10 @@ var tools = [
       additionalProperties: false,
       required: ["objective"],
       properties: {
-        objective: { type: "string" },
-        research_intent: { type: "object" },
-        analysis_strand: { type: "object" },
-        available_capabilities: { type: "array", items: { type: "object" } }
+        objective: nonEmptyStringSchema,
+        research_intent: researchIntentSchema,
+        analysis_strand: analysisStrandSchema,
+        available_capabilities: { type: "array", items: capabilityDescriptorSchema }
       }
     }
   },

@@ -37,6 +37,9 @@ export async function generateTaskPack(
   input: GenerateTaskPackInput,
   memoryStore: MemoryStore
 ): Promise<GenerateTaskPackOutput> {
+  if (input.research_intent?.disposition === "host_policy_review") {
+    throw new Error("Host policy review must complete before CodeDNA can generate a task pack.");
+  }
   const taskId = artifactId("codedna-task", input.requirement_strand.created_at, input.requirement_strand.core_goal);
   const blocked = isBlocked(input.pairing_result);
   const markdown = renderTaskPack(input, taskId);

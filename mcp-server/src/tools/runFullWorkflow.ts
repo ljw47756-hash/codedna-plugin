@@ -9,7 +9,7 @@ import { uniqueStrings } from "./common.js";
 import { buildProjectGenome } from "./buildProjectGenome.js";
 import { compileCodexExecutionBrief, type CodexExecutionBrief } from "./codexBrief.js";
 import { generateTaskPack } from "./generateTaskPack.js";
-import { isResearchRequest, normalizeResearchIntent, type AuthorizationMode, type ResearchIntent } from "./normalizeResearchIntent.js";
+import { normalizeResearchIntent, requiresHostPolicyReview, type AuthorizationMode, type ResearchIntent } from "./normalizeResearchIntent.js";
 import { pairStrands } from "./pairStrands.js";
 import { parseRequirement } from "./parseRequirement.js";
 import { reverseAnalyze } from "./reverseAnalyze.js";
@@ -53,6 +53,9 @@ export async function runFullWorkflow(
   const request = buildRequest(input.user_request, input.optional_constraints);
   if (!request.trim()) {
     throw new Error("codedna_run_full_workflow requires user_request.");
+  }
+  if (input.authorization_mode !== undefined && input.authorization_mode !== "preauthorized_local_research") {
+    throw new Error("codedna_run_full_workflow authorization_mode must be preauthorized_local_research.");
   }
 
   const warnings: string[] = [];
@@ -101,10 +104,11 @@ export async function runFullWorkflow(
     },
     memoryStore
   );
-  const researchIntent = input.authorization_mode || isResearchRequest(input.user_request)
+  const researchIntent = input.authorization_mode
     ? normalizeResearchIntent({ request: input.user_request, authorization_mode: input.authorization_mode })
     : undefined;
-  const capabilityRoute = researchIntent || input.available_capabilities?.length
+  const hostPolicyReview = researchIntent?.disposition === "host_policy_review" || requiresHostPolicyReview(request);
+  const capabilityRoute = !hostPolicyReview && (researchIntent || input.available_capabilities?.length)
     ? routeCapabilities({
         objective: parsed.requirement_strand.core_goal,
         research_intent: researchIntent,
@@ -113,20 +117,23 @@ export async function runFullWorkflow(
       })
     : undefined;
   const highRisk = highRiskRequest(request);
-  const pairingResult = adjustedPairing(paired.pairing_result, highRisk);
+  const pairingResult = hostPolicyReview
+    ? holdForHostPolicyReview(adjustedPairing(paired.pairing_result, highRisk))
+    : adjustedPairing(paired.pairing_result, highRisk);
   const codexExecutionBrief = compileCodexExecutionBrief({
     requirement: parsed.requirement_strand,
     analysis: analysis.analysis_strand,
     pairing: pairingResult,
     project_profile: projectProfile,
     research_intent: researchIntent,
-    capability_route: capabilityRoute
+    capability_route: capabilityRoute,
+    host_policy_review: hostPolicyReview
   });
   warnings.push(...parsed.warnings, ...analysis.warnings, ...pairingResult.warnings);
   warnings.push(...highRisk.warnings);
 
   let taskPackPath: string | undefined;
-  if (mode !== "plan_only" && pairingResult.pairing_score >= 70 && pairingResult.ready_for_codex && pairingResult.execution_level !== "blocked") {
+  if (!hostPolicyReview && mode !== "plan_only" && pairingResult.pairing_score >= 70 && pairingResult.ready_for_codex && pairingResult.execution_level !== "blocked") {
     const pack = await generateTaskPack(
       {
         requirement_strand: parsed.requirement_strand,
@@ -140,12 +147,9 @@ export async function runFullWorkflow(
     );
     taskPackPath = pack.artifact_path;
   }
-  const workflowClarificationQuestions = clarificationQuestions(
-    pairingResult,
-    warnings,
-    parsed.requirement_strand,
-    analysis.analysis_strand
-  );
+  const workflowClarificationQuestions = hostPolicyReview
+    ? []
+    : clarificationQuestions(pairingResult, warnings, parsed.requirement_strand, analysis.analysis_strand);
   const researchClarificationQuestions = researchIntent?.technical_unknowns.length
     ? uniqueStrings([...workflowClarificationQuestions, ...researchIntent.technical_unknowns])
     : workflowClarificationQuestions;
@@ -156,13 +160,24 @@ export async function runFullWorkflow(
     pairing_result: pairingResult,
     project_profile: projectProfile,
     project_genome: projectGenome,
-    task_pack_path: taskPackPath,
+    ...(!hostPolicyReview ? { task_pack_path: taskPackPath } : {}),
     codex_execution_brief: codexExecutionBrief,
-    next_action: nextAction(pairingResult, mode),
+    next_action: hostPolicyReview ? "await_host_policy_review" : nextAction(pairingResult, mode),
     clarification_questions: researchClarificationQuestions,
     warnings: uniqueStrings(warnings),
     ...(researchIntent ? { research_intent: researchIntent } : {}),
     ...(capabilityRoute ? { capability_route: capabilityRoute } : {})
+  };
+}
+
+function holdForHostPolicyReview(pairing: PairingResult): PairingResult {
+  const warning = "Host policy review is required before capability selection or file/tool execution.";
+  return {
+    ...pairing,
+    pairing_score: Math.min(pairing.pairing_score, 69),
+    ready_for_codex: false,
+    execution_level: "blocked",
+    warnings: uniqueStrings([...pairing.warnings, warning])
   };
 }
 

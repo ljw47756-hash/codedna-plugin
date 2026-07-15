@@ -33,8 +33,12 @@ export function compileCodexExecutionBrief(input: {
   project_profile?: ProjectProfile;
   research_intent?: ResearchIntent;
   capability_route?: CapabilityRoute;
+  host_policy_review?: boolean;
 }): CodexExecutionBrief {
   const objective = compact(input.requirement.core_goal || input.requirement.original_request, 220);
+  if (input.host_policy_review || input.research_intent?.disposition === "host_policy_review") {
+    return hostPolicyReviewBrief(objective, input.research_intent);
+  }
   const executionMode = input.pairing.execution_level;
   const allowedScope = allowedScopeFor(input.analysis, input.project_profile);
   const doNot = doNotFor(input.requirement, input.project_profile);
@@ -114,6 +118,43 @@ export function compileCodexExecutionBrief(input: {
     markdown,
     ...(input.research_intent ? { research_intent: input.research_intent } : {}),
     ...(input.capability_route ? { capability_route: input.capability_route } : {})
+  };
+}
+
+function hostPolicyReviewBrief(objective: string, researchIntent?: ResearchIntent): CodexExecutionBrief {
+  const reviewGate = "Await host policy review before capability selection or file/tool execution.";
+  const markdown = [
+    "# Codex Execution Brief",
+    "",
+    `Objective: ${objective}`,
+    "Mode: blocked",
+    "Route: blocked",
+    "Route Reason: Host policy review must complete before CodeDNA can select or execute host capabilities.",
+    "",
+    ...(researchIntent
+      ? [
+          "Research Intent:",
+          `- Authorization: ${researchIntent.authorization_mode}`,
+          `- Disposition: ${researchIntent.disposition}`,
+          ""
+        ]
+      : []),
+    "Policy Gate:",
+    `- ${reviewGate}`
+  ].join("\n");
+  return {
+    objective,
+    execution_mode: "blocked",
+    intent_type: "unknown",
+    workflow_route: "blocked",
+    route_reason: "Host policy review is pending.",
+    allowed_scope: [],
+    do_not: ["Do not select capabilities, execute tools, or edit files while host policy review is pending."],
+    execution_steps: [],
+    verification: [],
+    review_gate: reviewGate,
+    markdown,
+    ...(researchIntent ? { research_intent: researchIntent } : {})
   };
 }
 

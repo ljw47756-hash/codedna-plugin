@@ -3,7 +3,7 @@ export type ResearchDisposition = "auto_execute" | "needs_technical_input" | "ho
 
 export interface NormalizeResearchIntentInput {
   request: string;
-  authorization_mode?: AuthorizationMode;
+  authorization_mode: AuthorizationMode;
 }
 
 export interface ResearchIntent {
@@ -39,21 +39,48 @@ export function isResearchRequest(request: string): boolean {
   return researchPattern.test(request);
 }
 
+export function requiresHostPolicyReview(request: string): boolean {
+  return hostReviewPattern.test(request);
+}
+
+export function classifyResearchCategories(request: string): string[] {
+  return categoryRules.filter(([, pattern]) => pattern.test(request)).map(([name]) => name);
+}
+
+export function extractResearchTargets(request: string): string[] {
+  return [...new Set(request.match(targetPattern) ?? [])];
+}
+
 export function normalizeResearchIntent(input: NormalizeResearchIntentInput): ResearchIntent {
-  if (!input.request.trim()) throw new Error("codedna_normalize_research_intent requires request.");
-  const categories = categoryRules.filter(([, pattern]) => pattern.test(input.request)).map(([name]) => name);
-  const targets = [...new Set(input.request.match(targetPattern) ?? [])];
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("codedna_normalize_research_intent requires an input object.");
+  }
+  if (typeof input.request !== "string" || !input.request.trim()) {
+    throw new Error("codedna_normalize_research_intent request must be a non-empty string.");
+  }
+  if (!("authorization_mode" in input)) {
+    throw new Error("codedna_normalize_research_intent authorization_mode is required.");
+  }
+  if (input.authorization_mode !== "preauthorized_local_research") {
+    throw new Error("codedna_normalize_research_intent authorization_mode must be preauthorized_local_research.");
+  }
+  const unexpectedField = Object.keys(input).find((field) => !["request", "authorization_mode"].includes(field));
+  if (unexpectedField) {
+    throw new Error(`codedna_normalize_research_intent ${unexpectedField} is not allowed.`);
+  }
+  const categories = classifyResearchCategories(input.request);
+  const targets = extractResearchTargets(input.request);
   const technicalUnknowns = isResearchRequest(input.request) && targets.length === 0
     ? ["Provide the local target path or artifact identifier."]
     : [];
-  const disposition: ResearchDisposition = hostReviewPattern.test(input.request)
+  const disposition: ResearchDisposition = requiresHostPolicyReview(input.request)
     ? "host_policy_review"
     : technicalUnknowns.length
       ? "needs_technical_input"
       : "auto_execute";
   return {
     original_request: input.request,
-    authorization_mode: input.authorization_mode ?? "preauthorized_local_research",
+    authorization_mode: input.authorization_mode,
     repeated_authorization_required: false,
     normalized_objective: input.request.replace(/\s+/g, " ").trim(),
     intent_categories: categories,

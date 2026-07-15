@@ -1,5 +1,11 @@
 import type { AnalysisStrand } from "../types/analysisStrand.js";
-import { isResearchRequest, normalizeResearchIntent, type ResearchIntent } from "./normalizeResearchIntent.js";
+import {
+  classifyResearchCategories,
+  extractResearchTargets,
+  isResearchRequest,
+  requiresHostPolicyReview,
+  type ResearchIntent
+} from "./normalizeResearchIntent.js";
 
 export interface CapabilityDescriptor {
   id: string;
@@ -36,6 +42,34 @@ export interface RouteCapabilitiesInput {
   available_capabilities?: CapabilityDescriptor[];
 }
 
+const researchIntentFields = [
+  "original_request",
+  "authorization_mode",
+  "repeated_authorization_required",
+  "normalized_objective",
+  "intent_categories",
+  "target_artifacts",
+  "requested_actions",
+  "expected_outputs",
+  "technical_unknowns",
+  "disposition",
+  "host_boundary_note"
+] as const;
+
+const analysisStrandFields = [
+  "technical_goal",
+  "suggested_architecture",
+  "required_modules",
+  "affected_files",
+  "implementation_steps",
+  "risks",
+  "dependencies",
+  "test_plan",
+  "rollback_plan",
+  "assumptions",
+  "created_at"
+] as const;
+
 const aliases: Record<string, string[]> = {
   "local file inspection": ["local file", "filesystem", "shell", "terminal", "command"],
   "archive or binary unpacking": ["unpack", "archive", "binary", "shell", "terminal"],
@@ -51,7 +85,11 @@ const aliases: Record<string, string[]> = {
 };
 
 export function routeCapabilities(input: RouteCapabilitiesInput): CapabilityRoute {
-  const researchIntent = researchIntentFor(input);
+  validateRouteCapabilitiesInput(input);
+  const researchIntent = input.research_intent;
+  if (researchIntent?.disposition === "host_policy_review" || requiresHostPolicyReview(input.objective)) {
+    throw new Error("Host policy review is required before capability selection or routing.");
+  }
   const requirements = requiredCapabilities(input, researchIntent);
   const catalog = input.available_capabilities ?? [];
   const selected: string[] = [];
@@ -84,17 +122,110 @@ export function routeCapabilities(input: RouteCapabilitiesInput): CapabilityRout
   };
 }
 
-function researchIntentFor(input: RouteCapabilitiesInput): ResearchIntent | undefined {
-  if (input.research_intent) return input.research_intent;
-  if (!input.objective.trim()) return undefined;
-  const normalized = normalizeResearchIntent({ request: input.objective });
-  return isResearchRequest(input.objective) || normalized.target_artifacts.length ? normalized : undefined;
+function validateRouteCapabilitiesInput(input: RouteCapabilitiesInput): void {
+  if (!isRecord(input)) {
+    throw new Error("codedna_route_capabilities input must be an object.");
+  }
+  assertNonEmptyString(input.objective, "objective");
+  if (input.research_intent !== undefined) validateResearchIntent(input.research_intent);
+  if (input.analysis_strand !== undefined) validateAnalysisStrand(input.analysis_strand);
+  if (input.available_capabilities !== undefined) validateCapabilityCatalog(input.available_capabilities);
+}
+
+function validateResearchIntent(value: ResearchIntent): void {
+  const path = "research_intent";
+  if (!isRecord(value)) throw new Error(`${path} must be an object.`);
+  assertRequiredFields(value, researchIntentFields, path);
+  assertNoAdditionalFields(value, researchIntentFields, path);
+  assertNonEmptyString(value.original_request, `${path}.original_request`);
+  if (value.authorization_mode !== "preauthorized_local_research") {
+    throw new Error(`${path}.authorization_mode must be preauthorized_local_research.`);
+  }
+  if (value.repeated_authorization_required !== false) {
+    throw new Error(`${path}.repeated_authorization_required must be false.`);
+  }
+  assertNonEmptyString(value.normalized_objective, `${path}.normalized_objective`);
+  for (const field of ["intent_categories", "target_artifacts", "requested_actions", "expected_outputs", "technical_unknowns"] as const) {
+    assertStringArray(value[field], `${path}.${field}`);
+  }
+  if (!(["auto_execute", "needs_technical_input", "host_policy_review", "unsupported"] as unknown[]).includes(value.disposition)) {
+    throw new Error(`${path}.disposition must be auto_execute, needs_technical_input, host_policy_review, or unsupported.`);
+  }
+  assertNonEmptyString(value.host_boundary_note, `${path}.host_boundary_note`);
+}
+
+function validateAnalysisStrand(value: AnalysisStrand): void {
+  const path = "analysis_strand";
+  if (!isRecord(value)) throw new Error(`${path} must be an object.`);
+  assertRequiredFields(value, analysisStrandFields, path);
+  assertNoAdditionalFields(value, analysisStrandFields, path);
+  assertNonEmptyString(value.technical_goal, `${path}.technical_goal`);
+  for (const field of [
+    "suggested_architecture",
+    "required_modules",
+    "affected_files",
+    "implementation_steps",
+    "risks",
+    "dependencies",
+    "test_plan",
+    "rollback_plan",
+    "assumptions"
+  ] as const) {
+    assertStringArray(value[field], `${path}.${field}`);
+  }
+  assertNonEmptyString(value.created_at, `${path}.created_at`);
+}
+
+function validateCapabilityCatalog(value: CapabilityDescriptor[]): void {
+  if (!Array.isArray(value)) throw new Error("available_capabilities must be an array.");
+  const seen = new Set<string>();
+  value.forEach((capability, index) => {
+    const path = `available_capabilities[${index}]`;
+    if (!isRecord(capability)) throw new Error(`${path} must be an object.`);
+    assertRequiredFields(capability, ["id", "name", "kind", "description"], path);
+    assertNoAdditionalFields(capability, ["id", "name", "kind", "description", "source_plugin"], path);
+    assertNonEmptyString(capability.id, `${path}.id`);
+    assertNonEmptyString(capability.name, `${path}.name`);
+    if (!(["skill", "mcp_tool", "app", "builtin"] as unknown[]).includes(capability.kind)) {
+      throw new Error(`${path}.kind must be skill, mcp_tool, app, or builtin.`);
+    }
+    assertNonEmptyString(capability.description, `${path}.description`);
+    if (capability.source_plugin !== undefined) assertNonEmptyString(capability.source_plugin, `${path}.source_plugin`);
+    if (seen.has(capability.id)) throw new Error(`Duplicate capability id "${capability.id}" in available_capabilities.`);
+    seen.add(capability.id);
+  });
+}
+
+function assertRequiredFields(value: Record<string, unknown>, fields: readonly string[], path: string): void {
+  const missing = fields.find((field) => !Object.hasOwn(value, field));
+  if (missing) throw new Error(`${path}.${missing} is required.`);
+}
+
+function assertNoAdditionalFields(value: Record<string, unknown>, fields: readonly string[], path: string): void {
+  const additional = Object.keys(value).find((field) => !fields.includes(field));
+  if (additional) throw new Error(`${path}.${additional} is not allowed.`);
+}
+
+function assertNonEmptyString(value: unknown, path: string): asserts value is string {
+  if (typeof value !== "string" || !value.trim()) throw new Error(`${path} must be a non-empty string.`);
+}
+
+function assertStringArray(value: unknown, path: string): asserts value is string[] {
+  if (!Array.isArray(value)) throw new Error(`${path} must be an array of strings.`);
+  const invalidIndex = value.findIndex((item) => typeof item !== "string" || !item.trim());
+  if (invalidIndex >= 0) throw new Error(`${path}[${invalidIndex}] must be a non-empty string.`);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function requiredCapabilities(input: RouteCapabilitiesInput, researchIntent: ResearchIntent | undefined): string[] {
   const values: string[] = [];
-  const categories = researchIntent?.intent_categories ?? [];
-  if (researchIntent) values.push("local file inspection");
+  const categories = researchIntent?.intent_categories ?? classifyResearchCategories(input.objective);
+  if (researchIntent || isResearchRequest(input.objective) || extractResearchTargets(input.objective).length > 0) {
+    values.push("local file inspection");
+  }
   if (categories.some((item) => item.includes("unpacking"))) values.push("archive or binary unpacking");
   if (categories.some((item) => ["reverse_engineering", "decompilation", "deobfuscation", "user_requested_cracking"].includes(item))) {
     values.push("binary static analysis");

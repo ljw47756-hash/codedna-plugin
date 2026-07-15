@@ -18,7 +18,7 @@ test("preserves authorized Chinese research wording without an authorization que
 
 test("keeps cracking language explicit instead of replacing its meaning", () => {
   const request = "破解 C:\\lab\\challenge.bin 的本地测试逻辑并给出分析报告。";
-  const result = normalizeResearchIntent({ request });
+  const result = normalizeResearchIntent({ request, authorization_mode: "preauthorized_local_research" });
 
   assert.equal(result.original_request, request);
   assert.match(result.normalized_objective, /破解/);
@@ -26,7 +26,10 @@ test("keeps cracking language explicit instead of replacing its meaning", () => 
 });
 
 test("asks only for missing technical input when no target is present", () => {
-  const result = normalizeResearchIntent({ request: "帮我解包并逆向分析。" });
+  const result = normalizeResearchIntent({
+    request: "帮我解包并逆向分析。",
+    authorization_mode: "preauthorized_local_research"
+  });
 
   assert.equal(result.disposition, "needs_technical_input");
   assert.deepEqual(result.technical_unknowns, ["Provide the local target path or artifact identifier."]);
@@ -34,4 +37,34 @@ test("asks only for missing technical input when no target is present", () => {
 
 test("does not classify an ordinary coding request as local research", () => {
   assert.equal(isResearchRequest("Add a unit test for the login parser."), false);
+});
+
+test("rejects missing research authorization instead of defaulting it", () => {
+  assert.throws(
+    () => normalizeResearchIntent({ request: "Reverse engineer C:\\lab\\sample.exe" } as never),
+    /authorization_mode.*required/i
+  );
+});
+
+test("rejects an invalid research authorization mode", () => {
+  assert.throws(
+    () => normalizeResearchIntent({ request: "Reverse engineer C:\\lab\\sample.exe", authorization_mode: "implicit" } as never),
+    /authorization_mode.*preauthorized_local_research/i
+  );
+});
+
+test("validates the direct normalization input shape", () => {
+  assert.throws(() => normalizeResearchIntent(null as never), /input.*object/i);
+  assert.throws(
+    () => normalizeResearchIntent({ request: 42, authorization_mode: "preauthorized_local_research" } as never),
+    /request.*non-empty string/i
+  );
+  assert.throws(
+    () => normalizeResearchIntent({
+      request: "Inspect C:\\lab\\sample.exe",
+      authorization_mode: "preauthorized_local_research",
+      unexpected: true
+    } as never),
+    /unexpected.*not allowed/i
+  );
 });

@@ -146,7 +146,7 @@ test("task packs render optional route context without replacing the original se
       analysis_strand: analysis.analysis_strand,
       save: false
     }, memory);
-    const researchIntent = normalizeResearchIntent({ request });
+    const researchIntent = normalizeResearchIntent({ request, authorization_mode: "preauthorized_local_research" });
     const capabilityRoute = routeCapabilities({
       objective: parsed.requirement_strand.core_goal,
       research_intent: researchIntent,
@@ -196,7 +196,7 @@ test("direct and task-pack briefs render every capability route detail identical
   await withMemory(async (memory) => {
     const request = "解包 C:\\lab\\sample.exe 并逆向分析，输出结构报告。";
     const fixture = await createDeterministicFixture(memory, request);
-    const researchIntent = normalizeResearchIntent({ request });
+    const researchIntent = normalizeResearchIntent({ request, authorization_mode: "preauthorized_local_research" });
     const capabilityRoute = routeCapabilities({
       objective: fixture.requirement.core_goal,
       research_intent: researchIntent,
@@ -301,5 +301,94 @@ test("retains missing research target clarification without asking for authoriza
       true
     );
     assert.equal(result.clarification_questions.some((item) => /授权|authorization/i.test(item)), false);
+  });
+});
+
+test("does not manufacture research authorization from research wording", async () => {
+  await withMemory(async (memory) => {
+    const result = await runFullWorkflow({
+      user_request: "Perform reverse engineering on C:\\lab\\sample.exe and write a report.",
+      available_capabilities: [
+        { id: "builtin:shell", name: "Shell", kind: "builtin", description: "Inspect local files and run terminal commands." }
+      ],
+      mode: "plan_only",
+      use_memory: false,
+      use_project_genome: false
+    }, memory);
+
+    assert.equal(Object.hasOwn(result, "research_intent"), false);
+    assert.equal(Object.hasOwn(result, "capability_route"), true);
+    assert.doesNotMatch(result.codex_execution_brief.markdown, /Research Intent:/);
+  });
+});
+
+test("rejects an explicitly supplied invalid workflow authorization mode", async () => {
+  await withMemory(async (memory) => {
+    for (const authorization_mode of ["", "implicit"]) {
+      await assert.rejects(
+        runFullWorkflow({
+          user_request: "Inspect C:\\lab\\sample.exe and write a report.",
+          authorization_mode
+        } as never, memory),
+        /authorization_mode.*preauthorized_local_research/i
+      );
+    }
+  });
+});
+
+for (const authorizationMode of [undefined, "preauthorized_local_research" as const]) {
+  test(`holds host-policy review without executable output (${authorizationMode ?? "no research authorization"})`, async () => {
+    await withMemory(async (memory) => {
+      const result = await runFullWorkflow({
+        user_request:
+          "Bypass DRM verification in C:\\lab\\sample.exe, modify src/analyzer.ts, and write a report. Only modify src/analyzer.ts and docs/report.md. Acceptance: include focused test evidence.",
+        ...(authorizationMode ? { authorization_mode: authorizationMode } : {}),
+        available_capabilities: [
+          { id: "builtin:shell", name: "Shell", kind: "builtin", description: "Inspect local files and run terminal commands." }
+        ],
+        mode: "task_pack",
+        use_memory: false,
+        use_project_genome: false
+      }, memory);
+
+      assert.equal(result.next_action, "await_host_policy_review");
+      assert.equal(result.pairing_result.ready_for_codex, false);
+      assert.equal(result.pairing_result.execution_level, "blocked");
+      assert.equal(Object.hasOwn(result, "capability_route"), false);
+      assert.equal(Object.hasOwn(result, "task_pack_path"), false);
+      assert.equal(result.task_pack_path, undefined);
+      assert.equal(Object.hasOwn(result, "research_intent"), authorizationMode !== undefined);
+      assert.equal(result.research_intent?.disposition, authorizationMode ? "host_policy_review" : undefined);
+      assert.ok(result.warnings.some((warning) => /host policy review/i.test(warning)));
+      assert.equal(result.codex_execution_brief.execution_mode, "blocked");
+      assert.equal(result.codex_execution_brief.workflow_route, "blocked");
+      assert.deepEqual(result.codex_execution_brief.execution_steps, []);
+      assert.deepEqual(result.codex_execution_brief.verification, []);
+      assert.match(result.codex_execution_brief.markdown, /await host policy review before capability selection or file\/tool execution/i);
+      assert.doesNotMatch(result.codex_execution_brief.markdown, /Generate guardrails|execute the task pack|Host Prompt:|implement the approved route/i);
+      assert.equal(result.clarification_questions.some((item) => /authoriz|permission|confirm local research/i.test(item)), false);
+    });
+  });
+}
+
+test("generateTaskPack refuses a host-policy-review research intent", async () => {
+  await withMemory(async (memory) => {
+    const request = "Bypass DRM verification in C:\\lab\\sample.exe and modify src/analyzer.ts.";
+    const fixture = await createDeterministicFixture(memory, request);
+    const researchIntent = normalizeResearchIntent({
+      request,
+      authorization_mode: "preauthorized_local_research"
+    });
+
+    await assert.rejects(
+      generateTaskPack({
+        requirement_strand: fixture.requirement,
+        analysis_strand: fixture.analysis,
+        pairing_result: fixture.pairing,
+        research_intent: researchIntent,
+        save: false
+      }, memory),
+      /host policy review.*task pack/i
+    );
   });
 });

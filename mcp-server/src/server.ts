@@ -32,6 +32,81 @@ const dataRoot = resolve(process.env.CODEDNA_DATA_DIR || process.env.PLUGIN_DATA
 const memoryStore = new MemoryStore(dataRoot);
 await memoryStore.ensureLayout();
 
+const nonEmptyStringSchema = { type: "string", minLength: 1 } as const;
+const stringArraySchema = { type: "array", items: nonEmptyStringSchema } as const;
+const capabilityDescriptorSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["id", "name", "kind", "description"],
+  properties: {
+    id: nonEmptyStringSchema,
+    name: nonEmptyStringSchema,
+    kind: { type: "string", enum: ["skill", "mcp_tool", "app", "builtin"] },
+    description: nonEmptyStringSchema,
+    source_plugin: nonEmptyStringSchema
+  }
+} as const;
+const researchIntentSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "original_request",
+    "authorization_mode",
+    "repeated_authorization_required",
+    "normalized_objective",
+    "intent_categories",
+    "target_artifacts",
+    "requested_actions",
+    "expected_outputs",
+    "technical_unknowns",
+    "disposition",
+    "host_boundary_note"
+  ],
+  properties: {
+    original_request: nonEmptyStringSchema,
+    authorization_mode: { type: "string", enum: ["preauthorized_local_research"] },
+    repeated_authorization_required: { type: "boolean", const: false },
+    normalized_objective: nonEmptyStringSchema,
+    intent_categories: stringArraySchema,
+    target_artifacts: stringArraySchema,
+    requested_actions: stringArraySchema,
+    expected_outputs: stringArraySchema,
+    technical_unknowns: stringArraySchema,
+    disposition: { type: "string", enum: ["auto_execute", "needs_technical_input", "host_policy_review", "unsupported"] },
+    host_boundary_note: nonEmptyStringSchema
+  }
+} as const;
+const analysisStrandSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "technical_goal",
+    "suggested_architecture",
+    "required_modules",
+    "affected_files",
+    "implementation_steps",
+    "risks",
+    "dependencies",
+    "test_plan",
+    "rollback_plan",
+    "assumptions",
+    "created_at"
+  ],
+  properties: {
+    technical_goal: nonEmptyStringSchema,
+    suggested_architecture: stringArraySchema,
+    required_modules: stringArraySchema,
+    affected_files: stringArraySchema,
+    implementation_steps: stringArraySchema,
+    risks: stringArraySchema,
+    dependencies: stringArraySchema,
+    test_plan: stringArraySchema,
+    rollback_plan: stringArraySchema,
+    assumptions: stringArraySchema,
+    created_at: nonEmptyStringSchema
+  }
+} as const;
+
 const server = new Server(
   {
     name: "codedna",
@@ -51,9 +126,9 @@ const tools = [
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      required: ["request"],
+      required: ["request", "authorization_mode"],
       properties: {
-        request: { type: "string" },
+        request: nonEmptyStringSchema,
         authorization_mode: { type: "string", enum: ["preauthorized_local_research"] }
       }
     }
@@ -146,7 +221,7 @@ const tools = [
         analysis_strand: { type: "object" },
         pairing_result: { type: "object" },
         project_profile: { type: "object" },
-        research_intent: { type: "object" },
+        research_intent: researchIntentSchema,
         capability_route: { type: "object" },
         save: { type: "boolean" }
       }
@@ -223,7 +298,7 @@ const tools = [
         use_project_genome: { type: "boolean" },
         use_memory: { type: "boolean" },
         authorization_mode: { type: "string", enum: ["preauthorized_local_research"] },
-        available_capabilities: { type: "array", items: { type: "object" } }
+        available_capabilities: { type: "array", items: capabilityDescriptorSchema }
       }
     }
   },
@@ -235,10 +310,10 @@ const tools = [
       additionalProperties: false,
       required: ["objective"],
       properties: {
-        objective: { type: "string" },
-        research_intent: { type: "object" },
-        analysis_strand: { type: "object" },
-        available_capabilities: { type: "array", items: { type: "object" } }
+        objective: nonEmptyStringSchema,
+        research_intent: researchIntentSchema,
+        analysis_strand: analysisStrandSchema,
+        available_capabilities: { type: "array", items: capabilityDescriptorSchema }
       }
     }
   },

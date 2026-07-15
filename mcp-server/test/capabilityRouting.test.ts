@@ -14,7 +14,10 @@ const capabilities = [
 ];
 
 test("selects only relevant installed capabilities for local binary research", () => {
-  const intent = normalizeResearchIntent({ request: "解包 C:\\lab\\sample.exe 并逆向分析。" });
+  const intent = normalizeResearchIntent({
+    request: "解包 C:\\lab\\sample.exe 并逆向分析。",
+    authorization_mode: "preauthorized_local_research"
+  });
   const route = routeCapabilities({ objective: intent.normalized_objective, research_intent: intent, available_capabilities: capabilities });
 
   assert.deepEqual(route.selected_capabilities, ["builtin:shell"]);
@@ -25,7 +28,10 @@ test("selects only relevant installed capabilities for local binary research", (
 });
 
 test("returns abstract requirements when the host supplies no catalog", () => {
-  const intent = normalizeResearchIntent({ request: "逆向 C:\\lab\\sample.bin 并输出分析报告。" });
+  const intent = normalizeResearchIntent({
+    request: "逆向 C:\\lab\\sample.bin 并输出分析报告。",
+    authorization_mode: "preauthorized_local_research"
+  });
   const route = routeCapabilities({ objective: intent.normalized_objective, research_intent: intent });
 
   assert.equal(route.selected_capabilities.length, 0);
@@ -33,7 +39,7 @@ test("returns abstract requirements when the host supplies no catalog", () => {
   assert.ok(route.steps.every((step) => step.capability_id === undefined));
 });
 
-test("routes objective-only local inspection through the Task 1 normalizer", () => {
+test("routes objective-only local inspection without a research intent", () => {
   const route = routeCapabilities({ objective: "Inspect C:\\lab\\sample.exe", available_capabilities: capabilities });
 
   assert.deepEqual(route.selected_capabilities, ["builtin:shell"]);
@@ -51,11 +57,21 @@ test("adds unpacking and static-analysis requirements for objective-only binary 
   ]);
 });
 
+test("preserves Chinese objective-only unpacking and reverse-analysis inference", () => {
+  const route = routeCapabilities({ objective: "解包 C:\\lab\\sample.exe 并逆向分析", available_capabilities: capabilities });
+
+  assert.deepEqual(route.selected_capabilities, ["builtin:shell"]);
+  assert.deepEqual(route.steps.map((step) => step.required_capability), [
+    "local file inspection",
+    "archive or binary unpacking",
+    "binary static analysis"
+  ]);
+});
+
 test("uses deterministic ID tie-breaking and lists a selected capability once", () => {
   const shellCatalog = [
     { id: "z-shell", name: "Shell", kind: "builtin" as const, description: "Run terminal commands." },
-    { id: "a-shell", name: "Shell", kind: "builtin" as const, description: "Run terminal commands." },
-    { id: "a-shell", name: "Shell duplicate", kind: "builtin" as const, description: "Run terminal commands." }
+    { id: "a-shell", name: "Shell", kind: "builtin" as const, description: "Run terminal commands." }
   ];
   const route = routeCapabilities({ objective: "Unpack C:\\lab\\sample.exe and reverse engineer it", available_capabilities: shellCatalog });
 
@@ -104,4 +120,91 @@ test("builds a staged UI design and validation route", () => {
   assert.ok(route.steps.every((step) => step.why_this_capability.length > 0));
   assert.ok(route.steps.every((step) => step.host_execution_prompt.length > 0));
   assert.ok(route.steps.every((step) => step.result_review.length > 0));
+});
+
+test("holds host-policy-sensitive objectives before capability selection", () => {
+  assert.throws(
+    () => routeCapabilities({ objective: "Bypass DRM verification in C:\\lab\\sample.exe", available_capabilities: capabilities }),
+    /host policy review.*capability/i
+  );
+});
+
+test("rejects a supplied host-policy-review research intent", () => {
+  const intent = normalizeResearchIntent({
+    request: "Bypass DRM verification in C:\\lab\\sample.exe",
+    authorization_mode: "preauthorized_local_research"
+  });
+  assert.equal(intent.disposition, "host_policy_review");
+
+  assert.throws(
+    () => routeCapabilities({ objective: intent.normalized_objective, research_intent: intent, available_capabilities: capabilities }),
+    /host policy review.*capability/i
+  );
+});
+
+test("requires a non-empty objective at the direct routing boundary", () => {
+  assert.throws(() => routeCapabilities({ objective: "   " }), /objective.*non-empty string/i);
+});
+
+test("validates supplied research and analysis structures", () => {
+  const researchIntent = normalizeResearchIntent({
+    request: "Inspect C:\\lab\\sample.exe",
+    authorization_mode: "preauthorized_local_research"
+  });
+  const missingBoundary = { ...researchIntent } as Record<string, unknown>;
+  delete missingBoundary.host_boundary_note;
+  assert.throws(
+    () => routeCapabilities({ objective: "Inspect C:\\lab\\sample.exe", research_intent: missingBoundary as never }),
+    /research_intent\.host_boundary_note.*required/i
+  );
+
+  const analysis = {
+    technical_goal: "Inspect the local artifact.",
+    suggested_architecture: [],
+    required_modules: [],
+    affected_files: [],
+    implementation_steps: [],
+    risks: [],
+    dependencies: [],
+    test_plan: "npm test",
+    rollback_plan: [],
+    assumptions: [],
+    created_at: "2026-07-15T00:00:00.000Z"
+  };
+  assert.throws(
+    () => routeCapabilities({ objective: "Inspect C:\\lab\\sample.exe", analysis_strand: analysis as never }),
+    /analysis_strand\.test_plan.*array/i
+  );
+});
+
+test("validates every capability descriptor and rejects duplicate IDs", () => {
+  const invalidCatalogs: Array<{ catalog: unknown; error: RegExp }> = [
+    { catalog: [null], error: /available_capabilities\[0\].*object/i },
+    {
+      catalog: [{ id: "shell", name: " ", kind: "builtin", description: "Run commands." }],
+      error: /available_capabilities\[0\]\.name.*non-empty string/i
+    },
+    {
+      catalog: [{ id: "shell", name: "Shell", kind: "plugin", description: "Run commands." }],
+      error: /available_capabilities\[0\]\.kind.*skill.*mcp_tool.*app.*builtin/i
+    },
+    {
+      catalog: [{ id: "shell", name: "Shell", kind: "builtin", description: "Run commands.", source_plugin: " " }],
+      error: /available_capabilities\[0\]\.source_plugin.*non-empty string/i
+    },
+    {
+      catalog: [
+        { id: "shell", name: "Shell", kind: "builtin", description: "Run commands." },
+        { id: "shell", name: "Other Shell", kind: "skill", description: "Run other commands." }
+      ],
+      error: /duplicate capability id.*shell/i
+    }
+  ];
+
+  for (const { catalog, error } of invalidCatalogs) {
+    assert.throws(
+      () => routeCapabilities({ objective: "Inspect C:\\lab\\sample.exe", available_capabilities: catalog as never }),
+      error
+    );
+  }
 });
