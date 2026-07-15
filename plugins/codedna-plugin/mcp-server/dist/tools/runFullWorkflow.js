@@ -1,10 +1,13 @@
 import { stat } from "node:fs/promises";
 import { uniqueStrings } from "./common.js";
 import { buildProjectGenome } from "./buildProjectGenome.js";
+import { compileCodexExecutionBrief } from "./codexBrief.js";
 import { generateTaskPack } from "./generateTaskPack.js";
+import { isResearchRequest, normalizeResearchIntent } from "./normalizeResearchIntent.js";
 import { pairStrands } from "./pairStrands.js";
 import { parseRequirement } from "./parseRequirement.js";
 import { reverseAnalyze } from "./reverseAnalyze.js";
+import { routeCapabilities } from "./routeCapabilities.js";
 import { scanProject } from "./scanProject.js";
 import { evaluateVagueRequest, vagueClarificationQuestions } from "./vagueRequest.js";
 export async function runFullWorkflow(input, memoryStore) {
@@ -50,8 +53,27 @@ export async function runFullWorkflow(input, memoryStore) {
         requirement_strand: parsed.requirement_strand,
         analysis_strand: analysis.analysis_strand
     }, memoryStore);
+    const researchIntent = input.authorization_mode || isResearchRequest(input.user_request)
+        ? normalizeResearchIntent({ request: input.user_request, authorization_mode: input.authorization_mode })
+        : undefined;
+    const capabilityRoute = researchIntent || input.available_capabilities?.length
+        ? routeCapabilities({
+            objective: parsed.requirement_strand.core_goal,
+            research_intent: researchIntent,
+            analysis_strand: analysis.analysis_strand,
+            available_capabilities: input.available_capabilities
+        })
+        : undefined;
     const highRisk = highRiskRequest(request);
     const pairingResult = adjustedPairing(paired.pairing_result, highRisk);
+    const codexExecutionBrief = compileCodexExecutionBrief({
+        requirement: parsed.requirement_strand,
+        analysis: analysis.analysis_strand,
+        pairing: pairingResult,
+        project_profile: projectProfile,
+        research_intent: researchIntent,
+        capability_route: capabilityRoute
+    });
     warnings.push(...parsed.warnings, ...analysis.warnings, ...pairingResult.warnings);
     warnings.push(...highRisk.warnings);
     let taskPackPath;
@@ -60,10 +82,16 @@ export async function runFullWorkflow(input, memoryStore) {
             requirement_strand: parsed.requirement_strand,
             analysis_strand: analysis.analysis_strand,
             pairing_result: pairingResult,
-            project_profile: projectProfile
+            project_profile: projectProfile,
+            research_intent: researchIntent,
+            capability_route: capabilityRoute
         }, memoryStore);
         taskPackPath = pack.artifact_path;
     }
+    const workflowClarificationQuestions = clarificationQuestions(pairingResult, warnings, parsed.requirement_strand, analysis.analysis_strand);
+    const researchClarificationQuestions = researchIntent?.technical_unknowns.length
+        ? uniqueStrings([...workflowClarificationQuestions, ...researchIntent.technical_unknowns])
+        : workflowClarificationQuestions;
     return {
         requirement_strand: parsed.requirement_strand,
         analysis_strand: analysis.analysis_strand,
@@ -71,9 +99,12 @@ export async function runFullWorkflow(input, memoryStore) {
         project_profile: projectProfile,
         project_genome: projectGenome,
         task_pack_path: taskPackPath,
+        codex_execution_brief: codexExecutionBrief,
         next_action: nextAction(pairingResult, mode),
-        clarification_questions: clarificationQuestions(pairingResult, warnings, parsed.requirement_strand, analysis.analysis_strand),
-        warnings: uniqueStrings(warnings)
+        clarification_questions: researchClarificationQuestions,
+        warnings: uniqueStrings(warnings),
+        ...(researchIntent ? { research_intent: researchIntent } : {}),
+        ...(capabilityRoute ? { capability_route: capabilityRoute } : {})
     };
 }
 function buildRequest(request, optionalConstraints) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.14+codex.20260715025258 - Native-First Capability Routing
+
+- Repositioned CodeDNA as an optional native-first project genome and evidence-based audit layer; ordinary coding remains native Codex work unless CodeDNA is explicitly selected or required by project policy.
+- Documented `native`, `genome_assist`, `audit`, and `full_genome`, including the shared one-call pre-execution budget and dynamic double-strand expression.
+- Added explicit current-session capability candidate routing while preserving Codex final tool selection and host-executed official or third-party capabilities.
+- Added preauthorized local research normalization, one-confirmation orchestration, UI-visible validation guidance, and `pass_through` / `pass` no-action contracts.
+- Updated public documentation, manifest positioning, discovery keywords, starter prompts, marketplace mirror, and local installation cachebuster for this release.
+
 ## 0.1.11+codex.20260616065301 - Hard Real Scenario Calibration
 
 - Added a hard-real benchmark mode for second-round high-difficulty scenarios.

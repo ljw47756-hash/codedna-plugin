@@ -1,7 +1,7 @@
 {
   "name": "codedna-plugin",
-  "version": "0.1.14+codex.20260703010000",
-  "description": "CodeDNA helps Codex handle complex coding tasks through a double-strand planning, execution, review, and memory workflow.",
+  "version": "0.1.14+codex.20260715025258",
+  "description": "Optional native-first project genome and audit guidance for complex Codex coding work.",
   "author": {
     "name": "CodeDNA",
     "email": "ljw47756-hash@users.noreply.github.com",
@@ -17,14 +17,18 @@
     "requirements",
     "review",
     "guardrails",
-    "memory"
+    "memory",
+    "genome",
+    "audit",
+    "routing",
+    "research"
   ],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "CodeDNA",
-    "shortDescription": "Guide Codex through high-stakes coding tasks with planning, review, and local memory.",
-    "longDescription": "CodeDNA is a local Codex workflow plugin for complex coding work. It helps Codex turn user intent into a structured plan, keep execution inside clear boundaries, review the result against the original request, and preserve confirmed learning locally. Public documentation describes the workflow at a high level while the plugin performs the detailed orchestration inside Codex.",
+    "shortDescription": "Optional native-first project genome and evidence-based audit guidance for Codex.",
+    "longDescription": "CodeDNA is an optional native-first genome and audit layer for complex Codex coding work. Ordinary tasks remain native Codex execution. When explicitly selected, CodeDNA can provide compact project genes, preserve its full double-strand workflow, guide host-executed capability routing, review real evidence, and store only confirmed local learning. Codex retains reasoning, implementation, verification, and final host-tool selection.",
     "developerName": "CodeDNA",
     "category": "Productivity",
     "capabilities": [
@@ -38,7 +42,10 @@
     "defaultPrompt": [
       "Fix this coding task with minimal, verified changes.",
       "Analyze this request first and do not edit files yet.",
-      "Review this Codex result against my original request."
+      "Review this Codex result against my original request.",
+      "Use CodeDNA genome_assist to provide relevant project genes before Codex implements this task.",
+      "Run the explicit CodeDNA full_genome workflow for this high-risk change.",
+      "Route this authorized local research task through the relevant installed capabilities."
     ],
     "brandColor": "#38BDF8",
     "composerIcon": "./assets/icon.png",

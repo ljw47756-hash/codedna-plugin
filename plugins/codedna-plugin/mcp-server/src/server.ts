@@ -23,6 +23,8 @@ import { proposeMemoryUpdate } from "./tools/proposeMemoryUpdate.js";
 import { confirmMemoryUpdate } from "./tools/confirmMemoryUpdate.js";
 import { generateTestPlan } from "./tools/generateTestPlan.js";
 import { scoreOutcome } from "./tools/scoreOutcome.js";
+import { normalizeResearchIntent } from "./tools/normalizeResearchIntent.js";
+import { routeCapabilities } from "./tools/routeCapabilities.js";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = resolve(currentDir, "../..");
@@ -43,6 +45,19 @@ const server = new Server(
 );
 
 const tools = [
+  {
+    name: "codedna_normalize_research_intent",
+    description: "Preserve and structure an authorized local research request before CodeDNA planning.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["request"],
+      properties: {
+        request: { type: "string" },
+        authorization_mode: { type: "string", enum: ["preauthorized_local_research"] }
+      }
+    }
+  },
   {
     name: "codedna_parse_requirement",
     description: "Parse a natural-language user request into a structured CodeDNA Requirement Strand.",
@@ -131,6 +146,8 @@ const tools = [
         analysis_strand: { type: "object" },
         pairing_result: { type: "object" },
         project_profile: { type: "object" },
+        research_intent: { type: "object" },
+        capability_route: { type: "object" },
         save: { type: "boolean" }
       }
     }
@@ -204,7 +221,24 @@ const tools = [
         },
         mode: { type: "string", enum: ["plan_only", "task_pack", "full"] },
         use_project_genome: { type: "boolean" },
-        use_memory: { type: "boolean" }
+        use_memory: { type: "boolean" },
+        authorization_mode: { type: "string", enum: ["preauthorized_local_research"] },
+        available_capabilities: { type: "array", items: { type: "object" } }
+      }
+    }
+  },
+  {
+    name: "codedna_route_capabilities",
+    description: "Select relevant host capabilities and return a host-executed route without calling plugins directly.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["objective"],
+      properties: {
+        objective: { type: "string" },
+        research_intent: { type: "object" },
+        analysis_strand: { type: "object" },
+        available_capabilities: { type: "array", items: { type: "object" } }
       }
     }
   },
@@ -372,12 +406,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const args = (request.params.arguments ?? {}) as Record<string, unknown>;
   try {
     switch (request.params.name) {
+      case "codedna_normalize_research_intent":
+        return result(normalizeResearchIntent(args as never));
       case "codedna_parse_requirement":
         return result(await parseRequirement(args as never, memoryStore));
       case "codedna_reverse_analyze":
         return result(await reverseAnalyze(args as never, memoryStore));
       case "codedna_pair_strands":
         return result(await pairStrands(args as never, memoryStore));
+      case "codedna_route_capabilities":
+        return result(routeCapabilities(args as never));
       case "codedna_scan_project":
         return result(await scanProject(args as never, memoryStore));
       case "codedna_generate_task_pack":

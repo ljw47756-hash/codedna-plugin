@@ -1,6 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serverRoot = resolve(here, "..");
@@ -59,9 +60,11 @@ const requiredTools = [
   "codedna_scan_project",
   "codedna_build_project_genome",
   "codedna_run_full_workflow",
+  "codedna_normalize_research_intent",
   "codedna_parse_requirement",
   "codedna_reverse_analyze",
   "codedna_pair_strands",
+  "codedna_route_capabilities",
   "codedna_generate_task_pack",
   "codedna_generate_guardrails",
   "codedna_validate_changes",
@@ -75,10 +78,24 @@ const requiredTools = [
   "codedna_update_memory"
 ];
 
-for (const tool of requiredTools) {
-  if (!serverSource.includes(tool)) {
-    missing.push(`server.ts must register ${tool}`);
-  }
+const requiredToolSet = new Set(requiredTools);
+const registeredTools = extractRegisteredToolNames(serverSource);
+const registeredToolSet = new Set(registeredTools);
+const duplicateTools = [...new Set(registeredTools.filter((name, index) => registeredTools.indexOf(name) !== index))];
+const missingTools = requiredTools.filter((name) => !registeredToolSet.has(name));
+const extraTools = [...registeredToolSet].filter((name) => !requiredToolSet.has(name));
+
+if (requiredToolSet.size !== requiredTools.length) {
+  missing.push("release check requiredTools must contain unique names");
+}
+if (duplicateTools.length > 0) {
+  missing.push(`server.ts tool registrations must be unique; duplicates: ${duplicateTools.join(", ")}`);
+}
+if (missingTools.length > 0) {
+  missing.push(`server.ts is missing registered tools: ${missingTools.join(", ")}`);
+}
+if (extraTools.length > 0) {
+  missing.push(`server.ts registers unexpected tools: ${extraTools.join(", ")}`);
 }
 
 if (plugin.hooks) {
@@ -136,4 +153,37 @@ async function exists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function extractRegisteredToolNames(sourceText: string): string[] {
+  const sourceFile = ts.createSourceFile("server.ts", sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const declaration = sourceFile.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .find((item) => ts.isIdentifier(item.name) && item.name.text === "tools");
+  if (!declaration?.initializer) {
+    return [];
+  }
+
+  let initializer: ts.Expression = declaration.initializer;
+  while (ts.isAsExpression(initializer) || ts.isParenthesizedExpression(initializer) || ts.isSatisfiesExpression(initializer)) {
+    initializer = initializer.expression;
+  }
+  if (!ts.isArrayLiteralExpression(initializer)) {
+    return [];
+  }
+
+  return initializer.elements.map((element, index) => {
+    if (!ts.isObjectLiteralExpression(element)) {
+      throw new Error(`Release check cannot statically inspect tools[${index}]; expected an object literal.`);
+    }
+    const nameProperty = element.properties.find(
+      (property): property is ts.PropertyAssignment =>
+        ts.isPropertyAssignment(property) && property.name.getText(sourceFile).replace(/['"]/g, "") === "name"
+    );
+    if (!nameProperty || (!ts.isStringLiteral(nameProperty.initializer) && !ts.isNoSubstitutionTemplateLiteral(nameProperty.initializer))) {
+      throw new Error(`Release check cannot statically inspect tools[${index}].name; expected a string literal.`);
+    }
+    return nameProperty.initializer.text;
+  });
 }
