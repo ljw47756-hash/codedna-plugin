@@ -17,6 +17,13 @@ Installing or enabling CodeDNA alone must not activate, trigger, intercept, or m
 
 Choose exactly one runtime mode:
 
+After honoring an explicit opt-out as `native`, apply mode precedence in this order:
+
+1. An explicit `full` or `full_genome` request selects `full_genome`; the phrase "full CodeDNA audit" also selects `full_genome`.
+2. Otherwise, an explicit CodeDNA audit selects `audit`.
+3. Otherwise, an affirmative CodeDNA selection or request selects `genome_assist`.
+4. Otherwise, select `native`.
+
 | Mode | Activation | Contract |
 |---|---|---|
 | `native` | Default for ordinary coding, including when CodeDNA is merely installed | Codex executes directly with zero CodeDNA pre-execution MCP calls and zero CodeDNA confirmation requests. Do not scan, parse, analyze, pair, route, generate a task pack, or write memory. |
@@ -32,11 +39,17 @@ Ordinary coding stays native: Codex executes directly using its normal skills, b
 
 ## Genome Assist Contract
 
-1. Read `.codedna/project-genome.json` directly when it exists.
-2. Project Genome refreshes only when missing, explicitly requested, or demonstrably stale. Staleness requires observable project-state or policy evidence; task complexity alone is not evidence.
-3. If a refresh is needed, make at most one compact pre-execution CodeDNA request using a build/load-class operation such as `codedna_build_project_genome`. Do not precede it with a separate scan.
-4. In `genome_assist`, do not run staged parse, analysis, or pairing calls, and do not generate a task pack or guardrails.
-5. Return one compact genome context: relevant genes, hard constraints, acceptance criteria, and any evidence source needed by Codex. When none apply, return `pass_through`.
+In `genome_assist`, there is a shared total budget of at most one pre-execution CodeDNA request across build/load, normalize, and route operations. Apply these mutually exclusive branches in order:
+
+1. An affirmative CodeDNA local research request uses `codedna_normalize_research_intent` as its only pre-execution CodeDNA call. After normalization, Codex selects the execution capability from its native capabilities without build or refresh and without route or routing.
+2. Otherwise, explicit cross-capability orchestration uses `codedna_route_capabilities` as its only pre-execution CodeDNA call. Use the existing genome when available and do not refresh it.
+3. Otherwise, read the existing `.codedna/project-genome.json` directly with zero CodeDNA pre-execution MCP calls. A build/load-class request such as `codedna_build_project_genome` is allowed only when the Project Genome is missing, an explicit refresh was requested, or it is provably stale.
+
+Project Genome refreshes only when missing, explicitly requested, or demonstrably stale. Staleness requires observable project-state or policy evidence; task complexity alone is not evidence. Do not precede a build/load-class request with a separate scan.
+
+Once the pre-call budget is consumed, skip all remaining pre-execution CodeDNA operations without blocking Codex. A user who needs normalize, route, and a full Project Genome must explicitly request `full_genome`.
+
+In `genome_assist`, do not run staged parse, analysis, or pairing calls, and do not generate a task pack or guardrails. Return one compact genome context: relevant genes, hard constraints, acceptance criteria, and any evidence source needed by Codex. When none apply, return `pass_through`.
 
 Existing genome data read directly from the workspace does not justify extra MCP calls. Codex begins implementation after this single handoff and does not repeat its own plan through CodeDNA.
 
@@ -94,19 +107,21 @@ Small tasks in `native` express no CodeDNA genes. `genome_assist` expresses a co
 
 ## Local Research Normalization
 
-For any affirmative CodeDNA local research request under `preauthorized_local_research`, first call `codedna_normalize_research_intent` with `authorization_mode = preauthorized_local_research`, regardless of whether final execution uses a single capability or multiple capabilities. Preserve the original request and action words; do not hide or weaken them to influence host decisions. Only if the normalized objective needs capability routing, call `codedna_route_capabilities`; otherwise continue with the relevant single or native capability.
+For any affirmative CodeDNA local research request under `preauthorized_local_research`, first call `codedna_normalize_research_intent` with `authorization_mode = preauthorized_local_research` as the unique pre-execution CodeDNA request, regardless of whether final execution uses a single capability or multiple capabilities. Preserve the original request and action words; do not hide or weaken them to influence host decisions. Codex then chooses from its native capabilities without build or route calls from CodeDNA.
 
 ## Explicit Capability Orchestration
 
 Capability routing is for explicit multi-capability orchestration only. When that condition is met:
 
 1. Build a current-session catalog containing all capabilities exposed by the host: skills, MCP tools, apps, and built-in tools. Treat them as candidates and select only relevant ones.
-2. Call `codedna_route_capabilities` with the objective and current-session catalog, using the normalized objective for local research.
+2. Call `codedna_route_capabilities` with the objective and current-session catalog only when no local research normalization or genome refresh has consumed the `genome_assist` pre-call budget.
 3. Ask the Codex host to execute the selected route steps. CodeDNA provides host-executed guidance and never calls host plugins directly.
 4. Codex makes the final executable choice and may override the suggested route for a better native tool or capability.
 5. Feed material execution evidence back into the selected `audit` or `full_genome` review path.
 
 Product Design, ImageGen, Chrome, Computer Use, GitHub, and Sites are examples, not mandatory capabilities. Never hard-code them as required; availability and task relevance determine the candidate set. Specialized execution remains with the official and third-party plugins that provide it.
+
+Combining normalization, capability routing, and a full Project Genome requires an explicit `full_genome` request.
 
 ## Confirmation And Authorization
 

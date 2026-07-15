@@ -2,12 +2,25 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const skillUrl = new URL("../../skills/codedna-orchestrator/SKILL.md", import.meta.url);
+const rootSkillUrl = new URL("../../skills/codedna-orchestrator/SKILL.md", import.meta.url);
+const mirrorSkillUrl = new URL(
+  "../../plugins/codedna-plugin/skills/codedna-orchestrator/SKILL.md",
+  import.meta.url
+);
 
 type GuidanceCheck = readonly [field: string, pattern: RegExp];
 
+async function readRootSkill(): Promise<string> {
+  return readFile(rootSkillUrl, "utf8");
+}
+
 async function readSkill(): Promise<string> {
-  return readFile(skillUrl, "utf8");
+  const [rootSkill, mirrorSkill] = await Promise.all([
+    readFile(rootSkillUrl, "utf8"),
+    readFile(mirrorSkillUrl, "utf8")
+  ]);
+  assert.equal(mirrorSkill, rootSkill, "Shipped orchestrator skill mirror must match the root skill byte-for-byte");
+  return rootSkill;
 }
 
 function assertGuidance(skill: string, checks: readonly GuidanceCheck[]): void {
@@ -16,6 +29,10 @@ function assertGuidance(skill: string, checks: readonly GuidanceCheck[]): void {
     .map(([field]) => field);
   assert.deepEqual(missing, [], `Missing orchestrator guidance: ${missing.join(", ")}`);
 }
+
+test("shipped orchestrator skill mirror matches the root skill byte-for-byte", async () => {
+  await readSkill();
+});
 
 test("orchestrator frontmatter has only the approved narrow CodeDNA triggers", async () => {
   const skill = await readSkill();
@@ -40,6 +57,28 @@ test("negative CodeDNA mentions and explicit opt-outs stay native", async () => 
     ["explicit opt-out stays native", /explicit opt-out[\s\S]{0,120}`?native`?/i],
     ["installed but do not use example", /CodeDNA (?:is|已) installed[\s\S]{0,80}(?:do not|don't) use[\s\S]{0,80}`?native`?/i]
   ]);
+});
+
+test("mode selection applies full genome, audit, genome assist, then native precedence", async () => {
+  const skill = await readRootSkill();
+  const precedence = skill.match(/mode precedence[\s\S]*?(?=\r?\n## )/i)?.[0] ?? "";
+  const fullIndex = precedence.search(/^1\..*(?:`full`|full request).*`full_genome`/im);
+  const auditIndex = precedence.search(/^2\..*CodeDNA audit.*`audit`/im);
+  const assistIndex = precedence.search(/^3\..*affirmative CodeDNA.*`genome_assist`/im);
+  const nativeIndex = precedence.search(/^4\..*`native`/im);
+
+  assertGuidance(skill, [
+    ["explicit full or full_genome selects full_genome", /explicit[\s\S]{0,100}(?:`full`[\s\S]{0,40}`full_genome`|full[_ -]?genome)[\s\S]{0,120}(?:select|choose)[\s\S]{0,60}`full_genome`/i],
+    ["full CodeDNA audit selects full_genome", /["']full CodeDNA audit["'][\s\S]{0,120}(?:select|choose)[\s\S]{0,60}`full_genome`/i],
+    ["explicit CodeDNA audit selects audit", /otherwise[\s\S]{0,100}explicit CodeDNA audit[\s\S]{0,100}(?:select|choose)[\s\S]{0,60}`audit`/i],
+    ["affirmative CodeDNA selects genome_assist", /otherwise[\s\S]{0,100}affirmative CodeDNA[\s\S]{0,120}(?:select|choose)[\s\S]{0,60}`genome_assist`/i],
+    ["fallback selects native", /otherwise[\s\S]{0,100}(?:select|stay)[\s\S]{0,60}`native`/i],
+    ["explicit opt-out remains native", /explicit opt-out[\s\S]{0,120}(?:select|stay)[\s\S]{0,60}`native`/i]
+  ]);
+  assert.ok(
+    fullIndex !== -1 && fullIndex < auditIndex && auditIndex < assistIndex && assistIndex < nativeIndex,
+    "Mode precedence must be ordered full_genome > audit > genome_assist > native"
+  );
 });
 
 test("orchestrator defines four native-first runtime modes and bounded CodeDNA calls", async () => {
@@ -74,6 +113,21 @@ test("orchestrator keeps genome assist, audit, and verification focused", async 
   ]);
 });
 
+test("genome assist shares one pre-call budget across normalize, route, and genome refresh", async () => {
+  const skill = await readRootSkill();
+
+  assertGuidance(skill, [
+    ["shared one-call budget", /`genome_assist`[\s\S]{0,500}shared total budget[\s\S]{0,120}at most one[\s\S]{0,160}(?:build|load)[\s\S]{0,80}normalize[\s\S]{0,80}route/i],
+    ["research normalization is the unique pre-call", /affirmative CodeDNA local research[\s\S]{0,240}`codedna_normalize_research_intent`[\s\S]{0,180}(?:only|unique) pre-execution CodeDNA (?:call|request)/i],
+    ["normalized research uses native execution without build or route", /normaliz(?:ed|ation)[\s\S]{0,240}Codex[\s\S]{0,120}native capabilities[\s\S]{0,180}(?:do not|without)[\s\S]{0,80}(?:build|refresh)[\s\S]{0,80}(?:route|routing)/i],
+    ["explicit orchestration routes once with existing genome", /explicit (?:cross|multi)-capability orchestration[\s\S]{0,240}`codedna_route_capabilities`[\s\S]{0,180}(?:only|unique) pre-execution CodeDNA (?:call|request)[\s\S]{0,240}existing genome[\s\S]{0,120}(?:do not|without)[\s\S]{0,80}refresh/i],
+    ["ordinary assist reads existing genome with zero MCP", /otherwise[\s\S]{0,240}existing `.codedna\/project-genome\.json`[\s\S]{0,160}zero (?:CodeDNA )?(?:pre-execution )?MCP calls/i],
+    ["refresh only for missing explicit refresh or provable staleness", /(?:build|load)[- ]class[\s\S]{0,240}only when[\s\S]{0,80}missing[\s\S]{0,80}explicit(?:ly requested)? refresh[\s\S]{0,100}provably stale/i],
+    ["consumed budget skips remaining operations without blocking", /once[\s\S]{0,100}(?:budget|pre-call)[\s\S]{0,100}(?:consumed|used)[\s\S]{0,200}skip[\s\S]{0,160}(?:remaining|other)[\s\S]{0,100}(?:without blocking|does not block)/i],
+    ["combined normalization routing and full genome requires full_genome", /normalize[\s\S]{0,80}route[\s\S]{0,120}full (?:Project )?Genome[\s\S]{0,180}explicit(?:ly request)?[\s\S]{0,80}`full_genome`/i]
+  ]);
+});
+
 test("explicit multi-capability orchestration is current-session and host-executed", async () => {
   const skill = await readSkill();
 
@@ -102,7 +156,7 @@ test("UI work requires a relevant current-session visible validation capability"
   assert.doesNotMatch(skill, /must use (?:Chrome|Computer Use|(?:a )?browser)/i);
 });
 
-test("affirmative local research is normalized before optional capability routing", async () => {
+test("affirmative local research normalization is the unique pre-call before native execution", async () => {
   const skill = await readSkill();
   const normalizationIndex = skill.search(/any affirmative CodeDNA local research request/i);
   const routingSectionIndex = skill.indexOf("## Explicit Capability Orchestration");
@@ -116,7 +170,8 @@ test("affirmative local research is normalized before optional capability routin
     ["affirmative research normalizes first", /any affirmative CodeDNA local research request[\s\S]{0,180}first[\s\S]{0,80}`codedna_normalize_research_intent`/i],
     ["single and multi-capability normalization", /regardless[\s\S]{0,100}single capability[\s\S]{0,100}multiple capabilities/i],
     ["preauthorized normalization mode", /`codedna_normalize_research_intent`[\s\S]{0,160}`?authorization_mode`?[\s\S]{0,80}`?preauthorized_local_research`?/i],
-    ["routing only when needed", /only (?:if|when)[\s\S]{0,140}(?:needs?|requires?)[\s\S]{0,100}(?:capability )?routing[\s\S]{0,100}`codedna_route_capabilities`/i]
+    ["normalization is the unique pre-call", /`codedna_normalize_research_intent`[\s\S]{0,200}(?:only|unique) pre-execution CodeDNA (?:call|request)/i],
+    ["Codex selects native execution", /Codex[\s\S]{0,160}(?:select|choose)[\s\S]{0,100}native capabilities[\s\S]{0,180}(?:do not|without)[\s\S]{0,80}(?:build|route)/i]
   ]);
 });
 
