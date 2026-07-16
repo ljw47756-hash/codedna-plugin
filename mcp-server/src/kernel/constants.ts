@@ -1,0 +1,10 @@
+export const KERNEL_SCHEMA_VERSION = "kernel.v1" as const;
+export const MAX_EXPRESSED_GENES = 12;
+export const MAX_EXPRESSION_BYTES = 6_144;
+export const MAX_GENE_STATEMENT_BYTES = 512;
+export const MAX_SEMANTIC_KEY_BYTES = 128;
+export const MAX_OBSERVATION_SUMMARY_BYTES = 1_024;
+export const MAX_EVENT_PAYLOAD_BYTES = 65_536;
+export const MAX_ARRAY_ITEMS = 64;
+export const LOCK_LEASE_MS = 15_000;
+export const LEDGER_SEGMENT_EVENT_LIMIT = 10_000;
