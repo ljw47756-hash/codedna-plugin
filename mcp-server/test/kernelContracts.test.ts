@@ -41,6 +41,46 @@ test("credential assignments recognize quoted passphrases", () => {
   );
 });
 
+test("structured password fields classify ordinary values without echoing them", () => {
+  const matches = detectSensitiveData({ password: "hunter2" });
+
+  assert.deepEqual(matches, [{ kind: "credential_assignment", field_path: "$.password" }]);
+  assert.doesNotMatch(JSON.stringify(matches), /hunter2/);
+});
+
+test("structured password fields classify quoted passphrase values", () => {
+  const matches = detectSensitiveData({ password: '"correct horse battery staple"' });
+
+  assert.deepEqual(matches, [{ kind: "credential_assignment", field_path: "$.password" }]);
+  assert.doesNotMatch(JSON.stringify(matches), /correct horse battery staple/);
+});
+
+test("structured credential fields recognize exact snake_case and camelCase names", () => {
+  assert.deepEqual(
+    [
+      detectSensitiveData({ api_key: "ordinary-api-key-value" }).map((item) => item.kind),
+      detectSensitiveData({ authToken: "ordinary auth token value" }).map((item) => item.kind)
+    ],
+    [["credential_assignment"], ["credential_assignment"]]
+  );
+});
+
+test("structured credential fields preserve provider-specific value classification", () => {
+  const providerToken = `sk-proj-${"a".repeat(20)}`;
+  const matches = detectSensitiveData({ api_key: providerToken });
+
+  assert.deepEqual(matches, [{ kind: "openai_api_key", field_path: "$.api_key" }]);
+  assert.doesNotMatch(JSON.stringify(matches), new RegExp(providerToken));
+});
+
+test("structured credential field matching rejects normalized near misses", () => {
+  assert.deepEqual(detectSensitiveData({
+    password_policy: "strict",
+    token_count: "12",
+    secretariat: "office"
+  }), []);
+});
+
 test("sensitive detection scans object keys and sanitizes their field paths", () => {
   const sensitiveKey = 'password="correct horse battery staple"';
   const matches = detectSensitiveData({ [sensitiveKey]: "ordinary value" });

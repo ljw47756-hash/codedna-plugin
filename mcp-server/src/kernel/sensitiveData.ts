@@ -34,18 +34,34 @@ const SPECIFIC_SECRET_PATTERNS: ReadonlyArray<readonly [SensitiveDataKind, RegEx
 
 const BEARER_TOKEN_PATTERN = /\bbearer\s+[A-Za-z0-9._~+/-]{8,}={0,2}\b/i;
 const CREDENTIAL_ASSIGNMENT_PATTERN = /\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token)\b\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"',;}\]]+)/i;
+const CREDENTIAL_FIELD_NAMES = new Set([
+  "password",
+  "passwd",
+  "pwd",
+  "secret",
+  "apikey",
+  "accesskey",
+  "authtoken",
+  "token"
+]);
 
 export function detectSensitiveData(value: unknown): SensitiveDataMatch[] {
   const matches: SensitiveDataMatch[] = [];
   const active = new WeakSet<object>();
 
-  visitStrings(value, "$", active, (text, fieldPath) => {
-    for (const kind of classifySensitiveData(text)) {
-      if (!matches.some((match) => match.kind === kind && match.field_path === fieldPath)) {
-        matches.push({ kind, field_path: fieldPath });
-      }
+  const addMatch = (kind: SensitiveDataKind, fieldPath: string): void => {
+    if (!matches.some((match) => match.kind === kind && match.field_path === fieldPath)) {
+      matches.push({ kind, field_path: fieldPath });
     }
-  });
+  };
+
+  visitStrings(
+    value,
+    "$",
+    active,
+    (text, fieldPath) => classifySensitiveData(text).forEach((kind) => addMatch(kind, fieldPath)),
+    (fieldPath) => addMatch("credential_assignment", fieldPath)
+  );
 
   return matches;
 }
@@ -80,7 +96,8 @@ function visitStrings(
   value: unknown,
   fieldPath: string,
   active: WeakSet<object>,
-  visit: (text: string, fieldPath: string) => void
+  visit: (text: string, fieldPath: string) => void,
+  visitStructuredCredential: (fieldPath: string) => void
 ): void {
   if (typeof value === "string") {
     visit(value, fieldPath);
@@ -91,18 +108,31 @@ function visitStrings(
 
   try {
     if (Array.isArray(value)) {
-      value.forEach((item, index) => visitStrings(item, `${fieldPath}[${index}]`, active, visit));
+      value.forEach((item, index) => visitStrings(
+        item,
+        `${fieldPath}[${index}]`,
+        active,
+        visit,
+        visitStructuredCredential
+      ));
       return;
     }
 
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       const keyPath = appendFieldPath(fieldPath, key, classifySensitiveData(key).length > 0);
       visit(key, keyPath);
-      visitStrings(item, keyPath, active, visit);
+      if (isStructuredCredential(key, item)) visitStructuredCredential(keyPath);
+      visitStrings(item, keyPath, active, visit, visitStructuredCredential);
     }
   } finally {
     active.delete(value);
   }
+}
+
+function isStructuredCredential(key: string, value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0) return false;
+  const normalizedKey = key.replace(/[_-]/g, "").toLowerCase();
+  return CREDENTIAL_FIELD_NAMES.has(normalizedKey) && classifySensitiveData(value).length === 0;
 }
 
 function appendFieldPath(parent: string, key: string, sensitive: boolean): string {
