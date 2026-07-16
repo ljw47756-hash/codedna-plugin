@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { KERNEL_SCHEMA_VERSION } from "../src/kernel/constants.js";
 import {
   INHERITANCE_BLOCK,
@@ -16,6 +17,7 @@ import { createKernelFixture, initializedKernelFixture } from "./helpers/kernelF
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const CREATED_AT = "2026-07-16T00:00:00.000Z";
+const IDENTITY_LOCK_FILENAME = ".codedna-project-identity.lock";
 
 test("read-only marker lookup does not create project files", async () => {
   const fixture = await createKernelFixture();
@@ -74,6 +76,34 @@ test("initialization is opt-in and does not create AGENTS instructions by defaul
 
     assert.equal(marker.continuous_inheritance, false);
     assert.deepEqual(await readdir(fixture.project_root), [".codedna"]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("concurrent first initialization returns only the persisted project identity", async () => {
+  const fixture = await createKernelFixture();
+  const candidates = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333",
+    "44444444-4444-4444-8444-444444444444",
+    "55555555-5555-4555-8555-555555555555",
+    "66666666-6666-4666-8666-666666666666"
+  ];
+  try {
+    const markers = await Promise.all(candidates.map((candidate, index) => initializeProjectIdentity({
+      project_root: fixture.project_root
+    }, {
+      random_uuid: () => candidate,
+      now: () => `2026-07-16T00:00:0${index}.000Z`
+    })));
+    const persisted = await readProjectMarker(fixture.project_root);
+
+    assert.ok(persisted);
+    assert.equal(new Set(markers.map((marker) => marker.project_id)).size, 1);
+    assert.ok(markers.every((marker) => marker.project_id === persisted.project_id));
+    await assertNoIdentityArtifacts(fixture.project_root);
   } finally {
     await fixture.cleanup();
   }
@@ -156,6 +186,161 @@ test("marker temporary files are cleaned up when atomic rename fails", async () 
     }), /Failed to write project marker/);
 
     assert.deepEqual(await readdir(join(fixture.project_root, ".codedna")), ["project.json"]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("AGENTS write failure leaves the marker and original AGENTS bytes unchanged", async () => {
+  const originalAgents = Buffer.from("# Existing instructions\r\nKeep this byte-for-byte.\r\n");
+  const fixture = await initializedKernelFixture({
+    continuous_inheritance: false,
+    agents_content: originalAgents.toString("utf8")
+  });
+  const agentsPath = join(fixture.project_root, "AGENTS.md");
+  const markerPath = join(fixture.project_root, ".codedna", "project.json");
+  try {
+    const originalMarker = await readFile(markerPath);
+    await assert.rejects(setContinuousInheritance(fixture.project_root, true, {
+      file_operations: {
+        rename: async (source, target) => {
+          if (target === agentsPath) throw new Error("forced AGENTS rename failure");
+          await rename(source, target);
+        }
+      }
+    }), /Failed to write .*AGENTS\.md.*forced AGENTS rename failure/);
+
+    assert.deepEqual(await readFile(agentsPath), originalAgents);
+    assert.deepEqual(await readFile(markerPath), originalMarker);
+    assert.equal((await readProjectMarker(fixture.project_root))?.continuous_inheritance, false);
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("marker write failure after AGENTS update restores exact prior bytes", async () => {
+  const originalAgents = Buffer.from("# Existing instructions\r\nKeep this byte-for-byte.\r\n");
+  const fixture = await initializedKernelFixture({
+    continuous_inheritance: false,
+    agents_content: originalAgents.toString("utf8")
+  });
+  const agentsPath = join(fixture.project_root, "AGENTS.md");
+  const markerPath = join(fixture.project_root, ".codedna", "project.json");
+  let observedAgentsUpdate = false;
+  try {
+    const originalMarker = await readFile(markerPath);
+    await assert.rejects(setContinuousInheritance(fixture.project_root, true, {
+      file_operations: {
+        rename: async (source, target) => {
+          if (target === markerPath) {
+            observedAgentsUpdate = (await readFile(agentsPath, "utf8"))
+              === `${originalAgents.toString("utf8")}${INHERITANCE_BLOCK}`;
+            throw new Error("forced marker rename failure");
+          }
+          await rename(source, target);
+        }
+      }
+    }), /Failed to write project marker.*forced marker rename failure/);
+
+    assert.equal(observedAgentsUpdate, true);
+    assert.deepEqual(await readFile(agentsPath), originalAgents);
+    assert.deepEqual(await readFile(markerPath), originalMarker);
+    assert.equal((await readProjectMarker(fixture.project_root))?.continuous_inheritance, false);
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("marker write failure removes an AGENTS file created by the transaction", async () => {
+  const fixture = await initializedKernelFixture({
+    continuous_inheritance: false,
+    agents_content: null
+  });
+  const agentsPath = join(fixture.project_root, "AGENTS.md");
+  const markerPath = join(fixture.project_root, ".codedna", "project.json");
+  try {
+    const originalMarker = await readFile(markerPath);
+    await assert.rejects(setContinuousInheritance(fixture.project_root, true, {
+      file_operations: {
+        rename: async (source, target) => {
+          if (target === markerPath) throw new Error("forced marker rename failure");
+          await rename(source, target);
+        }
+      }
+    }), /Failed to write project marker/);
+
+    await assert.rejects(readFile(agentsPath), { code: "ENOENT" });
+    assert.deepEqual(await readFile(markerPath), originalMarker);
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("marker and rollback failures are surfaced together without temporary artifacts", async () => {
+  const fixture = await initializedKernelFixture({
+    continuous_inheritance: false,
+    agents_content: "# Existing instructions\n"
+  });
+  const agentsPath = join(fixture.project_root, "AGENTS.md");
+  const markerPath = join(fixture.project_root, ".codedna", "project.json");
+  let agentsRenames = 0;
+  try {
+    await assert.rejects(setContinuousInheritance(fixture.project_root, true, {
+      file_operations: {
+        rename: async (source, target) => {
+          if (target === agentsPath && ++agentsRenames === 2) {
+            throw new Error("forced AGENTS rollback failure");
+          }
+          if (target === markerPath) throw new Error("forced marker rename failure");
+          await rename(source, target);
+        }
+      }
+    }), /forced marker rename failure.*AGENTS rollback failed.*forced AGENTS rollback failure/);
+
+    assert.equal((await readProjectMarker(fixture.project_root))?.continuous_inheritance, false);
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("stale identity lock is recovered and cleaned up", async () => {
+  const fixture = await initializedKernelFixture({ continuous_inheritance: false });
+  const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+  try {
+    await writeFile(lockPath, "abandoned lock", "utf8");
+    const staleTime = new Date(Date.now() - 60 * 60 * 1000);
+    await utimes(lockPath, staleTime, staleTime);
+
+    const marker = await setContinuousInheritance(fixture.project_root, true);
+
+    assert.equal(marker.continuous_inheritance, true);
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("fresh identity lock is not removed while its owner is active", async () => {
+  const fixture = await initializedKernelFixture({ continuous_inheritance: false });
+  const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+  try {
+    await writeFile(lockPath, "active lock", { encoding: "utf8", flag: "wx" });
+    let settled = false;
+    const update = setContinuousInheritance(fixture.project_root, true).finally(() => {
+      settled = true;
+    });
+
+    await delay(50);
+    assert.equal(settled, false);
+    assert.equal(await readFile(lockPath, "utf8"), "active lock");
+
+    await rm(lockPath);
+    assert.equal((await update).continuous_inheritance, true);
+    await assertNoIdentityArtifacts(fixture.project_root);
   } finally {
     await fixture.cleanup();
   }
@@ -267,3 +452,21 @@ test("project storage root is deterministic under the resolved data root", () =>
   );
   assert.equal(projectStorageRoot(dataRoot, PROJECT_ID), projectStorageRoot(dataRoot, PROJECT_ID));
 });
+
+async function assertNoIdentityArtifacts(projectRoot: string): Promise<void> {
+  const artifacts: string[] = [];
+
+  async function visit(directory: string): Promise<void> {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        await visit(path);
+      } else if (entry.name === IDENTITY_LOCK_FILENAME || entry.name.endsWith(".tmp")) {
+        artifacts.push(path);
+      }
+    }
+  }
+
+  await visit(projectRoot);
+  assert.deepEqual(artifacts, []);
+}

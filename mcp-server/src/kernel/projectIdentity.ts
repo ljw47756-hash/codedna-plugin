@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { KERNEL_SCHEMA_VERSION } from "./constants.js";
 import type { ProjectMarker } from "./types.js";
 
 const MARKER_RELATIVE_PATH = join(".codedna", "project.json");
 const AGENTS_FILENAME = "AGENTS.md";
+const IDENTITY_LOCK_FILENAME = ".codedna-project-identity.lock";
+const IDENTITY_LOCK_WAIT_MS = 2_000;
+const IDENTITY_LOCK_STALE_MS = 30_000;
+const IDENTITY_LOCK_RETRY_MS = 10;
 const INHERITANCE_START = "<!-- codedna:inheritance:start -->";
 const INHERITANCE_END = "<!-- codedna:inheritance:end -->";
 const RFC_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -22,11 +27,26 @@ export interface InitializeProjectIdentityInput {
 export interface ProjectIdentityDependencies {
   random_uuid: () => string;
   now: () => string;
+  file_operations?: Partial<ProjectIdentityFileOperations>;
+}
+
+export interface ProjectIdentityFileOperations {
+  rename: (source: string, target: string) => Promise<void>;
+}
+
+export interface ProjectIdentityOperationDependencies {
+  file_operations?: Partial<ProjectIdentityFileOperations>;
 }
 
 interface AgentsUpdate {
   path: string;
-  content: string;
+  content: Buffer;
+  prior: { exists: true; content: Buffer } | { exists: false };
+}
+
+interface IdentityLock {
+  path: string;
+  token: string;
 }
 
 export function resolveKernelDataRoot(env: NodeJS.ProcessEnv, home: string): string {
@@ -63,38 +83,45 @@ export async function initializeProjectIdentity(
   deps: Partial<ProjectIdentityDependencies> = {}
 ): Promise<ProjectMarker> {
   const projectRoot = resolve(input.project_root);
-  const existing = await readProjectMarker(projectRoot);
-  const continuousInheritance = input.continuous_inheritance
-    ?? existing?.continuous_inheritance
-    ?? false;
-  const agentsUpdate = await prepareAgentsUpdate(projectRoot, continuousInheritance);
+  const fileOperations = resolveFileOperations(deps);
 
-  let marker: ProjectMarker;
-  if (existing) {
-    marker = existing.continuous_inheritance === continuousInheritance
-      ? existing
-      : { ...existing, continuous_inheritance: continuousInheritance };
-  } else {
-    marker = validateProjectMarker({
-      schema_version: KERNEL_SCHEMA_VERSION,
-      project_id: (deps.random_uuid ?? randomUUID)(),
-      continuous_inheritance: continuousInheritance,
-      created_at: (deps.now ?? (() => new Date().toISOString()))()
-    }, markerPath(projectRoot));
-  }
+  return withIdentityLock(projectRoot, async () => {
+    const existing = await readProjectMarker(projectRoot);
+    const continuousInheritance = input.continuous_inheritance
+      ?? existing?.continuous_inheritance
+      ?? false;
+    const agentsUpdate = await prepareAgentsUpdate(projectRoot, continuousInheritance);
 
-  if (!existing || marker !== existing) {
-    await writeProjectMarker(projectRoot, marker, existing === null);
-  }
-  if (agentsUpdate) {
-    await writeAgentsUpdate(agentsUpdate);
-  }
-  return marker;
+    let marker: ProjectMarker;
+    if (existing) {
+      marker = existing.continuous_inheritance === continuousInheritance
+        ? existing
+        : { ...existing, continuous_inheritance: continuousInheritance };
+    } else {
+      marker = validateProjectMarker({
+        schema_version: KERNEL_SCHEMA_VERSION,
+        project_id: (deps.random_uuid ?? randomUUID)(),
+        continuous_inheritance: continuousInheritance,
+        created_at: (deps.now ?? (() => new Date().toISOString()))()
+      }, markerPath(projectRoot));
+    }
+
+    await applyIdentityUpdate(
+      projectRoot,
+      marker,
+      !existing || marker !== existing,
+      existing === null,
+      agentsUpdate,
+      fileOperations
+    );
+    return marker;
+  });
 }
 
 export async function setContinuousInheritance(
   projectRoot: string,
-  enabled: boolean
+  enabled: boolean,
+  deps: ProjectIdentityOperationDependencies = {}
 ): Promise<ProjectMarker> {
   const resolvedProjectRoot = resolve(projectRoot);
   const existing = await readProjectMarker(resolvedProjectRoot);
@@ -102,18 +129,28 @@ export async function setContinuousInheritance(
     throw new Error(`CodeDNA project is not initialized at ${resolvedProjectRoot}.`);
   }
 
-  const agentsUpdate = await prepareAgentsUpdate(resolvedProjectRoot, enabled);
-  const marker = existing.continuous_inheritance === enabled
-    ? existing
-    : { ...existing, continuous_inheritance: enabled };
+  const fileOperations = resolveFileOperations(deps);
+  return withIdentityLock(resolvedProjectRoot, async () => {
+    const current = await readProjectMarker(resolvedProjectRoot);
+    if (!current) {
+      throw new Error(`CodeDNA project is not initialized at ${resolvedProjectRoot}.`);
+    }
 
-  if (marker !== existing) {
-    await writeProjectMarker(resolvedProjectRoot, marker, false);
-  }
-  if (agentsUpdate) {
-    await writeAgentsUpdate(agentsUpdate);
-  }
-  return marker;
+    const agentsUpdate = await prepareAgentsUpdate(resolvedProjectRoot, enabled);
+    const marker = current.continuous_inheritance === enabled
+      ? current
+      : { ...current, continuous_inheritance: enabled };
+
+    await applyIdentityUpdate(
+      resolvedProjectRoot,
+      marker,
+      marker !== current,
+      false,
+      agentsUpdate,
+      fileOperations
+    );
+    return marker;
+  });
 }
 
 function markerPath(projectRoot: string): string {
@@ -148,36 +185,28 @@ function validateProjectMarker(value: unknown, target: string): ProjectMarker {
 async function writeProjectMarker(
   projectRoot: string,
   marker: ProjectMarker,
-  createDirectory: boolean
+  createDirectory: boolean,
+  fileOperations: ProjectIdentityFileOperations
 ): Promise<void> {
   const target = markerPath(projectRoot);
   const directory = dirname(target);
-  const temporary = join(directory, `.project.json.${process.pid}.${randomUUID()}.tmp`);
 
-  try {
-    if (createDirectory) {
-      await mkdir(directory, { recursive: true });
-    }
-    await writeFile(temporary, `${JSON.stringify(marker, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-    await rename(temporary, target);
-  } catch (error) {
-    try {
-      await rm(temporary, { force: true });
-    } catch (cleanupError) {
-      throw new Error(
-        `Failed to write project marker ${target}: ${messageFrom(error)}; temporary cleanup failed: ${messageFrom(cleanupError)}`,
-        { cause: error }
-      );
-    }
-    throw new Error(`Failed to write project marker ${target}: ${messageFrom(error)}`, { cause: error });
+  if (createDirectory) {
+    await mkdir(directory, { recursive: true });
   }
+  await writeAtomicFile(
+    target,
+    Buffer.from(`${JSON.stringify(marker, null, 2)}\n`, "utf8"),
+    `project marker ${target}`,
+    fileOperations
+  );
 }
 
 async function prepareAgentsUpdate(projectRoot: string, enabled: boolean): Promise<AgentsUpdate | null> {
   const target = join(projectRoot, AGENTS_FILENAME);
-  let content: string | null;
+  let content: Buffer | null;
   try {
-    content = await readFile(target, "utf8");
+    content = await readFile(target);
   } catch (error) {
     if (isNodeError(error, "ENOENT")) {
       content = null;
@@ -187,33 +216,45 @@ async function prepareAgentsUpdate(projectRoot: string, enabled: boolean): Promi
   }
 
   if (content === null) {
-    return enabled ? { path: target, content: INHERITANCE_BLOCK } : null;
+    return enabled
+      ? { path: target, content: Buffer.from(INHERITANCE_BLOCK, "utf8"), prior: { exists: false } }
+      : null;
   }
 
   const managedRange = locateManagedRange(content, target);
-  let nextContent: string;
+  let nextContent: Buffer;
   if (managedRange) {
     nextContent = enabled
-      ? `${content.slice(0, managedRange.start)}${INHERITANCE_BLOCK}${content.slice(managedRange.end)}`
-      : `${content.slice(0, managedRange.start)}${content.slice(managedRange.end)}`;
+      ? Buffer.concat([
+          content.subarray(0, managedRange.start),
+          Buffer.from(INHERITANCE_BLOCK, "utf8"),
+          content.subarray(managedRange.end)
+        ])
+      : Buffer.concat([content.subarray(0, managedRange.start), content.subarray(managedRange.end)]);
   } else {
-    nextContent = enabled ? `${content}${INHERITANCE_BLOCK}` : content;
+    nextContent = enabled
+      ? Buffer.concat([content, Buffer.from(INHERITANCE_BLOCK, "utf8")])
+      : content;
   }
 
-  return nextContent === content ? null : { path: target, content: nextContent };
+  return nextContent.equals(content)
+    ? null
+    : { path: target, content: nextContent, prior: { exists: true, content } };
 }
 
-function locateManagedRange(content: string, target: string): { start: number; end: number } | null {
-  const starts = indexesOf(content, INHERITANCE_START);
-  const ends = indexesOf(content, INHERITANCE_END);
+function locateManagedRange(content: Buffer, target: string): { start: number; end: number } | null {
+  const startDelimiter = Buffer.from(INHERITANCE_START, "utf8");
+  const endDelimiter = Buffer.from(INHERITANCE_END, "utf8");
+  const starts = indexesOf(content, startDelimiter);
+  const ends = indexesOf(content, endDelimiter);
   if (starts.length === 0 && ends.length === 0) return null;
   if (starts.length !== 1 || ends.length !== 1 || starts[0] >= ends[0]) {
     throw new Error(`Cannot update ${target}: malformed or duplicate managed inheritance delimiters.`);
   }
-  return { start: starts[0], end: ends[0] + INHERITANCE_END.length };
+  return { start: starts[0], end: ends[0] + endDelimiter.length };
 }
 
-function indexesOf(content: string, needle: string): number[] {
+function indexesOf(content: Buffer, needle: Buffer): number[] {
   const indexes: number[] = [];
   let offset = 0;
   while (offset <= content.length - needle.length) {
@@ -225,11 +266,210 @@ function indexesOf(content: string, needle: string): number[] {
   return indexes;
 }
 
-async function writeAgentsUpdate(update: AgentsUpdate): Promise<void> {
+async function applyIdentityUpdate(
+  projectRoot: string,
+  marker: ProjectMarker,
+  markerNeedsWrite: boolean,
+  createMarkerDirectory: boolean,
+  agentsUpdate: AgentsUpdate | null,
+  fileOperations: ProjectIdentityFileOperations
+): Promise<void> {
+  if (agentsUpdate) {
+    await writeAgentsUpdate(agentsUpdate, fileOperations);
+  }
+  if (!markerNeedsWrite) return;
+
   try {
-    await writeFile(update.path, update.content, "utf8");
+    await writeProjectMarker(projectRoot, marker, createMarkerDirectory, fileOperations);
+  } catch (markerError) {
+    if (!agentsUpdate) throw markerError;
+
+    try {
+      await rollbackAgentsUpdate(agentsUpdate, fileOperations);
+    } catch (rollbackError) {
+      throw new Error(
+        `${messageFrom(markerError)}; AGENTS rollback failed: ${messageFrom(rollbackError)}`,
+        { cause: markerError }
+      );
+    }
+    throw markerError;
+  }
+}
+
+async function writeAgentsUpdate(
+  update: AgentsUpdate,
+  fileOperations: ProjectIdentityFileOperations
+): Promise<void> {
+  await writeAtomicFile(update.path, update.content, update.path, fileOperations);
+}
+
+async function rollbackAgentsUpdate(
+  update: AgentsUpdate,
+  fileOperations: ProjectIdentityFileOperations
+): Promise<void> {
+  if (update.prior.exists) {
+    await writeAtomicFile(update.path, update.prior.content, update.path, fileOperations);
+    return;
+  }
+
+  try {
+    await rm(update.path, { force: true });
   } catch (error) {
-    throw new Error(`Failed to write ${update.path}: ${messageFrom(error)}`, { cause: error });
+    throw new Error(`Failed to remove ${update.path}: ${messageFrom(error)}`, { cause: error });
+  }
+}
+
+async function writeAtomicFile(
+  target: string,
+  content: Buffer,
+  subject: string,
+  fileOperations: ProjectIdentityFileOperations
+): Promise<void> {
+  const temporary = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}.tmp`);
+
+  try {
+    await writeFile(temporary, content, { flag: "wx" });
+    await fileOperations.rename(temporary, target);
+  } catch (error) {
+    try {
+      await rm(temporary, { force: true });
+    } catch (cleanupError) {
+      throw new Error(
+        `Failed to write ${subject}: ${messageFrom(error)}; temporary cleanup failed: ${messageFrom(cleanupError)}`,
+        { cause: error }
+      );
+    }
+    throw new Error(`Failed to write ${subject}: ${messageFrom(error)}`, { cause: error });
+  }
+}
+
+function resolveFileOperations(
+  deps: ProjectIdentityOperationDependencies
+): ProjectIdentityFileOperations {
+  return {
+    rename: deps.file_operations?.rename ?? rename
+  };
+}
+
+async function withIdentityLock<T>(projectRoot: string, action: () => Promise<T>): Promise<T> {
+  const lock = await acquireIdentityLock(projectRoot);
+  let operationError: unknown;
+
+  try {
+    return await action();
+  } catch (error) {
+    operationError = error;
+    throw error;
+  } finally {
+    try {
+      await releaseIdentityLock(lock);
+    } catch (cleanupError) {
+      if (operationError) {
+        throw new Error(
+          `${messageFrom(operationError)}; identity lock cleanup failed: ${messageFrom(cleanupError)}`,
+          { cause: operationError }
+        );
+      }
+      throw cleanupError;
+    }
+  }
+}
+
+async function acquireIdentityLock(projectRoot: string): Promise<IdentityLock> {
+  const target = join(projectRoot, IDENTITY_LOCK_FILENAME);
+  const token = randomUUID();
+  const deadline = Date.now() + IDENTITY_LOCK_WAIT_MS;
+  const content = JSON.stringify({ token, pid: process.pid, acquired_at: new Date().toISOString() });
+
+  while (true) {
+    try {
+      await writeFile(target, content, { encoding: "utf8", flag: "wx" });
+      return { path: target, token };
+    } catch (error) {
+      if (!isNodeError(error, "EEXIST")) {
+        throw new Error(`Failed to acquire project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+      }
+    }
+
+    if (await recoverStaleIdentityLock(target)) continue;
+
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw new Error(`Timed out waiting for project identity lock ${target}.`);
+    }
+    await delay(Math.min(IDENTITY_LOCK_RETRY_MS, remaining));
+  }
+}
+
+async function recoverStaleIdentityLock(target: string): Promise<boolean> {
+  let lockStat;
+  try {
+    lockStat = await stat(target);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    throw new Error(`Failed to inspect project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+
+  if (Date.now() - lockStat.mtimeMs < IDENTITY_LOCK_STALE_MS) return false;
+
+  let owner: string;
+  try {
+    owner = await readFile(target, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    throw new Error(`Failed to read project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+  if (lockOwnerIsAlive(owner)) return false;
+
+  try {
+    await rm(target, { force: true });
+    return true;
+  } catch (error) {
+    throw new Error(`Failed to recover stale project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+}
+
+function lockOwnerIsAlive(content: string): boolean {
+  let pid: unknown;
+  try {
+    pid = (JSON.parse(content) as { pid?: unknown }).pid;
+  } catch {
+    return false;
+  }
+  if (!Number.isSafeInteger(pid) || (pid as number) <= 0) return false;
+
+  try {
+    process.kill(pid as number, 0);
+    return true;
+  } catch (error) {
+    return !isNodeError(error, "ESRCH");
+  }
+}
+
+async function releaseIdentityLock(lock: IdentityLock): Promise<void> {
+  let content: string;
+  try {
+    content = await readFile(lock.path, "utf8");
+  } catch (error) {
+    throw new Error(`Failed to read project identity lock ${lock.path} during cleanup: ${messageFrom(error)}`, {
+      cause: error
+    });
+  }
+
+  let token: unknown;
+  try {
+    token = (JSON.parse(content) as { token?: unknown }).token;
+  } catch (error) {
+    throw new Error(`Invalid project identity lock ${lock.path} during cleanup.`, { cause: error });
+  }
+  if (token !== lock.token) {
+    throw new Error(`Project identity lock ownership changed before cleanup at ${lock.path}.`);
+  }
+
+  try {
+    await rm(lock.path);
+  } catch (error) {
+    throw new Error(`Failed to clean project identity lock ${lock.path}: ${messageFrom(error)}`, { cause: error });
   }
 }
 
