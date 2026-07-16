@@ -43,6 +43,47 @@ test("canonical JSON rejects sparse arrays and unsupported undefined values", ()
   assert.throws(() => canonicalJson([undefined]), /Canonical JSON rejects undefined/);
 });
 
+test("canonical JSON rejects symbol-keyed plain object properties", () => {
+  const value = { [Symbol("hidden")]: 1 };
+
+  assert.throws(() => canonicalJson(value), /Canonical JSON rejects symbol properties/);
+});
+
+test("canonical JSON rejects non-enumerable plain object properties", () => {
+  const value = {};
+  Object.defineProperty(value, "hidden", { value: 1 });
+
+  assert.throws(() => canonicalJson(value), /Canonical JSON rejects non-enumerable properties/);
+});
+
+test("canonical JSON rejects plain object accessor properties", () => {
+  const value = {};
+  Object.defineProperty(value, "computed", { enumerable: true, get: () => 1 });
+
+  assert.throws(() => canonicalJson(value), /Canonical JSON rejects accessor properties/);
+});
+
+test("canonical JSON rejects symbol-keyed array properties", () => {
+  const value = [1];
+  value[Symbol("metadata")] = 2;
+
+  assert.throws(() => canonicalJson(value), /Canonical JSON rejects symbol properties/);
+});
+
+test("canonical JSON rejects custom named array properties", () => {
+  const value = [1] as number[] & { metadata?: number };
+  value.metadata = 2;
+
+  assert.throws(() => canonicalJson(value), /Canonical JSON rejects custom array properties/);
+});
+
+test("canonical JSON rejects array accessor elements without treating them as holes", () => {
+  const value = [1];
+  Object.defineProperty(value, "0", { enumerable: true, get: () => 1 });
+
+  assert.throws(() => canonicalJson(value), /Canonical JSON rejects accessor properties/);
+});
+
 test("sensitive detection reports classes without echoing secret text", () => {
   const input = "Authorization: Bearer ghp_1234567890abcdefghijklmnop";
   const matches = detectSensitiveData(input);
