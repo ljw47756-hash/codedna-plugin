@@ -18,6 +18,7 @@ import { createKernelFixture, initializedKernelFixture } from "./helpers/kernelF
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const CREATED_AT = "2026-07-16T00:00:00.000Z";
 const IDENTITY_LOCK_FILENAME = ".codedna-project-identity.lock";
+const IDENTITY_RECOVERY_GATE_FILENAME = `${IDENTITY_LOCK_FILENAME}.recovery`;
 
 test("read-only marker lookup does not create project files", async () => {
   const fixture = await createKernelFixture();
@@ -324,22 +325,90 @@ test("stale identity lock is recovered and cleaned up", async () => {
   }
 });
 
-test("fresh identity lock is not removed while its owner is active", async () => {
-  const fixture = await initializedKernelFixture({ continuous_inheritance: false });
+test("concurrent stale-lock recovery preserves one identity across repeated rounds", async () => {
+  const rounds = 12;
+  const waitersPerRound = 16;
+
+  for (let round = 0; round < rounds; round += 1) {
+    const fixture = await createKernelFixture();
+    const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+    try {
+      await writeFile(lockPath, "abandoned lock", "utf8");
+      const staleTime = new Date(Date.now() - 60 * 60 * 1000);
+      await utimes(lockPath, staleTime, staleTime);
+
+      const markers = await Promise.all(Array.from({ length: waitersPerRound }, (_, index) => {
+        const sequence = round * waitersPerRound + index + 1;
+        const candidate = `12345678-1234-4123-8123-${sequence.toString(16).padStart(12, "0")}`;
+        return initializeProjectIdentity({ project_root: fixture.project_root }, {
+          random_uuid: () => candidate,
+          now: () => `2026-07-16T00:${round.toString().padStart(2, "0")}:${index.toString().padStart(2, "0")}.000Z`
+        });
+      }));
+      const persisted = await readProjectMarker(fixture.project_root);
+
+      assert.ok(persisted);
+      assert.ok(markers.every((marker) => marker.project_id === persisted.project_id));
+      await assertNoIdentityArtifacts(fixture.project_root);
+    } finally {
+      await fixture.cleanup();
+    }
+  }
+});
+
+test("a live fresh identity lock is never stolen by concurrent waiters", async () => {
+  const fixture = await createKernelFixture();
   const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+  const owner = JSON.stringify({
+    token: "external-live-owner",
+    pid: process.pid,
+    acquired_at: new Date().toISOString()
+  });
+  let waiters: Array<Promise<Awaited<ReturnType<typeof initializeProjectIdentity>>>> = [];
   try {
-    await writeFile(lockPath, "active lock", { encoding: "utf8", flag: "wx" });
-    let settled = false;
-    const update = setContinuousInheritance(fixture.project_root, true).finally(() => {
-      settled = true;
-    });
+    await writeFile(lockPath, owner, { encoding: "utf8", flag: "wx" });
+    let settled = 0;
+    waiters = Array.from({ length: 8 }, (_, index) => initializeProjectIdentity({
+      project_root: fixture.project_root
+    }, {
+      random_uuid: () => `87654321-4321-4321-8321-${(index + 1).toString(16).padStart(12, "0")}`,
+      now: () => CREATED_AT
+    }).finally(() => {
+      settled += 1;
+    }));
 
     await delay(50);
-    assert.equal(settled, false);
-    assert.equal(await readFile(lockPath, "utf8"), "active lock");
+    assert.equal(settled, 0);
+    assert.equal(await readFile(lockPath, "utf8"), owner);
 
     await rm(lockPath);
-    assert.equal((await update).continuous_inheritance, true);
+    const markers = await Promise.all(waiters);
+    const persisted = await readProjectMarker(fixture.project_root);
+    assert.ok(persisted);
+    assert.ok(markers.every((marker) => marker.project_id === persisted.project_id));
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    await rm(lockPath, { force: true });
+    await Promise.allSettled(waiters);
+    await fixture.cleanup();
+  }
+});
+
+test("an abandoned stale recovery gate is recovered and cleaned up", async () => {
+  const fixture = await initializedKernelFixture({ continuous_inheritance: false });
+  const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+  const gatePath = join(fixture.project_root, IDENTITY_RECOVERY_GATE_FILENAME);
+  try {
+    await writeFile(lockPath, "abandoned lock", "utf8");
+    await mkdir(gatePath);
+    await writeFile(join(gatePath, ".owner.abandoned"), "abandoned gate", "utf8");
+    const staleTime = new Date(Date.now() - 60 * 60 * 1000);
+    await utimes(lockPath, staleTime, staleTime);
+    await utimes(gatePath, staleTime, staleTime);
+
+    const marker = await setContinuousInheritance(fixture.project_root, true);
+
+    assert.equal(marker.continuous_inheritance, true);
     await assertNoIdentityArtifacts(fixture.project_root);
   } finally {
     await fixture.cleanup();
@@ -444,6 +513,17 @@ test("kernel data root honors override, LOCALAPPDATA, and home fallback", () => 
   assert.equal(resolveKernelDataRoot({}, home), join(home, "AppData", "Local", "CodeDNA", "kernel"));
 });
 
+test("kernel data root joins relative LOCALAPPDATA and home without pre-resolving", () => {
+  const local = join("relative-local", "nested");
+  const home = join("relative-home", "nested");
+
+  assert.equal(resolveKernelDataRoot({ LOCALAPPDATA: local }, home), join(local, "CodeDNA", "kernel"));
+  assert.equal(
+    resolveKernelDataRoot({}, home),
+    join(home, "AppData", "Local", "CodeDNA", "kernel")
+  );
+});
+
 test("project storage root is deterministic under the resolved data root", () => {
   const dataRoot = resolve("fixture-data");
   assert.equal(
@@ -459,10 +539,15 @@ async function assertNoIdentityArtifacts(projectRoot: string): Promise<void> {
   async function visit(directory: string): Promise<void> {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
+      if (
+        entry.name === IDENTITY_LOCK_FILENAME
+        || entry.name === IDENTITY_RECOVERY_GATE_FILENAME
+        || entry.name.endsWith(".tmp")
+      ) {
+        artifacts.push(path);
+      }
       if (entry.isDirectory()) {
         await visit(path);
-      } else if (entry.name === IDENTITY_LOCK_FILENAME || entry.name.endsWith(".tmp")) {
-        artifacts.push(path);
       }
     }
   }

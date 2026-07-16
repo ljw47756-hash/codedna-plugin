@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { KERNEL_SCHEMA_VERSION } from "./constants.js";
@@ -8,6 +8,8 @@ import type { ProjectMarker } from "./types.js";
 const MARKER_RELATIVE_PATH = join(".codedna", "project.json");
 const AGENTS_FILENAME = "AGENTS.md";
 const IDENTITY_LOCK_FILENAME = ".codedna-project-identity.lock";
+const IDENTITY_RECOVERY_GATE_FILENAME = `${IDENTITY_LOCK_FILENAME}.recovery`;
+const IDENTITY_RECOVERY_GATE_OWNER_PREFIX = ".owner.";
 const IDENTITY_LOCK_WAIT_MS = 2_000;
 const IDENTITY_LOCK_STALE_MS = 30_000;
 const IDENTITY_LOCK_RETRY_MS = 10;
@@ -49,9 +51,29 @@ interface IdentityLock {
   token: string;
 }
 
+interface IdentityRecoveryGate {
+  path: string;
+  ownerPath: string;
+  token: string;
+}
+
+interface LockFileSnapshot {
+  ctimeMs: number;
+  dev: number;
+  ino: number;
+  mtimeMs: number;
+  size: number;
+}
+
+type IdentityLockInspection =
+  | { state: "active" }
+  | { state: "missing" }
+  | { state: "retry" }
+  | { state: "stale"; content: string; snapshot: LockFileSnapshot };
+
 export function resolveKernelDataRoot(env: NodeJS.ProcessEnv, home: string): string {
   if (env.CODEDNA_DATA_DIR) return resolve(env.CODEDNA_DATA_DIR);
-  const local = env.LOCALAPPDATA ? resolve(env.LOCALAPPDATA) : join(resolve(home), "AppData", "Local");
+  const local = env.LOCALAPPDATA || join(home, "AppData", "Local");
   return join(local, "CodeDNA", "kernel");
 }
 
@@ -382,16 +404,11 @@ async function acquireIdentityLock(projectRoot: string): Promise<IdentityLock> {
   const content = JSON.stringify({ token, pid: process.pid, acquired_at: new Date().toISOString() });
 
   while (true) {
-    try {
-      await writeFile(target, content, { encoding: "utf8", flag: "wx" });
-      return { path: target, token };
-    } catch (error) {
-      if (!isNodeError(error, "EEXIST")) {
-        throw new Error(`Failed to acquire project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
-      }
-    }
+    const lock = await tryCreateIdentityLock(target, token, content);
+    if (lock) return lock;
 
-    if (await recoverStaleIdentityLock(target)) continue;
+    const recovered = await recoverStaleIdentityLock(projectRoot, target, token, content, deadline);
+    if (recovered) return recovered;
 
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
@@ -401,32 +418,368 @@ async function acquireIdentityLock(projectRoot: string): Promise<IdentityLock> {
   }
 }
 
-async function recoverStaleIdentityLock(target: string): Promise<boolean> {
-  let lockStat;
+async function tryCreateIdentityLock(
+  target: string,
+  token: string,
+  content: string
+): Promise<IdentityLock | null> {
   try {
-    lockStat = await stat(target);
+    await writeFile(target, content, { encoding: "utf8", flag: "wx" });
+    return { path: target, token };
   } catch (error) {
-    if (isNodeError(error, "ENOENT")) return true;
+    if (isIdentityContentionError(error)) return null;
+    throw new Error(`Failed to acquire project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+}
+
+async function recoverStaleIdentityLock(
+  projectRoot: string,
+  target: string,
+  token: string,
+  content: string,
+  deadline: number
+): Promise<IdentityLock | null> {
+  const gate = await acquireIdentityRecoveryGate(projectRoot, deadline);
+  if (!gate) return null;
+  let recoveryError: unknown;
+
+  try {
+    while (Date.now() <= deadline) {
+      const observed = await inspectIdentityLock(target);
+      if (observed.state === "missing") {
+        return await tryCreateIdentityLock(target, token, content);
+      }
+      if (observed.state === "active") return null;
+      if (observed.state === "retry") {
+        if (!await delayBeforeDeadline(deadline)) return null;
+        continue;
+      }
+
+      const current = await inspectIdentityLock(target);
+      if (current.state === "missing") {
+        return await tryCreateIdentityLock(target, token, content);
+      }
+      if (current.state === "active") return null;
+      if (current.state === "retry") {
+        if (!await delayBeforeDeadline(deadline)) return null;
+        continue;
+      }
+      if (!sameStaleLock(observed, current)) continue;
+
+      try {
+        await rm(target);
+      } catch (error) {
+        if (isNodeError(error, "ENOENT")) {
+          return await tryCreateIdentityLock(target, token, content);
+        }
+        if (isTransientWindowsContention(error)) {
+          if (!await delayBeforeDeadline(deadline)) return null;
+          continue;
+        }
+        throw new Error(`Failed to recover stale project identity lock ${target}: ${messageFrom(error)}`, {
+          cause: error
+        });
+      }
+
+      return await tryCreateIdentityLock(target, token, content);
+    }
+    return null;
+  } catch (error) {
+    recoveryError = error;
+    throw error;
+  } finally {
+    try {
+      await releaseIdentityRecoveryGate(gate);
+    } catch (cleanupError) {
+      if (recoveryError) {
+        throw new Error(
+          `${messageFrom(recoveryError)}; identity recovery gate cleanup failed: ${messageFrom(cleanupError)}`,
+          { cause: recoveryError }
+        );
+      }
+      throw cleanupError;
+    }
+  }
+}
+
+async function inspectIdentityLock(target: string): Promise<IdentityLockInspection> {
+  let before;
+  try {
+    before = snapshotLockFile(await stat(target));
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error)) return { state: "retry" };
     throw new Error(`Failed to inspect project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
   }
+  if (Date.now() - before.mtimeMs < IDENTITY_LOCK_STALE_MS) return { state: "active" };
 
-  if (Date.now() - lockStat.mtimeMs < IDENTITY_LOCK_STALE_MS) return false;
-
-  let owner: string;
+  let content: string;
   try {
-    owner = await readFile(target, "utf8");
+    content = await readFile(target, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error)) return { state: "retry" };
+    throw new Error(`Failed to read project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+
+  let after;
+  try {
+    after = snapshotLockFile(await stat(target));
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error)) return { state: "retry" };
+    throw new Error(`Failed to inspect project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+  if (!sameLockSnapshot(before, after)) return { state: "retry" };
+  if (Date.now() - after.mtimeMs < IDENTITY_LOCK_STALE_MS) return { state: "active" };
+  return lockOwnerIsAlive(content)
+    ? { state: "active" }
+    : { state: "stale", content, snapshot: after };
+}
+
+async function acquireIdentityRecoveryGate(
+  projectRoot: string,
+  deadline: number
+): Promise<IdentityRecoveryGate | null> {
+  const target = join(projectRoot, IDENTITY_RECOVERY_GATE_FILENAME);
+  const token = randomUUID();
+  const ownerPath = join(target, `${IDENTITY_RECOVERY_GATE_OWNER_PREFIX}${token}`);
+  const content = JSON.stringify({ token, pid: process.pid, acquired_at: new Date().toISOString() });
+
+  while (Date.now() <= deadline) {
+    try {
+      await mkdir(target);
+    } catch (error) {
+      if (isNodeError(error, "EEXIST")) {
+        if (await recoverStaleIdentityRecoveryGate(target)) continue;
+        return null;
+      }
+      if (isTransientWindowsContention(error)) return null;
+      throw new Error(`Failed to acquire identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+    }
+
+    try {
+      await writeFile(ownerPath, content, { encoding: "utf8", flag: "wx" });
+      return { path: target, ownerPath, token };
+    } catch (error) {
+      try {
+        await cleanupIdentityRecoveryGateSetup(target, ownerPath, deadline);
+      } catch (cleanupError) {
+        throw new Error(
+          `Failed to initialize identity recovery gate ${target}: ${messageFrom(error)}; cleanup failed: ${messageFrom(cleanupError)}`,
+          { cause: error }
+        );
+      }
+      if (isNodeError(error, "ENOENT") || isIdentityContentionError(error)) return null;
+      throw new Error(`Failed to initialize identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+    }
+  }
+  return null;
+}
+
+async function recoverStaleIdentityRecoveryGate(target: string): Promise<boolean> {
+  let observed;
+  try {
+    observed = snapshotLockFile(await stat(target));
   } catch (error) {
     if (isNodeError(error, "ENOENT")) return true;
-    throw new Error(`Failed to read project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+    if (isTransientWindowsContention(error)) return false;
+    throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+  if (Date.now() - observed.mtimeMs < IDENTITY_LOCK_STALE_MS) return false;
+
+  let entries: string[];
+  try {
+    entries = await readdir(target);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+
+  if (entries.length === 0) {
+    let current;
+    try {
+      current = snapshotLockFile(await stat(target));
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return true;
+      if (isTransientWindowsContention(error)) return false;
+      throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+    }
+    if (!sameLockSnapshot(observed, current) || Date.now() - current.mtimeMs < IDENTITY_LOCK_STALE_MS) {
+      return false;
+    }
+    try {
+      await rmdir(target);
+      return true;
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return true;
+      if (isNodeError(error, "ENOTEMPTY") || isTransientWindowsContention(error)) return false;
+      throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+    }
+  }
+
+  if (entries.length !== 1 || !entries[0].startsWith(IDENTITY_RECOVERY_GATE_OWNER_PREFIX)) {
+    throw new Error(`Invalid identity recovery gate ${target}: unexpected recovery artifacts.`);
+  }
+
+  const ownerPath = join(target, entries[0]);
+  let owner: string;
+  try {
+    owner = await readFile(ownerPath, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw new Error(`Failed to read identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
   }
   if (lockOwnerIsAlive(owner)) return false;
 
+  let currentEntries: string[];
+  let currentOwner: string;
+  let current;
   try {
-    await rm(target, { force: true });
+    current = snapshotLockFile(await stat(target));
+    currentEntries = await readdir(target);
+    currentOwner = await readFile(ownerPath, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw new Error(`Failed to revalidate identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+  if (
+    !sameLockSnapshot(observed, current)
+    || Date.now() - current.mtimeMs < IDENTITY_LOCK_STALE_MS
+    || currentEntries.length !== 1
+    || currentEntries[0] !== entries[0]
+    || currentOwner !== owner
+    || lockOwnerIsAlive(currentOwner)
+  ) {
+    return false;
+  }
+
+  try {
+    await rm(ownerPath);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+  }
+  try {
+    await rmdir(target);
     return true;
   } catch (error) {
-    throw new Error(`Failed to recover stale project identity lock ${target}: ${messageFrom(error)}`, { cause: error });
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isNodeError(error, "ENOTEMPTY") || isTransientWindowsContention(error)) return false;
+    throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
   }
+}
+
+async function cleanupIdentityRecoveryGateSetup(
+  target: string,
+  ownerPath: string,
+  deadline: number
+): Promise<void> {
+  while (true) {
+    try {
+      await rm(ownerPath, { force: true });
+      break;
+    } catch (error) {
+      if (!isTransientWindowsContention(error) || !await delayBeforeDeadline(deadline)) throw error;
+    }
+  }
+  while (true) {
+    try {
+      await rmdir(target);
+      return;
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return;
+      if (!isTransientWindowsContention(error) || !await delayBeforeDeadline(deadline)) throw error;
+    }
+  }
+}
+
+async function releaseIdentityRecoveryGate(gate: IdentityRecoveryGate): Promise<void> {
+  const deadline = Date.now() + IDENTITY_LOCK_WAIT_MS;
+  while (true) {
+    let content: string;
+    try {
+      content = await readFile(gate.ownerPath, "utf8");
+    } catch (error) {
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to read identity recovery gate ${gate.path} during cleanup: ${messageFrom(error)}`, {
+        cause: error
+      });
+    }
+
+    let token: unknown;
+    try {
+      token = (JSON.parse(content) as { token?: unknown }).token;
+    } catch (error) {
+      throw new Error(`Invalid identity recovery gate ${gate.path} during cleanup.`, { cause: error });
+    }
+    if (token !== gate.token) {
+      throw new Error(`Identity recovery gate ownership changed before cleanup at ${gate.path}.`);
+    }
+
+    try {
+      await rm(gate.ownerPath);
+      break;
+    } catch (error) {
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to clean identity recovery gate owner ${gate.path}: ${messageFrom(error)}`, {
+        cause: error
+      });
+    }
+  }
+
+  while (true) {
+    try {
+      await rmdir(gate.path);
+      return;
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return;
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to clean identity recovery gate ${gate.path}: ${messageFrom(error)}`, { cause: error });
+    }
+  }
+}
+
+function snapshotLockFile(value: {
+  ctimeMs: number;
+  dev: number;
+  ino: number;
+  mtimeMs: number;
+  size: number;
+}): LockFileSnapshot {
+  return {
+    ctimeMs: value.ctimeMs,
+    dev: value.dev,
+    ino: value.ino,
+    mtimeMs: value.mtimeMs,
+    size: value.size
+  };
+}
+
+function sameStaleLock(
+  left: Extract<IdentityLockInspection, { state: "stale" }>,
+  right: Extract<IdentityLockInspection, { state: "stale" }>
+): boolean {
+  return left.content === right.content && sameLockSnapshot(left.snapshot, right.snapshot);
+}
+
+function sameLockSnapshot(left: LockFileSnapshot, right: LockFileSnapshot): boolean {
+  return left.ctimeMs === right.ctimeMs
+    && left.dev === right.dev
+    && left.ino === right.ino
+    && left.mtimeMs === right.mtimeMs
+    && left.size === right.size;
+}
+
+async function delayBeforeDeadline(deadline: number): Promise<boolean> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return false;
+  await delay(Math.min(IDENTITY_LOCK_RETRY_MS, remaining));
+  return true;
 }
 
 function lockOwnerIsAlive(content: string): boolean {
@@ -447,30 +800,45 @@ function lockOwnerIsAlive(content: string): boolean {
 }
 
 async function releaseIdentityLock(lock: IdentityLock): Promise<void> {
-  let content: string;
-  try {
-    content = await readFile(lock.path, "utf8");
-  } catch (error) {
-    throw new Error(`Failed to read project identity lock ${lock.path} during cleanup: ${messageFrom(error)}`, {
-      cause: error
-    });
-  }
+  const deadline = Date.now() + IDENTITY_LOCK_WAIT_MS;
+  while (true) {
+    let content: string;
+    try {
+      content = await readFile(lock.path, "utf8");
+    } catch (error) {
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to read project identity lock ${lock.path} during cleanup: ${messageFrom(error)}`, {
+        cause: error
+      });
+    }
 
-  let token: unknown;
-  try {
-    token = (JSON.parse(content) as { token?: unknown }).token;
-  } catch (error) {
-    throw new Error(`Invalid project identity lock ${lock.path} during cleanup.`, { cause: error });
-  }
-  if (token !== lock.token) {
-    throw new Error(`Project identity lock ownership changed before cleanup at ${lock.path}.`);
-  }
+    let token: unknown;
+    try {
+      token = (JSON.parse(content) as { token?: unknown }).token;
+    } catch (error) {
+      throw new Error(`Invalid project identity lock ${lock.path} during cleanup.`, { cause: error });
+    }
+    if (token !== lock.token) {
+      throw new Error(`Project identity lock ownership changed before cleanup at ${lock.path}.`);
+    }
 
-  try {
-    await rm(lock.path);
-  } catch (error) {
-    throw new Error(`Failed to clean project identity lock ${lock.path}: ${messageFrom(error)}`, { cause: error });
+    try {
+      await rm(lock.path);
+      return;
+    } catch (error) {
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to clean project identity lock ${lock.path}: ${messageFrom(error)}`, { cause: error });
+    }
   }
+}
+
+function isIdentityContentionError(error: unknown): boolean {
+  return isNodeError(error, "EEXIST") || isTransientWindowsContention(error);
+}
+
+function isTransientWindowsContention(error: unknown): boolean {
+  return process.platform === "win32"
+    && ["EACCES", "EBUSY", "EPERM"].includes((error as NodeJS.ErrnoException | null)?.code ?? "");
 }
 
 function isNodeError(error: unknown, code: string): boolean {
