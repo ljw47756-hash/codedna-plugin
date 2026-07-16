@@ -17,6 +17,38 @@ test("sensitive detection reports classes without echoing secret text", () => {
   assert.doesNotMatch(JSON.stringify(matches), /ghp_1234567890/);
 });
 
+test("sensitive detection recognizes every supported classifier", () => {
+  const samples: Array<[string, string]> = [
+    ["-----BEGIN PRIVATE KEY-----", "private_key"],
+    [`sk-proj-${"a".repeat(20)}`, "openai_api_key"],
+    [`github_pat_${"b".repeat(20)}`, "github_token"],
+    [`xoxb-${"c".repeat(12)}`, "slack_token"],
+    [`AIza${"d".repeat(20)}`, "google_api_key"],
+    ["Authorization: Bearer abcdefghijklmnop", "bearer_token"],
+    ["postgresql://user:password@localhost/database", "database_url"],
+    ["password=hunter2", "credential_assignment"]
+  ];
+
+  for (const [sample, expectedKind] of samples) {
+    assert.deepEqual(detectSensitiveData(sample).map((item) => item.kind), [expectedKind], sample);
+  }
+});
+
+test("credential assignments recognize quoted passphrases", () => {
+  assert.deepEqual(
+    detectSensitiveData('password="correct horse battery staple"').map((item) => item.kind),
+    ["credential_assignment"]
+  );
+});
+
+test("sensitive detection scans object keys and sanitizes their field paths", () => {
+  const sensitiveKey = 'password="correct horse battery staple"';
+  const matches = detectSensitiveData({ [sensitiveKey]: "ordinary value" });
+
+  assert.deepEqual(matches, [{ kind: "credential_assignment", field_path: '$["<sensitive-key>"]' }]);
+  assert.doesNotMatch(JSON.stringify(matches), /correct horse battery staple|password=/);
+});
+
 test("gene statements enforce an exact UTF-8 byte limit", () => {
   assert.doesNotThrow(() => assertPayloadBounds("x".repeat(MAX_GENE_STATEMENT_BYTES), {
     label: "gene.statement",
@@ -26,4 +58,78 @@ test("gene statements enforce an exact UTF-8 byte limit", () => {
     label: "gene.statement",
     max_bytes: MAX_GENE_STATEMENT_BYTES
   }), /gene\.statement exceeds 512 bytes/);
+});
+
+test("payload byte limits count multibyte UTF-8 exactly", () => {
+  assert.doesNotThrow(() => assertPayloadBounds("\u754c\u754c", {
+    label: "payload",
+    max_bytes: 6
+  }));
+  assert.throws(() => assertPayloadBounds("\u754c\u754ca", {
+    label: "payload",
+    max_bytes: 6
+  }), /payload exceeds 6 bytes/);
+});
+
+test("payload array item limits are inclusive", () => {
+  assert.doesNotThrow(() => assertPayloadBounds([1, 2], {
+    label: "payload",
+    max_bytes: 32,
+    max_items: 2
+  }));
+  assert.throws(() => assertPayloadBounds([1, 2, 3], {
+    label: "payload",
+    max_bytes: 32,
+    max_items: 2
+  }), /payload exceeds 2 array items/);
+});
+
+test("payload depth limits are inclusive", () => {
+  assert.doesNotThrow(() => assertPayloadBounds({ child: { value: 1 } }, {
+    label: "payload",
+    max_bytes: 64,
+    max_depth: 2
+  }));
+  assert.throws(() => assertPayloadBounds({ child: { nested: {} } }, {
+    label: "payload",
+    max_bytes: 64,
+    max_depth: 2
+  }), /payload exceeds maximum depth 2/);
+});
+
+test("payload depth is checked before canonical serialization", () => {
+  const payload: Record<string, unknown> = {};
+  let cursor = payload;
+  for (let index = 0; index < 5_000; index += 1) {
+    const next: Record<string, unknown> = {};
+    cursor.next = next;
+    cursor = next;
+  }
+
+  assert.throws(() => assertPayloadBounds(payload, {
+    label: "payload",
+    max_bytes: 1_000_000,
+    max_depth: 4
+  }), /payload exceeds maximum depth 4/);
+});
+
+test("payload cycles fail with a controlled bound error", () => {
+  const payload: { self?: unknown } = {};
+  payload.self = payload;
+
+  assert.throws(() => assertPayloadBounds(payload, {
+    label: "payload",
+    max_bytes: 64,
+    max_depth: 4
+  }), /payload contains a circular reference/);
+});
+
+test("payload bounds allow repeated shared references", () => {
+  const shared = { value: "shared" };
+
+  assert.doesNotThrow(() => assertPayloadBounds({ left: shared, right: shared }, {
+    label: "payload",
+    max_bytes: 128,
+    max_depth: 3
+  }));
 });

@@ -33,25 +33,14 @@ const SPECIFIC_SECRET_PATTERNS: ReadonlyArray<readonly [SensitiveDataKind, RegEx
 ];
 
 const BEARER_TOKEN_PATTERN = /\bbearer\s+[A-Za-z0-9._~+/-]{8,}={0,2}\b/i;
-const CREDENTIAL_ASSIGNMENT_PATTERN = /\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token)\b\s*[:=]\s*["']?[^\s"']{8,}/i;
+const CREDENTIAL_ASSIGNMENT_PATTERN = /\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token)\b\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"',;}\]]+)/i;
 
 export function detectSensitiveData(value: unknown): SensitiveDataMatch[] {
   const matches: SensitiveDataMatch[] = [];
-  const visited = new WeakSet<object>();
+  const active = new WeakSet<object>();
 
-  visitStrings(value, "$", visited, (text, fieldPath) => {
-    const specificKinds = SPECIFIC_SECRET_PATTERNS
-      .filter(([, pattern]) => pattern.test(text))
-      .map(([kind]) => kind);
-    const kinds = specificKinds.length > 0
-      ? specificKinds
-      : BEARER_TOKEN_PATTERN.test(text)
-        ? ["bearer_token" as const]
-        : CREDENTIAL_ASSIGNMENT_PATTERN.test(text)
-          ? ["credential_assignment" as const]
-          : [];
-
-    for (const kind of kinds) {
+  visitStrings(value, "$", active, (text, fieldPath) => {
+    for (const kind of classifySensitiveData(text)) {
       if (!matches.some((match) => match.kind === kind && match.field_path === fieldPath)) {
         matches.push({ kind, field_path: fieldPath });
       }
@@ -68,42 +57,59 @@ export function assertPayloadBounds(value: unknown, limits: PayloadBounds): void
   assertPositiveInteger(maxItems, "max_items");
   assertPositiveInteger(maxDepth, "max_depth");
 
+  const active = new WeakSet<object>();
+  validateShape(value, limits.label, 0, maxDepth, maxItems, active);
+
   const bytes = Buffer.byteLength(typeof value === "string" ? value : canonicalJson(value), "utf8");
   if (bytes > limits.max_bytes) {
     throw new Error(`${limits.label} exceeds ${limits.max_bytes} bytes.`);
   }
+}
 
-  const visited = new WeakSet<object>();
-  validateShape(value, limits.label, 0, maxDepth, maxItems, visited);
+function classifySensitiveData(text: string): SensitiveDataKind[] {
+  const specificKinds = SPECIFIC_SECRET_PATTERNS
+    .filter(([, pattern]) => pattern.test(text))
+    .map(([kind]) => kind);
+  if (specificKinds.length > 0) return specificKinds;
+  if (BEARER_TOKEN_PATTERN.test(text)) return ["bearer_token"];
+  if (CREDENTIAL_ASSIGNMENT_PATTERN.test(text)) return ["credential_assignment"];
+  return [];
 }
 
 function visitStrings(
   value: unknown,
   fieldPath: string,
-  visited: WeakSet<object>,
+  active: WeakSet<object>,
   visit: (text: string, fieldPath: string) => void
 ): void {
   if (typeof value === "string") {
     visit(value, fieldPath);
     return;
   }
-  if (value === null || typeof value !== "object" || visited.has(value)) return;
-  visited.add(value);
+  if (value === null || typeof value !== "object" || active.has(value)) return;
+  active.add(value);
 
-  if (Array.isArray(value)) {
-    value.forEach((item, index) => visitStrings(item, `${fieldPath}[${index}]`, visited, visit));
-    return;
-  }
+  try {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => visitStrings(item, `${fieldPath}[${index}]`, active, visit));
+      return;
+    }
 
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    visitStrings(item, appendFieldPath(fieldPath, key), visited, visit);
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      const keyPath = appendFieldPath(fieldPath, key, classifySensitiveData(key).length > 0);
+      visit(key, keyPath);
+      visitStrings(item, keyPath, active, visit);
+    }
+  } finally {
+    active.delete(value);
   }
 }
 
-function appendFieldPath(parent: string, key: string): string {
-  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)
-    ? `${parent}.${key}`
-    : `${parent}[${JSON.stringify(key)}]`;
+function appendFieldPath(parent: string, key: string, sensitive: boolean): string {
+  const safeKey = sensitive ? "<sensitive-key>" : key;
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(safeKey)
+    ? `${parent}.${safeKey}`
+    : `${parent}[${JSON.stringify(safeKey)}]`;
 }
 
 function validateShape(
@@ -112,21 +118,25 @@ function validateShape(
   depth: number,
   maxDepth: number,
   maxItems: number,
-  visited: WeakSet<object>
+  active: WeakSet<object>
 ): void {
   if (value === null || typeof value !== "object") return;
   if (depth >= maxDepth) throw new Error(`${label} exceeds maximum depth ${maxDepth}.`);
-  if (visited.has(value)) throw new Error(`${label} contains a circular reference.`);
-  visited.add(value);
+  if (active.has(value)) throw new Error(`${label} contains a circular reference.`);
+  active.add(value);
 
-  if (Array.isArray(value)) {
-    if (value.length > maxItems) throw new Error(`${label} exceeds ${maxItems} array items.`);
-    value.forEach((item) => validateShape(item, label, depth + 1, maxDepth, maxItems, visited));
-    return;
-  }
+  try {
+    if (Array.isArray(value)) {
+      if (value.length > maxItems) throw new Error(`${label} exceeds ${maxItems} array items.`);
+      value.forEach((item) => validateShape(item, label, depth + 1, maxDepth, maxItems, active));
+      return;
+    }
 
-  for (const item of Object.values(value as Record<string, unknown>)) {
-    validateShape(item, label, depth + 1, maxDepth, maxItems, visited);
+    for (const item of Object.values(value as Record<string, unknown>)) {
+      validateShape(item, label, depth + 1, maxDepth, maxItems, active);
+    }
+  } finally {
+    active.delete(value);
   }
 }
 
