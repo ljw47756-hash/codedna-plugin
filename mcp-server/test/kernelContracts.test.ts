@@ -10,6 +10,34 @@ test("canonical JSON sorts object keys and preserves array order", () => {
   assert.equal(sha256Canonical({ b: 2, a: 1 }), sha256Canonical({ a: 1, b: 2 }));
 });
 
+class CustomRecord {
+  value = 1;
+}
+
+const unsupportedCanonicalObjects: Array<[string, object]> = [
+  ["Date", new Date(0)],
+  ["Map", new Map([["value", 1]])],
+  ["Set", new Set([1])],
+  ["boxed String", new String("value")],
+  ["boxed Number", new Number(1)],
+  ["boxed Boolean", new Boolean(true)],
+  ["custom class instance", new CustomRecord()]
+];
+
+for (const [label, value] of unsupportedCanonicalObjects) {
+  test(`canonical JSON rejects ${label}`, () => {
+    assert.throws(() => canonicalJson(value), /Canonical JSON rejects non-plain objects/);
+  });
+}
+
+test("canonical JSON canonicalizes and hashes plain objects deterministically", () => {
+  const first = { z: 1, nested: { b: 2, a: 1 } };
+  const reordered = { nested: { a: 1, b: 2 }, z: 1 };
+  assert.equal(canonicalJson(first), '{"nested":{"a":1,"b":2},"z":1}');
+  assert.equal(canonicalJson(first), canonicalJson(reordered));
+  assert.equal(sha256Canonical(first), sha256Canonical(reordered));
+});
+
 test("canonical JSON rejects sparse arrays and unsupported undefined values", () => {
   assert.throws(() => canonicalJson(new Array(1)), /Canonical JSON rejects sparse arrays/);
   assert.throws(() => canonicalJson([undefined]), /Canonical JSON rejects undefined/);
