@@ -1,0 +1,542 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import {
+  access,
+  appendFile,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  writeFile
+} from "node:fs/promises";
+import test from "node:test";
+import { join } from "node:path";
+import { canonicalJson, sha256Canonical } from "../src/kernel/canonicalJson.js";
+import {
+  KERNEL_SCHEMA_VERSION,
+  LEDGER_SEGMENT_EVENT_LIMIT,
+  LOCK_LEASE_MS,
+  MAX_EVENT_PAYLOAD_BYTES
+} from "../src/kernel/constants.js";
+import {
+  LedgerStore,
+  ledgerSegmentNameForSequence
+} from "../src/kernel/ledger.js";
+import { projectStorageRoot } from "../src/kernel/projectIdentity.js";
+import { ProjectLock } from "../src/kernel/projectLock.js";
+import type { LedgerEvent, PayloadEnvelope } from "../src/kernel/types.js";
+import {
+  createKernelFixture,
+  initializedKernelFixture
+} from "./helpers/kernelFixture.js";
+
+interface LocalLedgerFixture {
+  storage_root: string;
+  store: LedgerStore;
+  project_id: string;
+  cleanup: () => Promise<void>;
+}
+
+async function localLedgerFixture(): Promise<LocalLedgerFixture> {
+  const fixture = await initializedKernelFixture();
+  const storageRoot = projectStorageRoot(fixture.data_root, fixture.marker.project_id);
+  return {
+    storage_root: storageRoot,
+    project_id: fixture.marker.project_id,
+    store: new LedgerStore({
+      project_storage_root: storageRoot,
+      project_id: fixture.marker.project_id
+    }),
+    cleanup: fixture.cleanup
+  };
+}
+
+test("construction and every absent-storage read perform zero writes", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    assert.equal(await fixture.store.readHead(), null);
+    assert.deepEqual(await fixture.store.readCommittedEvents(), []);
+    assert.deepEqual(await fixture.store.verifyCommittedChain(), {
+      valid: true,
+      head: null,
+      committed_event_count: 0,
+      tail_state: "clean",
+      error: null
+    });
+    await assert.rejects(
+      () => fixture.store.readPayload("0".repeat(64)),
+      /PAYLOAD_NOT_FOUND/
+    );
+    await assert.rejects(() => access(fixture.storage_root), { code: "ENOENT" });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("project lock publishes a leased owner and removes only its own lock", async () => {
+  const fixture = await createKernelFixture();
+  const storageRoot = join(fixture.data_root, "projects", randomUUID());
+  const lock = new ProjectLock(storageRoot);
+  const lockPath = join(storageRoot, "project.lock");
+  try {
+    await lock.withLock(async () => {
+      const owner = JSON.parse(await readFile(lockPath, "utf8")) as Record<string, unknown>;
+      assert.equal(owner.pid, process.pid);
+      assert.match(String(owner.nonce), /^[0-9a-f-]{36}$/i);
+      const acquiredAt = Date.parse(String(owner.acquired_at));
+      const expiresAt = Date.parse(String(owner.expires_at));
+      assert.ok(Number.isFinite(acquiredAt));
+      assert.equal(expiresAt - acquiredAt, LOCK_LEASE_MS);
+
+      await writeFile(lockPath, JSON.stringify({
+        pid: process.pid,
+        nonce: "replacement-owner",
+        acquired_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + LOCK_LEASE_MS).toISOString()
+      }), "utf8");
+    });
+
+    const replacement = JSON.parse(await readFile(lockPath, "utf8")) as Record<string, unknown>;
+    assert.equal(replacement.nonce, "replacement-owner");
+  } finally {
+    await rm(lockPath, { force: true });
+    await fixture.cleanup();
+  }
+});
+
+test("project lock reclaims an expired owner through same-root cleanup", async () => {
+  const fixture = await createKernelFixture();
+  const storageRoot = join(fixture.data_root, "projects", randomUUID());
+  const lockPath = join(storageRoot, "project.lock");
+  await mkdir(storageRoot, { recursive: true });
+  await writeFile(lockPath, JSON.stringify({
+    pid: 999_999_999,
+    nonce: "expired-owner",
+    acquired_at: new Date(Date.now() - LOCK_LEASE_MS * 2).toISOString(),
+    expires_at: new Date(Date.now() - LOCK_LEASE_MS).toISOString()
+  }), "utf8");
+
+  try {
+    await new ProjectLock(storageRoot).withLock(async () => {
+      const owner = JSON.parse(await readFile(lockPath, "utf8")) as Record<string, unknown>;
+      assert.notEqual(owner.nonce, "expired-owner");
+    });
+    assert.deepEqual(await readdir(storageRoot), []);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("project lock bounds contention on an unexpired owner", async () => {
+  const fixture = await createKernelFixture();
+  const storageRoot = join(fixture.data_root, "projects", randomUUID());
+  let signalAcquired: (() => void) | undefined;
+  let releaseOwner: (() => void) | undefined;
+  const acquired = new Promise<void>((resolve) => {
+    signalAcquired = resolve;
+  });
+  const holdOwner = new Promise<void>((resolve) => {
+    releaseOwner = resolve;
+  });
+  const owner = new ProjectLock(storageRoot).withLock(async () => {
+    signalAcquired?.();
+    await holdOwner;
+  });
+
+  try {
+    await acquired;
+    const started = Date.now();
+    await assert.rejects(
+      () => new ProjectLock(storageRoot).withLock(async () => undefined),
+      /Timed out waiting for project lock/
+    );
+    assert.ok(Date.now() - started < 5_000);
+  } finally {
+    releaseOwner?.();
+    await owner;
+    await fixture.cleanup();
+  }
+});
+
+test("append writes a unique payload envelope and a verifiable hash chain", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const first = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: { marker: "v1" },
+      expected_head: null,
+      git_anchor: null
+    });
+    const second = await fixture.store.append({
+      event_type: "observation_recorded",
+      payload: { summary: "TypeScript project" },
+      expected_head: first.head.event_hash,
+      git_anchor: "abc123"
+    });
+
+    const events = await fixture.store.readCommittedEvents();
+    assert.equal(second.head.sequence, 2);
+    assert.equal(events[1].previous_event_hash, first.head.event_hash);
+    assert.equal((await fixture.store.verifyCommittedChain()).valid, true);
+    assert.notEqual(first.payload_hash, second.payload_hash);
+    assert.equal(first.event.project_id, fixture.project_id);
+    assert.deepEqual((await readdir(fixture.storage_root)).sort(), [
+      "backups",
+      "checkpoints",
+      "indexes",
+      "ledger",
+      "payloads",
+      "quarantine"
+    ]);
+    assert.deepEqual((await readdir(join(fixture.storage_root, "ledger"))).sort(), [
+      "events-000001.jsonl",
+      "head.json"
+    ]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("functional payload receives the final event id before payload hashing", async () => {
+  const fixture = await localLedgerFixture();
+  let receivedEventId: string | null = null;
+  try {
+    const result = await fixture.store.append({
+      event_type: "observation_recorded",
+      payload: (eventId) => {
+        receivedEventId = eventId;
+        return { created_event_id: eventId };
+      },
+      expected_head: null,
+      git_anchor: null
+    });
+    const envelope = await fixture.store.readPayload(result.payload_hash);
+    assert.equal(receivedEventId, result.event.event_id);
+    assert.deepEqual(envelope.value, { created_event_id: result.event.event_id });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("identical payload values produce independently erasable hashes", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const first = await fixture.store.append({
+      event_type: "observation_recorded",
+      payload: { summary: "same" },
+      expected_head: null,
+      git_anchor: null
+    });
+    const second = await fixture.store.append({
+      event_type: "observation_recorded",
+      payload: { summary: "same" },
+      expected_head: first.head.event_hash,
+      git_anchor: null
+    });
+    const firstEnvelope = await fixture.store.readPayload(first.payload_hash);
+    const secondEnvelope = await fixture.store.readPayload(second.payload_hash);
+    assert.notEqual(first.payload_hash, second.payload_hash);
+    assert.notEqual(firstEnvelope.payload_id, secondEnvelope.payload_id);
+    assert.deepEqual(firstEnvelope.value, secondEnvelope.value);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a stale expected head cannot append or resolve its payload", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const first = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    const beforeEvents = await fixture.store.readCommittedEvents();
+    const beforePayloads = await readdir(join(fixture.storage_root, "payloads"));
+    let payloadResolved = false;
+
+    await assert.rejects(() => fixture.store.append({
+      event_type: "observation_recorded",
+      payload: () => {
+        payloadResolved = true;
+        return {};
+      },
+      expected_head: "stale",
+      git_anchor: null
+    }), /STALE_LEDGER_HEAD/);
+
+    assert.equal(payloadResolved, false);
+    assert.equal((await fixture.store.readHead())?.event_hash, first.head.event_hash);
+    assert.deepEqual(await fixture.store.readCommittedEvents(), beforeEvents);
+    assert.deepEqual(await readdir(join(fixture.storage_root, "payloads")), beforePayloads);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("after_commit failure reports degradation without rolling back the head", async () => {
+  const fixture = await localLedgerFixture();
+  let callbackHead: string | null = null;
+  try {
+    const result = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null,
+      after_commit: async (head) => {
+        callbackHead = head.event_hash;
+        throw new Error("index unavailable");
+      }
+    });
+    assert.equal(result.post_commit_degraded, true);
+    assert.equal(callbackHead, result.head.event_hash);
+    assert.deepEqual(await fixture.store.readHead(), result.head);
+    assert.deepEqual(await fixture.store.readCommittedEvents(), [result.event]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("committed readers ignore a valid event beyond the committed head", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const committed = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    const tailWithoutHash: Omit<LedgerEvent, "event_hash"> = {
+      event_id: randomUUID(),
+      sequence: 2,
+      event_type: "observation_recorded",
+      project_id: fixture.project_id,
+      previous_event_hash: committed.head.event_hash,
+      payload_hash: committed.payload_hash,
+      git_anchor: null,
+      recorded_at: new Date().toISOString(),
+      schema_version: KERNEL_SCHEMA_VERSION
+    };
+    const tail: LedgerEvent = {
+      ...tailWithoutHash,
+      event_hash: sha256Canonical(tailWithoutHash)
+    };
+    await appendFile(
+      join(fixture.storage_root, "ledger", "events-000001.jsonl"),
+      `${canonicalJson(tail)}\n`,
+      "utf8"
+    );
+
+    assert.deepEqual(await fixture.store.readCommittedEvents(), [committed.event]);
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, true);
+    assert.equal(verification.tail_state, "uncommitted_tail");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("committed readers do not open segment entries after the head segment", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const committed = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    await mkdir(join(
+      fixture.storage_root,
+      "ledger",
+      "events-000002.jsonl"
+    ));
+
+    assert.deepEqual(await fixture.store.readCommittedEvents(), [committed.event]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("segment names rotate only after each exact committed-event boundary", () => {
+  assert.equal(ledgerSegmentNameForSequence(1), "events-000001.jsonl");
+  assert.equal(
+    ledgerSegmentNameForSequence(LEDGER_SEGMENT_EVENT_LIMIT),
+    "events-000001.jsonl"
+  );
+  assert.equal(
+    ledgerSegmentNameForSequence(LEDGER_SEGMENT_EVENT_LIMIT + 1),
+    "events-000002.jsonl"
+  );
+  assert.equal(
+    ledgerSegmentNameForSequence(LEDGER_SEGMENT_EVENT_LIMIT * 2),
+    "events-000002.jsonl"
+  );
+  assert.equal(
+    ledgerSegmentNameForSequence(LEDGER_SEGMENT_EVENT_LIMIT * 2 + 1),
+    "events-000003.jsonl"
+  );
+  assert.throws(() => ledgerSegmentNameForSequence(0), /positive safe integer/);
+});
+
+test("oversized payload envelope is rejected before any committed write", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    await assert.rejects(() => fixture.store.append({
+      event_type: "observation_recorded",
+      payload: { content: "x".repeat(MAX_EVENT_PAYLOAD_BYTES) },
+      expected_head: null,
+      git_anchor: null
+    }), /event payload exceeds 65536 bytes/);
+    assert.equal(await fixture.store.readHead(), null);
+    assert.deepEqual(await fixture.store.readCommittedEvents(), []);
+    assert.deepEqual(await recursiveFiles(fixture.storage_root), []);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("readPayload rejects traversal and validates envelope hashes", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    await assert.rejects(() => fixture.store.readPayload("../outside"), /Invalid payload hash/);
+    const result = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: { marker: "v1" },
+      expected_head: null,
+      git_anchor: null
+    });
+    const payloadPath = join(fixture.storage_root, "payloads", `${result.payload_hash}.json`);
+    const changed: PayloadEnvelope<unknown> = {
+      payload_id: randomUUID(),
+      schema_version: KERNEL_SCHEMA_VERSION,
+      value: { marker: "tampered" }
+    };
+    await writeFile(payloadPath, `${canonicalJson(changed)}\n`, "utf8");
+
+    await assert.rejects(() => fixture.store.readPayload(result.payload_hash), /PAYLOAD_HASH_MISMATCH/);
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.error?.code, "PAYLOAD_INVALID");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("malformed or unsafe committed head produces invalid verification", async () => {
+  const fixture = await localLedgerFixture();
+  const ledgerDirectory = join(fixture.storage_root, "ledger");
+  try {
+    await mkdir(ledgerDirectory, { recursive: true });
+    await writeFile(join(ledgerDirectory, "head.json"), "{broken\n", "utf8");
+    await assert.rejects(() => fixture.store.readHead(), /Invalid ledger head/);
+    const malformedVerification = await fixture.store.verifyCommittedChain();
+    assert.equal(malformedVerification.valid, false);
+    assert.equal(malformedVerification.error?.code, "HEAD_INVALID");
+
+    await writeFile(join(ledgerDirectory, "head.json"), JSON.stringify({
+      sequence: 1,
+      event_id: randomUUID(),
+      event_hash: "0".repeat(64),
+      segment: "../events-000001.jsonl"
+    }), "utf8");
+
+    await assert.rejects(() => fixture.store.readHead(), /Invalid ledger head/);
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.tail_state, "unknown");
+    assert.equal(verification.error?.code, "HEAD_INVALID");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("readHead rejects noncanonical aliases for a numeric segment", async () => {
+  const fixture = await localLedgerFixture();
+  const ledgerDirectory = join(fixture.storage_root, "ledger");
+  try {
+    await mkdir(ledgerDirectory, { recursive: true });
+    await writeFile(join(ledgerDirectory, "head.json"), JSON.stringify({
+      sequence: 1,
+      event_id: randomUUID(),
+      event_hash: "0".repeat(64),
+      segment: "events-0000001.jsonl"
+    }), "utf8");
+
+    await assert.rejects(() => fixture.store.readHead(), /Invalid ledger head/);
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.error?.code, "HEAD_INVALID");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("malformed committed event produces invalid verification", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    await writeFile(
+      join(fixture.storage_root, "ledger", "events-000001.jsonl"),
+      "{broken\n",
+      "utf8"
+    );
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.error?.code, "EVENT_INVALID");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("changed committed event hash produces invalid verification", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    const segmentPath = join(fixture.storage_root, "ledger", "events-000001.jsonl");
+    const event = JSON.parse((await readFile(segmentPath, "utf8")).trim()) as LedgerEvent;
+    event.event_type = "tampered";
+    await writeFile(segmentPath, `${canonicalJson(event)}\n`, "utf8");
+
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.error?.code, "EVENT_HASH_MISMATCH");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+async function recursiveFiles(root: string): Promise<string[]> {
+  let entries;
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return [];
+    throw error;
+  }
+
+  const files: string[] = [];
+  for (const entry of entries) {
+    const path = join(root, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...await recursiveFiles(path));
+    } else {
+      files.push(path);
+    }
+  }
+  return files.sort();
+}
+
+function isNodeError(error: unknown, code: string): error is NodeJS.ErrnoException {
+  return error instanceof Error && "code" in error && error.code === code;
+}
