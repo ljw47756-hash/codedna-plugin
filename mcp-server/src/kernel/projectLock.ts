@@ -20,29 +20,51 @@ interface HeldProjectLock {
   nonce: string;
 }
 
+interface ProjectLockFileHandle {
+  writeFile(data: string, encoding: BufferEncoding): Promise<void>;
+  sync(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface ProjectLockFileOperations {
+  open: (path: string, flags: string) => Promise<ProjectLockFileHandle>;
+  rm: (path: string, options?: { force?: boolean }) => Promise<void>;
+}
+
+export interface ProjectLockOptions {
+  file_operations?: Partial<ProjectLockFileOperations>;
+}
+
 export class ProjectLock {
   readonly project_storage_root: string;
   private readonly lock_path: string;
+  private readonly file_operations: ProjectLockFileOperations;
 
-  constructor(projectStorageRoot: string) {
+  constructor(projectStorageRoot: string, options: ProjectLockOptions = {}) {
     this.project_storage_root = resolve(projectStorageRoot);
     this.lock_path = resolveContainedPath(this.project_storage_root, PROJECT_LOCK_FILENAME);
+    this.file_operations = {
+      open: options.file_operations?.open ?? (async (path, flags) => open(path, flags)),
+      rm: options.file_operations?.rm ?? (async (path, rmOptions) => rm(path, rmOptions))
+    };
   }
 
   async withLock<T>(fn: () => Promise<T>): Promise<T> {
     const held = await this.acquire();
     let operationError: unknown;
+    let operationFailed = false;
 
     try {
       return await fn();
     } catch (error) {
       operationError = error;
+      operationFailed = true;
       throw error;
     } finally {
       try {
         await this.release(held);
       } catch (cleanupError) {
-        if (operationError) {
+        if (operationFailed) {
           throw new Error(
             `${messageFrom(operationError)}; project lock cleanup failed: ${messageFrom(cleanupError)}`,
             { cause: operationError }
@@ -82,7 +104,7 @@ export class ProjectLock {
 
     let handle;
     try {
-      handle = await open(this.lock_path, "wx");
+      handle = await this.file_operations.open(this.lock_path, "wx");
     } catch (error) {
       if (isNodeError(error, "EEXIST")) return null;
       throw new Error(`Failed to acquire project lock ${this.lock_path}: ${messageFrom(error)}`, {
@@ -90,21 +112,41 @@ export class ProjectLock {
       });
     }
 
+    let publicationError: unknown;
+    let publicationFailed = false;
     try {
       await handle.writeFile(JSON.stringify(owner), "utf8");
       await handle.sync();
+      await handle.close();
+      handle = undefined;
     } catch (error) {
+      publicationError = error;
+      publicationFailed = true;
+    }
+
+    if (!publicationFailed) {
+      return { path: this.lock_path, nonce };
+    }
+
+    const cleanupErrors: unknown[] = [];
+    if (handle) {
       try {
         await handle.close();
-      } finally {
-        await rm(this.lock_path, { force: true });
+      } catch (error) {
+        cleanupErrors.push(error);
       }
-      throw new Error(`Failed to publish project lock ${this.lock_path}: ${messageFrom(error)}`, {
-        cause: error
-      });
     }
-    await handle.close();
-    return { path: this.lock_path, nonce };
+    try {
+      await this.file_operations.rm(this.lock_path, { force: true });
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+    throw errorWithCleanup(
+      `Failed to publish project lock ${this.lock_path}`,
+      publicationError,
+      "project lock cleanup failed",
+      cleanupErrors
+    );
   }
 
   private async tryReclaimExpired(): Promise<void> {
@@ -135,7 +177,7 @@ export class ProjectLock {
     }
 
     try {
-      await rm(stalePath);
+      await this.file_operations.rm(stalePath);
     } catch (error) {
       throw new Error(`Failed to remove expired project lock ${stalePath}: ${messageFrom(error)}`, {
         cause: error
@@ -158,7 +200,7 @@ export class ProjectLock {
     if (!owner || owner.nonce !== held.nonce) return;
 
     try {
-      await rm(held.path);
+      await this.file_operations.rm(held.path);
     } catch (error) {
       if (isNodeError(error, "ENOENT")) return;
       throw new Error(`Failed to release project lock ${held.path}: ${messageFrom(error)}`, {
@@ -208,4 +250,18 @@ function isNodeError(error: unknown, code: string): error is NodeJS.ErrnoExcepti
 
 function messageFrom(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function errorWithCleanup(
+  prefix: string,
+  primaryError: unknown,
+  cleanupLabel: string,
+  cleanupErrors: unknown[]
+): Error {
+  const cleanupSuffix = cleanupErrors.length === 0
+    ? ""
+    : `; ${cleanupLabel}: ${cleanupErrors.map(messageFrom).join("; ")}`;
+  return new Error(`${prefix}: ${messageFrom(primaryError)}${cleanupSuffix}`, {
+    cause: primaryError
+  });
 }

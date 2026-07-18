@@ -4,6 +4,7 @@ import {
   access,
   appendFile,
   mkdir,
+  open as openFile,
   readFile,
   readdir,
   rm,
@@ -158,6 +159,34 @@ test("project lock bounds contention on an unexpired owner", async () => {
   }
 });
 
+test("project lock close failure cleans up without entering the critical section", async () => {
+  const fixture = await createKernelFixture();
+  const storageRoot = join(fixture.data_root, "projects", randomUUID());
+  const lockPath = join(storageRoot, "project.lock");
+  let entered = false;
+  const lock = new ProjectLock(storageRoot, {
+    file_operations: {
+      open: async (path, flags) => closeFailingHandle(
+        await openFile(path, flags),
+        "lock close cleanup failed"
+      )
+    }
+  });
+
+  try {
+    await assert.rejects(
+      () => lock.withLock(async () => {
+        entered = true;
+      }),
+      /lock close cleanup failed/
+    );
+    assert.equal(entered, false);
+    await assert.rejects(() => access(lockPath), { code: "ENOENT" });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("append writes a unique payload envelope and a verifiable hash chain", async () => {
   const fixture = await localLedgerFixture();
   try {
@@ -275,6 +304,27 @@ test("a stale expected head cannot append or resolve its payload", async () => {
   }
 });
 
+test("a stale first append leaves project storage entirely absent", async () => {
+  const fixture = await localLedgerFixture();
+  let payloadResolved = false;
+  try {
+    await assert.rejects(() => fixture.store.append({
+      event_type: "project_initialized",
+      payload: () => {
+        payloadResolved = true;
+        return {};
+      },
+      expected_head: "0".repeat(64),
+      git_anchor: null
+    }), /STALE_LEDGER_HEAD/);
+
+    assert.equal(payloadResolved, false);
+    await assert.rejects(() => access(fixture.storage_root), { code: "ENOENT" });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("after_commit failure reports degradation without rolling back the head", async () => {
   const fixture = await localLedgerFixture();
   let callbackHead: string | null = null;
@@ -293,6 +343,121 @@ test("after_commit failure reports degradation without rolling back the head", a
     assert.equal(callbackHead, result.head.event_hash);
     assert.deepEqual(await fixture.store.readHead(), result.head);
     assert.deepEqual(await fixture.store.readCommittedEvents(), [result.event]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("pre-commit directory sync failure rejects without publishing a head", async () => {
+  const fixture = await localLedgerFixture();
+  const payloadDirectory = join(fixture.storage_root, "payloads");
+  const syncCalls: string[] = [];
+  const store = new LedgerStore({
+    project_storage_root: fixture.storage_root,
+    project_id: fixture.project_id,
+    file_operations: {
+      sync_directory: async (path) => {
+        syncCalls.push(path);
+        if (path === payloadDirectory) throw new Error("payload directory sync failed");
+      }
+    }
+  });
+
+  try {
+    await assert.rejects(() => store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    }), /payload directory sync failed/);
+    assert.deepEqual(syncCalls, [payloadDirectory]);
+    assert.equal(await store.readHead(), null);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("head directory sync failure returns the committed result as degraded", async () => {
+  const fixture = await localLedgerFixture();
+  const ledgerDirectory = join(fixture.storage_root, "ledger");
+  let ledgerSyncs = 0;
+  let afterCommitCalls = 0;
+  const store = new LedgerStore({
+    project_storage_root: fixture.storage_root,
+    project_id: fixture.project_id,
+    file_operations: {
+      sync_directory: async (path) => {
+        if (path !== ledgerDirectory) return;
+        ledgerSyncs += 1;
+        if (ledgerSyncs === 2) throw new Error("head directory sync failed");
+      }
+    }
+  });
+
+  try {
+    const result = await store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null,
+      after_commit: async () => {
+        afterCommitCalls += 1;
+      }
+    });
+
+    assert.equal(result.post_commit_degraded, true);
+    assert.equal(ledgerSyncs, 2);
+    assert.equal(afterCommitCalls, 1);
+    assert.deepEqual(await store.readHead(), result.head);
+    assert.deepEqual(await store.readCommittedEvents(), [result.event]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("syncDirectory handles the current platform directory semantics", async () => {
+  const fixture = await createKernelFixture();
+  try {
+    const ledgerModule = await import("../src/kernel/ledger.js") as unknown as {
+      syncDirectory?: (path: string) => Promise<void>;
+    };
+    assert.equal(typeof ledgerModule.syncDirectory, "function");
+    await ledgerModule.syncDirectory?.(fixture.project_root);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("payload cleanup preserves the primary failure and still removes its temporary", async () => {
+  const fixture = await localLedgerFixture();
+  const payloadDirectory = join(fixture.storage_root, "payloads");
+  const store = new LedgerStore({
+    project_storage_root: fixture.storage_root,
+    project_id: fixture.project_id,
+    file_operations: {
+      open: async (path, flags) => {
+        const handle = await openFile(path, flags);
+        if (!path.startsWith(payloadDirectory) || !path.endsWith(".tmp")) return handle;
+        return closeFailingHandle(handle, "payload close cleanup failed", new Error("payload write failed"));
+      }
+    }
+  });
+
+  try {
+    await assert.rejects(
+      () => store.append({
+        event_type: "project_initialized",
+        payload: {},
+        expected_head: null,
+        git_anchor: null
+      }),
+      (error: unknown) => {
+        assert.match(messageFrom(error), /payload write failed/);
+        assert.match(messageFrom(error), /payload close cleanup failed/);
+        return true;
+      }
+    );
+    assert.deepEqual(await recursiveFiles(fixture.storage_root), []);
   } finally {
     await fixture.cleanup();
   }
@@ -352,6 +517,28 @@ test("committed readers do not open segment entries after the head segment", asy
       "events-000002.jsonl"
     ));
 
+    assert.deepEqual(await fixture.store.readCommittedEvents(), [committed.event]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("unreadable segment after the committed head is reported only as corrupt tail", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const committed = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    await mkdir(join(fixture.storage_root, "ledger", "events-000002.jsonl"));
+
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, true);
+    assert.equal(verification.committed_event_count, 1);
+    assert.equal(verification.tail_state, "corrupt_uncommitted_tail");
+    assert.equal(verification.error, null);
     assert.deepEqual(await fixture.store.readCommittedEvents(), [committed.event]);
   } finally {
     await fixture.cleanup();
@@ -516,6 +703,67 @@ test("changed committed event hash produces invalid verification", async () => {
   }
 });
 
+test("committed event in the wrong canonical segment is invalid", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const first = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    const events: LedgerEvent[] = [first.event];
+    let previousHash = first.event.event_hash;
+    const recordedAt = new Date().toISOString();
+
+    for (let sequence = 2; sequence <= LEDGER_SEGMENT_EVENT_LIMIT + 1; sequence += 1) {
+      const eventWithoutHash: Omit<LedgerEvent, "event_hash"> = {
+        event_id: randomUUID(),
+        sequence,
+        event_type: "observation_recorded",
+        project_id: fixture.project_id,
+        previous_event_hash: previousHash,
+        payload_hash: first.payload_hash,
+        git_anchor: null,
+        recorded_at: recordedAt,
+        schema_version: KERNEL_SCHEMA_VERSION
+      };
+      const event: LedgerEvent = {
+        ...eventWithoutHash,
+        event_hash: sha256Canonical(eventWithoutHash)
+      };
+      events.push(event);
+      previousHash = event.event_hash;
+    }
+
+    const misplaced = events.at(-1) as LedgerEvent;
+    await writeFile(
+      join(fixture.storage_root, "ledger", "events-000001.jsonl"),
+      `${events.map((event) => canonicalJson(event)).join("\n")}\n`,
+      "utf8"
+    );
+    await writeFile(
+      join(fixture.storage_root, "ledger", "head.json"),
+      `${canonicalJson({
+        sequence: misplaced.sequence,
+        event_id: misplaced.event_id,
+        event_hash: misplaced.event_hash,
+        segment: ledgerSegmentNameForSequence(misplaced.sequence)
+      })}\n`,
+      "utf8"
+    );
+
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.committed_event_count, LEDGER_SEGMENT_EVENT_LIMIT);
+    assert.equal(verification.error?.code, "EVENT_SEGMENT_MISMATCH");
+    assert.equal(verification.error?.sequence, misplaced.sequence);
+    assert.equal(verification.error?.segment, "events-000001.jsonl");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 async function recursiveFiles(root: string): Promise<string[]> {
   let entries;
   try {
@@ -539,4 +787,30 @@ async function recursiveFiles(root: string): Promise<string[]> {
 
 function isNodeError(error: unknown, code: string): error is NodeJS.ErrnoException {
   return error instanceof Error && "code" in error && error.code === code;
+}
+
+function closeFailingHandle<T extends {
+  close: () => Promise<void>;
+  sync: () => Promise<void>;
+  writeFile: (...args: never[]) => Promise<void>;
+}>(handle: T, closeMessage: string, writeError?: Error): T {
+  let closed = false;
+  return {
+    ...handle,
+    writeFile: writeError
+      ? async () => { throw writeError; }
+      : handle.writeFile.bind(handle),
+    sync: handle.sync.bind(handle),
+    close: async () => {
+      if (!closed) {
+        closed = true;
+        await handle.close();
+      }
+      throw new Error(closeMessage);
+    }
+  };
+}
+
+function messageFrom(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

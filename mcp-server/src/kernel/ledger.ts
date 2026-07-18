@@ -23,6 +23,13 @@ const HEAD_FILENAME = "head.json";
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SEGMENT_PATTERN = /^events-([0-9]{6,})\.jsonl$/;
+const WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES = new Set([
+  "EISDIR",
+  "EINVAL",
+  "ENOSYS",
+  "ENOTSUP",
+  "EPERM"
+]);
 const STORAGE_DIRECTORIES = [
   "ledger",
   "checkpoints",
@@ -35,6 +42,21 @@ const STORAGE_DIRECTORIES = [
 export interface LedgerStoreOptions {
   project_storage_root: string;
   project_id: string;
+  file_operations?: Partial<LedgerFileOperations>;
+}
+
+interface LedgerFileHandle {
+  writeFile(data: string | Uint8Array, encoding?: BufferEncoding): Promise<void>;
+  sync(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface LedgerFileOperations {
+  open: (path: string, flags: string) => Promise<LedgerFileHandle>;
+  link: (existingPath: string, newPath: string) => Promise<void>;
+  rename: (source: string, target: string) => Promise<void>;
+  rm: (path: string, options?: { force?: boolean }) => Promise<void>;
+  sync_directory: (path: string) => Promise<void>;
 }
 
 export interface AppendEventInput {
@@ -88,8 +110,13 @@ interface SegmentRecord {
 }
 
 interface SegmentScan {
-  committed: LedgerEvent[];
-  tail_state: Exclude<LedgerTailState, "unknown">;
+  committed: CommittedSegmentEvent[];
+  head_record: SegmentRecord;
+}
+
+interface CommittedSegmentEvent {
+  event: LedgerEvent;
+  segment: string;
 }
 
 class LedgerDataError extends Error {
@@ -108,6 +135,7 @@ export class LedgerStore {
   readonly project_id: string;
   private readonly paths: LedgerPaths;
   private readonly lock: ProjectLock;
+  private readonly file_operations: LedgerFileOperations;
 
   constructor(options: LedgerStoreOptions) {
     if (typeof options.project_id !== "string" || !UUID_PATTERN.test(options.project_id)) {
@@ -117,6 +145,13 @@ export class LedgerStore {
     this.project_id = options.project_id;
     this.paths = createLedgerPaths(this.project_storage_root);
     this.lock = new ProjectLock(this.project_storage_root);
+    this.file_operations = {
+      open: options.file_operations?.open ?? (async (path, flags) => open(path, flags)),
+      link: options.file_operations?.link ?? (async (existingPath, newPath) => link(existingPath, newPath)),
+      rename: options.file_operations?.rename ?? (async (source, target) => rename(source, target)),
+      rm: options.file_operations?.rm ?? (async (path, rmOptions) => rm(path, rmOptions)),
+      sync_directory: options.file_operations?.sync_directory ?? syncDirectory
+    };
   }
 
   async readHead(): Promise<LedgerHead | null> {
@@ -144,7 +179,7 @@ export class LedgerStore {
   async readCommittedEvents(): Promise<LedgerEvent[]> {
     const head = await this.readHead();
     if (!head) return [];
-    return (await this.scanSegments(head, false)).committed;
+    return (await this.scanCommittedSegments(head)).committed.map(({ event }) => event);
   }
 
   async readPayload<T = unknown>(hash: string): Promise<PayloadEnvelope<T>> {
@@ -177,6 +212,11 @@ export class LedgerStore {
 
   async append(input: AppendEventInput): Promise<AppendEventResult> {
     validateAppendInput(input);
+    const preflightHead = await this.readHead();
+    if ((preflightHead?.event_hash ?? null) !== input.expected_head) {
+      throw new Error("STALE_LEDGER_HEAD");
+    }
+
     return this.lock.withLock(async () => {
       const current = await this.readHead();
       if ((current?.event_hash ?? null) !== input.expected_head) {
@@ -226,9 +266,9 @@ export class LedgerStore {
         event_hash: event.event_hash,
         segment
       };
-      await this.commitHead(head);
+      const headMetadataDegraded = await this.commitHead(head);
 
-      let postCommitDegraded = false;
+      let postCommitDegraded = headMetadataDegraded;
       try {
         await input.after_commit?.(head);
       } catch {
@@ -262,9 +302,22 @@ export class LedgerStore {
       };
     }
 
+    const expectedHeadSegment = ledgerSegmentNameForSequence(head.sequence);
+    if (head.segment !== expectedHeadSegment) {
+      return invalidVerification(
+        head,
+        0,
+        "unknown",
+        "HEAD_SEGMENT_MISMATCH",
+        `Ledger head segment ${head.segment} does not match sequence ${head.sequence}.`,
+        head.sequence,
+        head.segment
+      );
+    }
+
     let scan: SegmentScan;
     try {
-      scan = await this.scanSegments(head, true);
+      scan = await this.scanCommittedSegments(head);
     } catch (error) {
       const ledgerError = asLedgerDataError(error);
       return invalidVerification(
@@ -278,28 +331,31 @@ export class LedgerStore {
       );
     }
 
-    const expectedHeadSegment = ledgerSegmentNameForSequence(head.sequence);
-    if (head.segment !== expectedHeadSegment) {
-      return invalidVerification(
-        head,
-        scan.committed.length,
-        scan.tail_state,
-        "HEAD_SEGMENT_MISMATCH",
-        `Ledger head segment ${head.segment} does not match sequence ${head.sequence}.`,
-        head.sequence,
-        head.segment
-      );
+    for (let index = 0; index < scan.committed.length; index += 1) {
+      const { event, segment } = scan.committed[index];
+      const expectedSegment = ledgerSegmentNameForSequence(event.sequence);
+      if (segment !== expectedSegment) {
+        return invalidVerification(
+          head,
+          index,
+          "unknown",
+          "EVENT_SEGMENT_MISMATCH",
+          `Ledger sequence ${event.sequence} is stored in ${segment}, expected ${expectedSegment}.`,
+          event.sequence,
+          segment
+        );
+      }
     }
 
     let previousHash: string | null = null;
     for (let index = 0; index < scan.committed.length; index += 1) {
-      const event = scan.committed[index];
+      const event = scan.committed[index].event;
       const expectedSequence = index + 1;
       if (event.sequence !== expectedSequence) {
         return invalidVerification(
           head,
           index,
-          scan.tail_state,
+          "unknown",
           "EVENT_SEQUENCE_MISMATCH",
           `Expected ledger sequence ${expectedSequence}, received ${event.sequence}.`,
           event.sequence
@@ -309,7 +365,7 @@ export class LedgerStore {
         return invalidVerification(
           head,
           index,
-          scan.tail_state,
+          "unknown",
           "EVENT_PREVIOUS_HASH_MISMATCH",
           `Ledger sequence ${event.sequence} has an invalid previous hash.`,
           event.sequence
@@ -319,7 +375,7 @@ export class LedgerStore {
         return invalidVerification(
           head,
           index,
-          scan.tail_state,
+          "unknown",
           "EVENT_PROJECT_MISMATCH",
           `Ledger sequence ${event.sequence} belongs to another project.`,
           event.sequence
@@ -329,7 +385,7 @@ export class LedgerStore {
         return invalidVerification(
           head,
           index,
-          scan.tail_state,
+          "unknown",
           "EVENT_SCHEMA_MISMATCH",
           `Ledger sequence ${event.sequence} has an unsupported schema.`,
           event.sequence
@@ -341,7 +397,7 @@ export class LedgerStore {
         return invalidVerification(
           head,
           index,
-          scan.tail_state,
+          "unknown",
           "EVENT_HASH_MISMATCH",
           `Ledger sequence ${event.sequence} has an invalid canonical hash.`,
           event.sequence
@@ -354,7 +410,7 @@ export class LedgerStore {
         return invalidVerification(
           head,
           index,
-          scan.tail_state,
+          "unknown",
           "PAYLOAD_INVALID",
           `Ledger sequence ${event.sequence} payload is unavailable or invalid: ${messageFrom(error)}`,
           event.sequence
@@ -363,7 +419,7 @@ export class LedgerStore {
       previousHash = eventHash;
     }
 
-    const finalEvent = scan.committed.at(-1);
+    const finalEvent = scan.committed.at(-1)?.event;
     if (!finalEvent
       || finalEvent.event_id !== head.event_id
       || finalEvent.event_hash !== head.event_hash
@@ -371,7 +427,7 @@ export class LedgerStore {
       return invalidVerification(
         head,
         scan.committed.length,
-        scan.tail_state,
+        "unknown",
         "HEAD_EVENT_MISMATCH",
         "Ledger head does not name the final committed event.",
         head.sequence,
@@ -379,11 +435,13 @@ export class LedgerStore {
       );
     }
 
+    const tailState = await this.inspectUncommittedTail(head, scan.head_record);
+
     return {
       valid: true,
       head,
       committed_event_count: scan.committed.length,
-      tail_state: scan.tail_state,
+      tail_state: tailState,
       error: null
     };
   }
@@ -404,25 +462,43 @@ export class LedgerStore {
     );
 
     let handle;
+    let operationError: unknown;
+    let operationFailed = false;
     try {
-      handle = await open(temporary, "wx");
+      handle = await this.file_operations.open(temporary, "wx");
       await handle.writeFile(bytes);
       await handle.sync();
       await handle.close();
       handle = undefined;
 
       try {
-        await link(temporary, target);
+        await this.file_operations.link(temporary, target);
       } catch (error) {
         if (!isNodeError(error, "EEXIST")) throw error;
         const existing = await readFile(target);
         if (!existing.equals(bytes)) throw new Error(`PAYLOAD_HASH_COLLISION:${hash}`);
       }
+      await this.file_operations.sync_directory(this.paths.payloads);
     } catch (error) {
-      throw new Error(`Failed to publish payload ${hash}: ${messageFrom(error)}`, { cause: error });
-    } finally {
-      if (handle) await handle.close();
-      await rm(temporary, { force: true });
+      operationError = error;
+      operationFailed = true;
+    }
+
+    const cleanupErrors = await cleanupTemporary(
+      handle,
+      temporary,
+      this.file_operations.rm
+    );
+    if (operationFailed) {
+      throw errorWithCleanup(
+        `Failed to publish payload ${hash}`,
+        operationError,
+        "payload temporary cleanup failed",
+        cleanupErrors
+      );
+    }
+    if (cleanupErrors.length > 0) {
+      throw cleanupOnlyError(`Failed to publish payload ${hash}`, cleanupErrors);
     }
   }
 
@@ -430,20 +506,35 @@ export class LedgerStore {
     assertSafeSegmentName(segment);
     const target = resolveContainedPath(this.paths.root, "ledger", segment);
     let handle;
+    let operationError: unknown;
+    let operationFailed = false;
     try {
-      handle = await open(target, "a");
+      handle = await this.file_operations.open(target, "a");
       await handle.writeFile(`${canonicalJson(event)}\n`, "utf8");
       await handle.sync();
+      await handle.close();
+      handle = undefined;
+      await this.file_operations.sync_directory(this.paths.ledger);
     } catch (error) {
-      throw new Error(`Failed to append ledger event ${event.sequence}: ${messageFrom(error)}`, {
-        cause: error
-      });
-    } finally {
-      await handle?.close();
+      operationError = error;
+      operationFailed = true;
+    }
+
+    const cleanupErrors = await closeHandle(handle);
+    if (operationFailed) {
+      throw errorWithCleanup(
+        `Failed to append ledger event ${event.sequence}`,
+        operationError,
+        "ledger handle cleanup failed",
+        cleanupErrors
+      );
+    }
+    if (cleanupErrors.length > 0) {
+      throw cleanupOnlyError(`Failed to append ledger event ${event.sequence}`, cleanupErrors);
     }
   }
 
-  private async commitHead(head: LedgerHead): Promise<void> {
+  private async commitHead(head: LedgerHead): Promise<boolean> {
     const bytes = Buffer.from(`${canonicalJson(head)}\n`, "utf8");
     const temporary = resolveContainedPath(
       this.paths.root,
@@ -451,86 +542,116 @@ export class LedgerStore {
       `.${HEAD_FILENAME}.${process.pid}.${randomUUID()}.tmp`
     );
     let handle;
+    let operationError: unknown;
+    let operationFailed = false;
+    let committed = false;
     try {
-      handle = await open(temporary, "wx");
+      handle = await this.file_operations.open(temporary, "wx");
       await handle.writeFile(bytes);
       await handle.sync();
       await handle.close();
       handle = undefined;
-      await rename(temporary, this.paths.head);
+      await this.file_operations.rename(temporary, this.paths.head);
+      committed = true;
     } catch (error) {
-      throw new Error(`Failed to commit ledger head ${head.sequence}: ${messageFrom(error)}`, {
-        cause: error
-      });
-    } finally {
-      if (handle) await handle.close();
-      await rm(temporary, { force: true });
+      operationError = error;
+      operationFailed = true;
     }
-  }
 
-  private async scanSegments(head: LedgerHead, inspectTail: boolean): Promise<SegmentScan> {
-    const records = await this.readSegmentRecords(
-      inspectTail ? undefined : safeSegmentNumber(head.segment) ?? undefined
-    );
-    const committed: LedgerEvent[] = [];
-    let headReached = false;
-    let tailState: Exclude<LedgerTailState, "unknown"> = "clean";
-    let tailPreviousHash = head.event_hash;
-    let tailSequence = head.sequence + 1;
-
-    for (const record of records) {
-      if (!headReached) {
-        if (record.text.length === 0 || !record.terminated) {
-          throw new LedgerDataError(
-            "EVENT_INVALID",
-            `Committed ledger record ${record.segment}:${record.line} is incomplete.`,
-            committed.length + 1,
-            record.segment
-          );
-        }
-        const event = parseEventRecord(record, committed.length + 1);
-        committed.push(event);
-        if (committed.length === head.sequence) {
-          headReached = true;
-          if (!inspectTail) break;
-        }
-        continue;
-      }
-
-      if (!inspectTail) break;
-      if (record.text.length === 0 || !record.terminated) {
-        tailState = "corrupt_uncommitted_tail";
-        continue;
-      }
+    let metadataDegraded = false;
+    if (committed) {
       try {
-        const event = parseEventRecord(record, tailSequence);
-        const { event_hash: eventHash, ...eventWithoutHash } = event;
-        const valid = event.sequence === tailSequence
-          && event.previous_event_hash === tailPreviousHash
-          && event.project_id === this.project_id
-          && event.schema_version === KERNEL_SCHEMA_VERSION
-          && sha256Canonical(eventWithoutHash) === eventHash;
-        if (!valid) {
-          tailState = "corrupt_uncommitted_tail";
-          continue;
-        }
-        if (tailState === "clean") tailState = "uncommitted_tail";
-        tailSequence += 1;
-        tailPreviousHash = eventHash;
+        await this.file_operations.sync_directory(this.paths.ledger);
       } catch {
-        tailState = "corrupt_uncommitted_tail";
+        metadataDegraded = true;
       }
     }
 
-    if (!headReached) {
-      throw new LedgerDataError(
-        "COMMITTED_HEAD_NOT_FOUND",
-        `Ledger head sequence ${head.sequence} is not present in the segment files.`,
-        committed.length + 1,
-        head.segment
+    const cleanupErrors = await cleanupTemporary(
+      handle,
+      temporary,
+      this.file_operations.rm
+    );
+    if (committed) return metadataDegraded || cleanupErrors.length > 0;
+    if (operationFailed) {
+      throw errorWithCleanup(
+        `Failed to commit ledger head ${head.sequence}`,
+        operationError,
+        "head temporary cleanup failed",
+        cleanupErrors
       );
     }
-    return { committed, tail_state: tailState };
+    throw cleanupOnlyError(`Failed to commit ledger head ${head.sequence}`, cleanupErrors);
+  }
+
+  private async scanCommittedSegments(head: LedgerHead): Promise<SegmentScan> {
+    const records = await this.readSegmentRecords(safeSegmentNumber(head.segment) ?? undefined);
+    const committed: CommittedSegmentEvent[] = [];
+
+    for (const record of records) {
+      if (record.text.length === 0 || !record.terminated) {
+        throw new LedgerDataError(
+          "EVENT_INVALID",
+          `Committed ledger record ${record.segment}:${record.line} is incomplete.`,
+          committed.length + 1,
+          record.segment
+        );
+      }
+      const event = parseEventRecord(record, committed.length + 1);
+      committed.push({ event, segment: record.segment });
+      if (committed.length === head.sequence) {
+        return { committed, head_record: record };
+      }
+    }
+
+    throw new LedgerDataError(
+      "COMMITTED_HEAD_NOT_FOUND",
+      `Ledger head sequence ${head.sequence} is not present in the segment files.`,
+      committed.length + 1,
+      head.segment
+    );
+  }
+
+  private async inspectUncommittedTail(
+    head: LedgerHead,
+    headRecord: SegmentRecord
+  ): Promise<Exclude<LedgerTailState, "unknown">> {
+    const headSegmentNumber = safeSegmentNumber(head.segment);
+    if (headSegmentNumber === null) return "corrupt_uncommitted_tail";
+
+    let records: SegmentRecord[];
+    try {
+      records = await this.readSegmentRecords(undefined, headSegmentNumber);
+    } catch {
+      return "corrupt_uncommitted_tail";
+    }
+    const tailRecords = records.filter((record) => (
+      record.segment !== headRecord.segment || record.line > headRecord.line
+    ));
+    if (tailRecords.length === 0) return "clean";
+
+    let previousHash = head.event_hash;
+    let sequence = head.sequence + 1;
+    for (const record of tailRecords) {
+      if (record.text.length === 0 || !record.terminated) return "corrupt_uncommitted_tail";
+      try {
+        const event = parseEventRecord(record, sequence);
+        const { event_hash: eventHash, ...eventWithoutHash } = event;
+        if (event.sequence !== sequence
+          || event.previous_event_hash !== previousHash
+          || event.project_id !== this.project_id
+          || event.schema_version !== KERNEL_SCHEMA_VERSION
+          || record.segment !== ledgerSegmentNameForSequence(event.sequence)
+          || sha256Canonical(eventWithoutHash) !== eventHash) {
+          return "corrupt_uncommitted_tail";
+        }
+        sequence += 1;
+        previousHash = eventHash;
+      } catch {
+        return "corrupt_uncommitted_tail";
+      }
+    }
+    return "uncommitted_tail";
   }
 
   private async inspectHeadlessTail(): Promise<Exclude<LedgerTailState, "unknown">> {
@@ -553,6 +674,7 @@ export class LedgerStore {
           || event.previous_event_hash !== previousHash
           || event.project_id !== this.project_id
           || event.schema_version !== KERNEL_SCHEMA_VERSION
+          || record.segment !== ledgerSegmentNameForSequence(event.sequence)
           || sha256Canonical(eventWithoutHash) !== eventHash) {
           return "corrupt_uncommitted_tail";
         }
@@ -565,13 +687,18 @@ export class LedgerStore {
     return "uncommitted_tail";
   }
 
-  private async readSegmentRecords(maxSegmentNumber?: number): Promise<SegmentRecord[]> {
+  private async readSegmentRecords(
+    maxSegmentNumber?: number,
+    minSegmentNumber?: number
+  ): Promise<SegmentRecord[]> {
     let names: string[];
     try {
       names = (await readdir(this.paths.ledger))
         .filter((name) => {
           const number = safeSegmentNumber(name);
-          return number !== null && (maxSegmentNumber === undefined || number <= maxSegmentNumber);
+          return number !== null
+            && (minSegmentNumber === undefined || number >= minSegmentNumber)
+            && (maxSegmentNumber === undefined || number <= maxSegmentNumber);
         })
         .sort(compareSegmentNames);
     } catch (error) {
@@ -610,6 +737,81 @@ export class LedgerStore {
     }
     return records;
   }
+}
+
+export async function syncDirectory(path: string): Promise<void> {
+  let handle;
+  let operationError: unknown;
+  let operationFailed = false;
+  try {
+    handle = await open(path, "r");
+    await handle.sync();
+  } catch (error) {
+    if (!isUnsupportedWindowsDirectorySyncError(error)) {
+      operationError = error;
+      operationFailed = true;
+    }
+  }
+
+  const cleanupErrors = await closeHandle(handle);
+  if (operationFailed) {
+    throw errorWithCleanup(
+      `Failed to sync directory ${path}`,
+      operationError,
+      "directory handle cleanup failed",
+      cleanupErrors
+    );
+  }
+  if (cleanupErrors.length > 0) {
+    throw cleanupOnlyError(`Failed to sync directory ${path}`, cleanupErrors);
+  }
+}
+
+async function cleanupTemporary(
+  handle: LedgerFileHandle | undefined,
+  temporary: string,
+  remove: LedgerFileOperations["rm"]
+): Promise<unknown[]> {
+  const cleanupErrors = await closeHandle(handle);
+  try {
+    await remove(temporary, { force: true });
+  } catch (error) {
+    cleanupErrors.push(error);
+  }
+  return cleanupErrors;
+}
+
+async function closeHandle(handle: LedgerFileHandle | undefined): Promise<unknown[]> {
+  if (!handle) return [];
+  try {
+    await handle.close();
+    return [];
+  } catch (error) {
+    return [error];
+  }
+}
+
+function errorWithCleanup(
+  prefix: string,
+  primaryError: unknown,
+  cleanupLabel: string,
+  cleanupErrors: unknown[]
+): Error {
+  const cleanupSuffix = cleanupErrors.length === 0
+    ? ""
+    : `; ${cleanupLabel}: ${cleanupErrors.map(messageFrom).join("; ")}`;
+  return new Error(`${prefix}: ${messageFrom(primaryError)}${cleanupSuffix}`, {
+    cause: primaryError
+  });
+}
+
+function cleanupOnlyError(prefix: string, cleanupErrors: unknown[]): Error {
+  const details = cleanupErrors.length === 0
+    ? "cleanup did not complete"
+    : cleanupErrors.map(messageFrom).join("; ");
+  return new Error(`${prefix}: cleanup failed: ${details}`, {
+    cause: cleanupErrors[0]
+  });
 }
 
 export function ledgerSegmentNameForSequence(sequence: number): string {
@@ -847,6 +1049,14 @@ function asLedgerDataError(error: unknown): LedgerDataError {
 
 function isNodeError(error: unknown, code: string): error is NodeJS.ErrnoException {
   return error instanceof Error && "code" in error && error.code === code;
+}
+
+function isUnsupportedWindowsDirectorySyncError(error: unknown): boolean {
+  return process.platform === "win32"
+    && error instanceof Error
+    && "code" in error
+    && typeof error.code === "string"
+    && WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES.has(error.code);
 }
 
 function messageFrom(error: unknown): string {
