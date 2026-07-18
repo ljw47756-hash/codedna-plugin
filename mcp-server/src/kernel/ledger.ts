@@ -315,9 +315,9 @@ export class LedgerStore {
         const requiredRecordCount = segmentNumber === headSegmentNumber
           ? head.sequence - committedEventCount
           : LEDGER_SEGMENT_EVENT_LIMIT;
-        assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
+        const availableRecordCount = Math.min(records.length, requiredRecordCount);
 
-        for (let index = 0; index < requiredRecordCount; index += 1) {
+        for (let index = 0; index < availableRecordCount; index += 1) {
           const record = records[index];
           const event = parseCommittedEventRecord(record, committedEventCount + 1);
           if (event.previous_event_hash !== previousHash) {
@@ -372,6 +372,7 @@ export class LedgerStore {
           headRecord = record;
         }
 
+        assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
         if (segmentNumber < headSegmentNumber && records.length > requiredRecordCount) {
           parseCommittedEventRecord(records[requiredRecordCount], committedEventCount + 1);
         }
@@ -573,15 +574,16 @@ export class LedgerStore {
       const requiredRecordCount = segmentNumber === headSegmentNumber
         ? head.sequence - committed.length
         : LEDGER_SEGMENT_EVENT_LIMIT;
-      assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
+      const availableRecordCount = Math.min(records.length, requiredRecordCount);
 
-      for (let index = 0; index < requiredRecordCount; index += 1) {
+      for (let index = 0; index < availableRecordCount; index += 1) {
         const record = records[index];
         const event = parseCommittedEventRecord(record, committed.length + 1);
         committed.push({ event, segment: record.segment });
         headRecord = record;
       }
 
+      assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
       if (segmentNumber < headSegmentNumber && records.length > requiredRecordCount) {
         parseCommittedEventRecord(records[requiredRecordCount], committed.length + 1);
       }

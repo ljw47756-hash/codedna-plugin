@@ -650,6 +650,57 @@ test("verification preserves its verified prefix when the next committed segment
   }
 });
 
+test("a short required segment preserves each valid available committed record", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const { availableEvent } = await writeShortSecondSegment(fixture, false);
+
+    const readError = await fixture.store.readCommittedEvents().then(
+      () => undefined,
+      (error: unknown) => error
+    );
+    const verification = await fixture.store.verifyCommittedChain();
+
+    assert.equal(errorCode(readError), "MISSING_COMMITTED_RECORD");
+    assert.equal(errorSequence(readError), LEDGER_SEGMENT_EVENT_LIMIT + 2);
+    assert.equal(availableEvent.sequence, LEDGER_SEGMENT_EVENT_LIMIT + 1);
+    assert.equal(verification.valid, false);
+    assert.equal(
+      verification.committed_event_count,
+      LEDGER_SEGMENT_EVENT_LIMIT + 1
+    );
+    assert.equal(verification.error?.code, "MISSING_COMMITTED_RECORD");
+    assert.equal(verification.error?.sequence, LEDGER_SEGMENT_EVENT_LIMIT + 2);
+    assert.equal(verification.error?.segment, "events-000002.jsonl");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a malformed record in a short required segment precedes the missing-record error", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    await writeShortSecondSegment(fixture, true);
+
+    const readError = await fixture.store.readCommittedEvents().then(
+      () => undefined,
+      (error: unknown) => error
+    );
+    const verification = await fixture.store.verifyCommittedChain();
+
+    assert.equal(errorCode(readError), "EVENT_INVALID");
+    assert.equal(errorSequence(readError), LEDGER_SEGMENT_EVENT_LIMIT + 1);
+    assert.equal(errorSegment(readError), "events-000002.jsonl");
+    assert.equal(verification.valid, false);
+    assert.equal(verification.committed_event_count, LEDGER_SEGMENT_EVENT_LIMIT);
+    assert.equal(verification.error?.code, "EVENT_INVALID");
+    assert.equal(verification.error?.sequence, LEDGER_SEGMENT_EVENT_LIMIT + 1);
+    assert.equal(verification.error?.segment, "events-000002.jsonl");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("segment names rotate only after each exact committed-event boundary", () => {
   assert.equal(ledgerSegmentNameForSequence(1), "events-000001.jsonl");
   assert.equal(
@@ -910,8 +961,49 @@ function extendEventChain(first: LedgerEvent, count: number): LedgerEvent[] {
   return events;
 }
 
+async function writeShortSecondSegment(
+  fixture: LocalLedgerFixture,
+  malformed: boolean
+): Promise<{ availableEvent: LedgerEvent }> {
+  const first = await fixture.store.append({
+    event_type: "project_initialized",
+    payload: {},
+    expected_head: null,
+    git_anchor: null
+  });
+  const events = extendEventChain(first.event, LEDGER_SEGMENT_EVENT_LIMIT + 2);
+  const availableEvent = events[LEDGER_SEGMENT_EVENT_LIMIT];
+  const headEvent = events[LEDGER_SEGMENT_EVENT_LIMIT + 1];
+  const ledgerDirectory = join(fixture.storage_root, "ledger");
+  await writeFile(
+    join(ledgerDirectory, "events-000001.jsonl"),
+    `${events.slice(0, LEDGER_SEGMENT_EVENT_LIMIT).map(canonicalJson).join("\n")}\n`,
+    "utf8"
+  );
+  await writeFile(
+    join(ledgerDirectory, "events-000002.jsonl"),
+    malformed ? "{broken\n" : `${canonicalJson(availableEvent)}\n`,
+    "utf8"
+  );
+  await writeFile(
+    join(ledgerDirectory, "head.json"),
+    `${canonicalJson({
+      sequence: headEvent.sequence,
+      event_id: headEvent.event_id,
+      event_hash: headEvent.event_hash,
+      segment: "events-000002.jsonl"
+    })}\n`,
+    "utf8"
+  );
+  return { availableEvent };
+}
+
 function errorCode(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
+}
+
+function errorSequence(error: unknown): unknown {
+  return error instanceof Error && "sequence" in error ? error.sequence : undefined;
 }
 
 function errorSegment(error: unknown): unknown {
