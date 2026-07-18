@@ -545,6 +545,111 @@ test("unreadable segment after the committed head is reported only as corrupt ta
   }
 });
 
+test("a segment-2 head requires the missing first committed segment", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const first = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    const sequence = LEDGER_SEGMENT_EVENT_LIMIT + 1;
+    const eventWithoutHash: Omit<LedgerEvent, "event_hash"> = {
+      event_id: randomUUID(),
+      sequence,
+      event_type: "observation_recorded",
+      project_id: fixture.project_id,
+      previous_event_hash: first.event.event_hash,
+      payload_hash: first.payload_hash,
+      git_anchor: null,
+      recorded_at: new Date().toISOString(),
+      schema_version: KERNEL_SCHEMA_VERSION
+    };
+    const event: LedgerEvent = {
+      ...eventWithoutHash,
+      event_hash: sha256Canonical(eventWithoutHash)
+    };
+    const ledgerDirectory = join(fixture.storage_root, "ledger");
+    await rm(join(ledgerDirectory, "events-000001.jsonl"));
+    await writeFile(
+      join(ledgerDirectory, "events-000002.jsonl"),
+      `${canonicalJson(event)}\n`,
+      "utf8"
+    );
+    await writeFile(
+      join(ledgerDirectory, "head.json"),
+      `${canonicalJson({
+        sequence,
+        event_id: event.event_id,
+        event_hash: event.event_hash,
+        segment: "events-000002.jsonl"
+      })}\n`,
+      "utf8"
+    );
+
+    await assert.rejects(
+      () => fixture.store.readCommittedEvents(),
+      (error: unknown) => {
+        assert.equal(errorCode(error), "MISSING_COMMITTED_SEGMENT");
+        assert.equal(errorSegment(error), "events-000001.jsonl");
+        assert.match(messageFrom(error), /events-000001\.jsonl/);
+        return true;
+      }
+    );
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.committed_event_count, 0);
+    assert.equal(verification.error?.code, "MISSING_COMMITTED_SEGMENT");
+    assert.equal(verification.error?.sequence, 1);
+    assert.equal(verification.error?.segment, "events-000001.jsonl");
+    assert.match(verification.error?.message ?? "", /events-000001\.jsonl/);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("verification preserves its verified prefix when the next committed segment is unreadable", async () => {
+  const fixture = await localLedgerFixture();
+  try {
+    const first = await fixture.store.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    const events = extendEventChain(first.event, LEDGER_SEGMENT_EVENT_LIMIT + 1);
+    const headEvent = events.at(-1) as LedgerEvent;
+    const ledgerDirectory = join(fixture.storage_root, "ledger");
+    await writeFile(
+      join(ledgerDirectory, "events-000001.jsonl"),
+      `${events.slice(0, LEDGER_SEGMENT_EVENT_LIMIT).map(canonicalJson).join("\n")}\n`,
+      "utf8"
+    );
+    await mkdir(join(ledgerDirectory, "events-000002.jsonl"));
+    await writeFile(
+      join(ledgerDirectory, "head.json"),
+      `${canonicalJson({
+        sequence: headEvent.sequence,
+        event_id: headEvent.event_id,
+        event_hash: headEvent.event_hash,
+        segment: "events-000002.jsonl"
+      })}\n`,
+      "utf8"
+    );
+
+    const verification = await fixture.store.verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.committed_event_count, LEDGER_SEGMENT_EVENT_LIMIT);
+    assert.equal(verification.error?.code, "COMMITTED_SEGMENT_READ_FAILED");
+    assert.equal(verification.error?.sequence, LEDGER_SEGMENT_EVENT_LIMIT + 1);
+    assert.equal(verification.error?.segment, "events-000002.jsonl");
+    assert.match(verification.error?.message ?? "", /events-000002\.jsonl/);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("segment names rotate only after each exact committed-event boundary", () => {
   assert.equal(ledgerSegmentNameForSequence(1), "events-000001.jsonl");
   assert.equal(
@@ -673,9 +778,21 @@ test("malformed committed event produces invalid verification", async () => {
       "{broken\n",
       "utf8"
     );
+    await assert.rejects(
+      () => fixture.store.readCommittedEvents(),
+      (error: unknown) => {
+        assert.equal(errorCode(error), "EVENT_INVALID");
+        assert.equal(errorSegment(error), "events-000001.jsonl");
+        assert.match(messageFrom(error), /events-000001\.jsonl:1/);
+        return true;
+      }
+    );
     const verification = await fixture.store.verifyCommittedChain();
     assert.equal(verification.valid, false);
+    assert.equal(verification.committed_event_count, 0);
     assert.equal(verification.error?.code, "EVENT_INVALID");
+    assert.equal(verification.error?.segment, "events-000001.jsonl");
+    assert.match(verification.error?.message ?? "", /events-000001\.jsonl:1/);
   } finally {
     await fixture.cleanup();
   }
@@ -712,29 +829,7 @@ test("committed event in the wrong canonical segment is invalid", async () => {
       expected_head: null,
       git_anchor: null
     });
-    const events: LedgerEvent[] = [first.event];
-    let previousHash = first.event.event_hash;
-    const recordedAt = new Date().toISOString();
-
-    for (let sequence = 2; sequence <= LEDGER_SEGMENT_EVENT_LIMIT + 1; sequence += 1) {
-      const eventWithoutHash: Omit<LedgerEvent, "event_hash"> = {
-        event_id: randomUUID(),
-        sequence,
-        event_type: "observation_recorded",
-        project_id: fixture.project_id,
-        previous_event_hash: previousHash,
-        payload_hash: first.payload_hash,
-        git_anchor: null,
-        recorded_at: recordedAt,
-        schema_version: KERNEL_SCHEMA_VERSION
-      };
-      const event: LedgerEvent = {
-        ...eventWithoutHash,
-        event_hash: sha256Canonical(eventWithoutHash)
-      };
-      events.push(event);
-      previousHash = event.event_hash;
-    }
+    const events = extendEventChain(first.event, LEDGER_SEGMENT_EVENT_LIMIT + 1);
 
     const misplaced = events.at(-1) as LedgerEvent;
     await writeFile(
@@ -787,6 +882,40 @@ async function recursiveFiles(root: string): Promise<string[]> {
 
 function isNodeError(error: unknown, code: string): error is NodeJS.ErrnoException {
   return error instanceof Error && "code" in error && error.code === code;
+}
+
+function extendEventChain(first: LedgerEvent, count: number): LedgerEvent[] {
+  const events = [first];
+  let previousHash = first.event_hash;
+  const recordedAt = new Date().toISOString();
+  for (let sequence = 2; sequence <= count; sequence += 1) {
+    const eventWithoutHash: Omit<LedgerEvent, "event_hash"> = {
+      event_id: randomUUID(),
+      sequence,
+      event_type: "observation_recorded",
+      project_id: first.project_id,
+      previous_event_hash: previousHash,
+      payload_hash: first.payload_hash,
+      git_anchor: null,
+      recorded_at: recordedAt,
+      schema_version: KERNEL_SCHEMA_VERSION
+    };
+    const event: LedgerEvent = {
+      ...eventWithoutHash,
+      event_hash: sha256Canonical(eventWithoutHash)
+    };
+    events.push(event);
+    previousHash = event.event_hash;
+  }
+  return events;
+}
+
+function errorCode(error: unknown): unknown {
+  return error instanceof Error && "code" in error ? error.code : undefined;
+}
+
+function errorSegment(error: unknown): unknown {
+  return error instanceof Error && "segment" in error ? error.segment : undefined;
 }
 
 function closeFailingHandle<T extends {

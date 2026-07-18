@@ -302,27 +302,97 @@ export class LedgerStore {
       };
     }
 
-    const expectedHeadSegment = ledgerSegmentNameForSequence(head.sequence);
-    if (head.segment !== expectedHeadSegment) {
-      return invalidVerification(
-        head,
-        0,
-        "unknown",
-        "HEAD_SEGMENT_MISMATCH",
-        `Ledger head segment ${head.segment} does not match sequence ${head.sequence}.`,
-        head.sequence,
-        head.segment
-      );
-    }
-
-    let scan: SegmentScan;
+    let committedEventCount = 0;
+    let previousHash: string | null = null;
+    let finalEvent: LedgerEvent | undefined;
+    let headRecord: SegmentRecord | undefined;
     try {
-      scan = await this.scanCommittedSegments(head);
+      const headSegmentNumber = requiredHeadSegmentNumber(head);
+      for (let segmentNumber = 1; segmentNumber <= headSegmentNumber; segmentNumber += 1) {
+        const segment = segmentNameForNumber(segmentNumber);
+        const firstSequence = committedEventCount + 1;
+        const records = await this.readRequiredSegmentRecords(segment, firstSequence);
+        const requiredRecordCount = segmentNumber === headSegmentNumber
+          ? head.sequence - committedEventCount
+          : LEDGER_SEGMENT_EVENT_LIMIT;
+        assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
+
+        for (let index = 0; index < requiredRecordCount; index += 1) {
+          const record = records[index];
+          const event = parseCommittedEventRecord(record, committedEventCount + 1);
+          if (event.previous_event_hash !== previousHash) {
+            throw new LedgerDataError(
+              "EVENT_PREVIOUS_HASH_MISMATCH",
+              `Ledger sequence ${event.sequence} has an invalid previous hash.`,
+              event.sequence,
+              record.segment
+            );
+          }
+          if (event.project_id !== this.project_id) {
+            throw new LedgerDataError(
+              "EVENT_PROJECT_MISMATCH",
+              `Ledger sequence ${event.sequence} belongs to another project.`,
+              event.sequence,
+              record.segment
+            );
+          }
+          if (event.schema_version !== KERNEL_SCHEMA_VERSION) {
+            throw new LedgerDataError(
+              "EVENT_SCHEMA_MISMATCH",
+              `Ledger sequence ${event.sequence} has an unsupported schema.`,
+              event.sequence,
+              record.segment
+            );
+          }
+
+          const { event_hash: eventHash, ...eventWithoutHash } = event;
+          if (sha256Canonical(eventWithoutHash) !== eventHash) {
+            throw new LedgerDataError(
+              "EVENT_HASH_MISMATCH",
+              `Ledger sequence ${event.sequence} has an invalid canonical hash.`,
+              event.sequence,
+              record.segment
+            );
+          }
+
+          try {
+            await this.readPayload(event.payload_hash);
+          } catch (error) {
+            throw new LedgerDataError(
+              "PAYLOAD_INVALID",
+              `Ledger sequence ${event.sequence} payload is unavailable or invalid: ${messageFrom(error)}`,
+              event.sequence,
+              record.segment
+            );
+          }
+
+          committedEventCount += 1;
+          previousHash = eventHash;
+          finalEvent = event;
+          headRecord = record;
+        }
+
+        if (segmentNumber < headSegmentNumber && records.length > requiredRecordCount) {
+          parseCommittedEventRecord(records[requiredRecordCount], committedEventCount + 1);
+        }
+      }
+
+      if (!finalEvent
+        || finalEvent.event_id !== head.event_id
+        || finalEvent.event_hash !== head.event_hash
+        || finalEvent.sequence !== head.sequence) {
+        throw new LedgerDataError(
+          "HEAD_EVENT_MISMATCH",
+          "Ledger head does not name the final committed event.",
+          head.sequence,
+          head.segment
+        );
+      }
     } catch (error) {
       const ledgerError = asLedgerDataError(error);
       return invalidVerification(
         head,
-        ledgerError.sequence === undefined ? 0 : Math.max(ledgerError.sequence - 1, 0),
+        committedEventCount,
         "unknown",
         ledgerError.code,
         ledgerError.message,
@@ -331,102 +401,10 @@ export class LedgerStore {
       );
     }
 
-    for (let index = 0; index < scan.committed.length; index += 1) {
-      const { event, segment } = scan.committed[index];
-      const expectedSegment = ledgerSegmentNameForSequence(event.sequence);
-      if (segment !== expectedSegment) {
-        return invalidVerification(
-          head,
-          index,
-          "unknown",
-          "EVENT_SEGMENT_MISMATCH",
-          `Ledger sequence ${event.sequence} is stored in ${segment}, expected ${expectedSegment}.`,
-          event.sequence,
-          segment
-        );
-      }
-    }
-
-    let previousHash: string | null = null;
-    for (let index = 0; index < scan.committed.length; index += 1) {
-      const event = scan.committed[index].event;
-      const expectedSequence = index + 1;
-      if (event.sequence !== expectedSequence) {
-        return invalidVerification(
-          head,
-          index,
-          "unknown",
-          "EVENT_SEQUENCE_MISMATCH",
-          `Expected ledger sequence ${expectedSequence}, received ${event.sequence}.`,
-          event.sequence
-        );
-      }
-      if (event.previous_event_hash !== previousHash) {
-        return invalidVerification(
-          head,
-          index,
-          "unknown",
-          "EVENT_PREVIOUS_HASH_MISMATCH",
-          `Ledger sequence ${event.sequence} has an invalid previous hash.`,
-          event.sequence
-        );
-      }
-      if (event.project_id !== this.project_id) {
-        return invalidVerification(
-          head,
-          index,
-          "unknown",
-          "EVENT_PROJECT_MISMATCH",
-          `Ledger sequence ${event.sequence} belongs to another project.`,
-          event.sequence
-        );
-      }
-      if (event.schema_version !== KERNEL_SCHEMA_VERSION) {
-        return invalidVerification(
-          head,
-          index,
-          "unknown",
-          "EVENT_SCHEMA_MISMATCH",
-          `Ledger sequence ${event.sequence} has an unsupported schema.`,
-          event.sequence
-        );
-      }
-
-      const { event_hash: eventHash, ...eventWithoutHash } = event;
-      if (sha256Canonical(eventWithoutHash) !== eventHash) {
-        return invalidVerification(
-          head,
-          index,
-          "unknown",
-          "EVENT_HASH_MISMATCH",
-          `Ledger sequence ${event.sequence} has an invalid canonical hash.`,
-          event.sequence
-        );
-      }
-
-      try {
-        await this.readPayload(event.payload_hash);
-      } catch (error) {
-        return invalidVerification(
-          head,
-          index,
-          "unknown",
-          "PAYLOAD_INVALID",
-          `Ledger sequence ${event.sequence} payload is unavailable or invalid: ${messageFrom(error)}`,
-          event.sequence
-        );
-      }
-      previousHash = eventHash;
-    }
-
-    const finalEvent = scan.committed.at(-1)?.event;
-    if (!finalEvent
-      || finalEvent.event_id !== head.event_id
-      || finalEvent.event_hash !== head.event_hash
-      || finalEvent.sequence !== head.sequence) {
+    if (!headRecord) {
       return invalidVerification(
         head,
-        scan.committed.length,
+        committedEventCount,
         "unknown",
         "HEAD_EVENT_MISMATCH",
         "Ledger head does not name the final committed event.",
@@ -434,13 +412,12 @@ export class LedgerStore {
         head.segment
       );
     }
-
-    const tailState = await this.inspectUncommittedTail(head, scan.head_record);
+    const tailState = await this.inspectUncommittedTail(head, headRecord);
 
     return {
       valid: true,
       head,
-      committed_event_count: scan.committed.length,
+      committed_event_count: committedEventCount,
       tail_state: tailState,
       error: null
     };
@@ -585,31 +562,72 @@ export class LedgerStore {
   }
 
   private async scanCommittedSegments(head: LedgerHead): Promise<SegmentScan> {
-    const records = await this.readSegmentRecords(safeSegmentNumber(head.segment) ?? undefined);
     const committed: CommittedSegmentEvent[] = [];
+    let headRecord: SegmentRecord | undefined;
+    const headSegmentNumber = requiredHeadSegmentNumber(head);
 
-    for (const record of records) {
-      if (record.text.length === 0 || !record.terminated) {
-        throw new LedgerDataError(
-          "EVENT_INVALID",
-          `Committed ledger record ${record.segment}:${record.line} is incomplete.`,
-          committed.length + 1,
-          record.segment
-        );
+    for (let segmentNumber = 1; segmentNumber <= headSegmentNumber; segmentNumber += 1) {
+      const segment = segmentNameForNumber(segmentNumber);
+      const firstSequence = committed.length + 1;
+      const records = await this.readRequiredSegmentRecords(segment, firstSequence);
+      const requiredRecordCount = segmentNumber === headSegmentNumber
+        ? head.sequence - committed.length
+        : LEDGER_SEGMENT_EVENT_LIMIT;
+      assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
+
+      for (let index = 0; index < requiredRecordCount; index += 1) {
+        const record = records[index];
+        const event = parseCommittedEventRecord(record, committed.length + 1);
+        committed.push({ event, segment: record.segment });
+        headRecord = record;
       }
-      const event = parseEventRecord(record, committed.length + 1);
-      committed.push({ event, segment: record.segment });
-      if (committed.length === head.sequence) {
-        return { committed, head_record: record };
+
+      if (segmentNumber < headSegmentNumber && records.length > requiredRecordCount) {
+        parseCommittedEventRecord(records[requiredRecordCount], committed.length + 1);
       }
     }
 
-    throw new LedgerDataError(
-      "COMMITTED_HEAD_NOT_FOUND",
-      `Ledger head sequence ${head.sequence} is not present in the segment files.`,
-      committed.length + 1,
-      head.segment
-    );
+    const finalEvent = committed.at(-1)?.event;
+    if (!finalEvent
+      || finalEvent.event_id !== head.event_id
+      || finalEvent.event_hash !== head.event_hash
+      || finalEvent.sequence !== head.sequence
+      || !headRecord) {
+      throw new LedgerDataError(
+        "HEAD_EVENT_MISMATCH",
+        "Ledger head does not name the final committed event.",
+        head.sequence,
+        head.segment
+      );
+    }
+    return { committed, head_record: headRecord };
+  }
+
+  private async readRequiredSegmentRecords(
+    segment: string,
+    firstSequence: number
+  ): Promise<SegmentRecord[]> {
+    const target = resolveContainedPath(this.paths.root, "ledger", segment);
+    let raw: string;
+    try {
+      raw = await readFile(target, "utf8");
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) {
+        throw new LedgerDataError(
+          "MISSING_COMMITTED_SEGMENT",
+          `Required committed ledger segment ${segment} is missing.`,
+          firstSequence,
+          segment
+        );
+      }
+      throw new LedgerDataError(
+        "COMMITTED_SEGMENT_READ_FAILED",
+        `Failed to read required committed ledger segment ${segment}: ${messageFrom(error)}`,
+        firstSequence,
+        segment
+      );
+    }
+    return segmentRecords(segment, raw);
   }
 
   private async inspectUncommittedTail(
@@ -723,17 +741,7 @@ export class LedgerStore {
           name
         );
       }
-      const lines = raw.split("\n");
-      const finalIndex = lines.length - 1;
-      for (let index = 0; index < lines.length; index += 1) {
-        if (index === finalIndex && lines[index] === "" && raw.endsWith("\n")) continue;
-        records.push({
-          text: lines[index],
-          terminated: index < finalIndex,
-          segment: name,
-          line: index + 1
-        });
-      }
+      records.push(...segmentRecords(name, raw));
     }
     return records;
   }
@@ -820,6 +828,25 @@ export function ledgerSegmentNameForSequence(sequence: number): string {
   }
   const segmentNumber = Math.floor((sequence - 1) / LEDGER_SEGMENT_EVENT_LIMIT) + 1;
   return `events-${String(segmentNumber).padStart(6, "0")}.jsonl`;
+}
+
+function requiredHeadSegmentNumber(head: LedgerHead): number {
+  const expectedSegment = ledgerSegmentNameForSequence(head.sequence);
+  const segmentNumber = safeSegmentNumber(head.segment);
+  if (segmentNumber === null || head.segment !== expectedSegment) {
+    throw new LedgerDataError(
+      "HEAD_SEGMENT_MISMATCH",
+      `Ledger head segment ${head.segment} does not match sequence ${head.sequence}.`,
+      head.sequence,
+      head.segment
+    );
+  }
+  return segmentNumber;
+}
+
+function segmentNameForNumber(segmentNumber: number): string {
+  const firstSequence = ((segmentNumber - 1) * LEDGER_SEGMENT_EVENT_LIMIT) + 1;
+  return ledgerSegmentNameForSequence(firstSequence);
 }
 
 function createLedgerPaths(root: string): LedgerPaths {
@@ -915,6 +942,73 @@ function parseEventRecord(record: SegmentRecord, expectedSequence: number): Ledg
       record.segment
     );
   }
+}
+
+function parseCommittedEventRecord(
+  record: SegmentRecord,
+  expectedSequence: number
+): LedgerEvent {
+  if (record.text.length === 0 || !record.terminated) {
+    throw new LedgerDataError(
+      "EVENT_INVALID",
+      `Committed ledger record ${record.segment}:${record.line} is incomplete.`,
+      expectedSequence,
+      record.segment
+    );
+  }
+
+  const event = parseEventRecord(record, expectedSequence);
+  if (event.sequence !== expectedSequence) {
+    throw new LedgerDataError(
+      "EVENT_SEQUENCE_MISMATCH",
+      `Expected ledger sequence ${expectedSequence}, received ${event.sequence}.`,
+      event.sequence,
+      record.segment
+    );
+  }
+
+  const expectedSegment = ledgerSegmentNameForSequence(event.sequence);
+  if (record.segment !== expectedSegment) {
+    throw new LedgerDataError(
+      "EVENT_SEGMENT_MISMATCH",
+      `Ledger sequence ${event.sequence} is stored in ${record.segment}, expected ${expectedSegment}.`,
+      event.sequence,
+      record.segment
+    );
+  }
+  return event;
+}
+
+function assertRequiredRecordCount(
+  records: SegmentRecord[],
+  requiredRecordCount: number,
+  firstSequence: number,
+  segment: string
+): void {
+  if (records.length >= requiredRecordCount) return;
+  const missingSequence = firstSequence + records.length;
+  throw new LedgerDataError(
+    "MISSING_COMMITTED_RECORD",
+    `Required committed ledger sequence ${missingSequence} is missing from ${segment}.`,
+    missingSequence,
+    segment
+  );
+}
+
+function segmentRecords(segment: string, raw: string): SegmentRecord[] {
+  const lines = raw.split("\n");
+  const finalIndex = lines.length - 1;
+  const records: SegmentRecord[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index === finalIndex && lines[index] === "" && raw.endsWith("\n")) continue;
+    records.push({
+      text: lines[index],
+      terminated: index < finalIndex,
+      segment,
+      line: index + 1
+    });
+  }
+  return records;
 }
 
 function validateEvent(value: unknown): LedgerEvent {
