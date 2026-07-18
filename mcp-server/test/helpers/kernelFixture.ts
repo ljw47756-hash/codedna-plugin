@@ -1,11 +1,28 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, relative } from "node:path";
+import { canonicalJson, sha256Canonical } from "../../src/kernel/canonicalJson.js";
+import { KERNEL_SCHEMA_VERSION } from "../../src/kernel/constants.js";
+import {
+  LedgerStore,
+  type AppendEventResult,
+  type LedgerFailpoint
+} from "../../src/kernel/ledger.js";
 import {
   initializeProjectIdentity,
+  projectStorageRoot,
   type ProjectIdentityDependencies
 } from "../../src/kernel/projectIdentity.js";
-import type { ProjectMarker } from "../../src/kernel/types.js";
+import type { PayloadEnvelope, ProjectMarker } from "../../src/kernel/types.js";
 
 const DEFAULT_PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const DEFAULT_NOW = "2026-07-16T00:00:00.000Z";
@@ -19,6 +36,17 @@ export interface KernelFixture {
 
 export interface InitializedKernelFixture extends KernelFixture {
   marker: ProjectMarker;
+  storage_root: string;
+  ledger: () => LedgerStore;
+  clear_failpoint: () => void;
+  seed_one_event: () => Promise<AppendEventResult>;
+  append_raw_ledger_text: (text: string, segment?: string) => Promise<void>;
+  write_raw_ledger_segment: (segment: string, text: string) => Promise<void>;
+  storage_digest: () => Promise<string>;
+  quarantine_files: () => Promise<string[]>;
+  payload_files: () => Promise<string[]>;
+  write_orphan_payload: (value?: unknown) => Promise<{ hash: string; path: string }>;
+  lock_artifacts: () => Promise<string[]>;
 }
 
 export async function createKernelFixture(): Promise<KernelFixture> {
@@ -44,6 +72,7 @@ export async function initializedKernelFixture(options: {
   agents_content?: string | null;
   project_id?: string;
   now?: string;
+  fail_once?: LedgerFailpoint;
 } = {}): Promise<InitializedKernelFixture> {
   const fixture = await createKernelFixture();
   const agentsContent = options.agents_content === undefined
@@ -62,9 +91,120 @@ export async function initializedKernelFixture(options: {
       project_root: fixture.project_root,
       continuous_inheritance: options.continuous_inheritance ?? false
     }, deps);
-    return { ...fixture, marker };
+    const storageRoot = projectStorageRoot(fixture.data_root, marker.project_id);
+    let pendingFailpoint = options.fail_once ?? null;
+    const createLedger = (withFailpoint = true): LedgerStore => new LedgerStore({
+      project_storage_root: storageRoot,
+      project_id: marker.project_id,
+      ...(withFailpoint
+        ? {
+            failpoint: async (name) => {
+              if (pendingFailpoint !== name) return;
+              pendingFailpoint = null;
+              throw new Error(`INJECTED_FAILURE:${name}`);
+            }
+          }
+        : {})
+    });
+
+    return {
+      ...fixture,
+      marker,
+      storage_root: storageRoot,
+      ledger: () => createLedger(),
+      clear_failpoint: () => {
+        pendingFailpoint = null;
+      },
+      seed_one_event: async () => {
+        const store = createLedger(false);
+        const head = await store.readHead();
+        return store.append({
+          event_type: "project_initialized",
+          payload: { marker: "fixture" },
+          expected_head: head?.event_hash ?? null,
+          git_anchor: null
+        });
+      },
+      append_raw_ledger_text: async (text, segment = "events-000001.jsonl") => {
+        const ledgerDirectory = join(storageRoot, "ledger");
+        await mkdir(ledgerDirectory, { recursive: true });
+        await appendFile(join(ledgerDirectory, segment), text, "utf8");
+      },
+      write_raw_ledger_segment: async (segment, text) => {
+        const ledgerDirectory = join(storageRoot, "ledger");
+        await mkdir(ledgerDirectory, { recursive: true });
+        await writeFile(join(ledgerDirectory, segment), text, "utf8");
+      },
+      storage_digest: () => digestStorage(storageRoot),
+      quarantine_files: () => listFiles(join(storageRoot, "quarantine")),
+      payload_files: () => listFiles(join(storageRoot, "payloads")),
+      write_orphan_payload: async (value = { orphan: true }) => {
+        const envelope: PayloadEnvelope<unknown> = {
+          payload_id: randomUUID(),
+          schema_version: KERNEL_SCHEMA_VERSION,
+          value
+        };
+        const hash = sha256Canonical(envelope);
+        const payloadDirectory = join(storageRoot, "payloads");
+        const path = join(payloadDirectory, `${hash}.json`);
+        await mkdir(payloadDirectory, { recursive: true });
+        await writeFile(path, `${canonicalJson(envelope)}\n`, "utf8");
+        return { hash, path };
+      },
+      lock_artifacts: async () => (
+        await listNames(storageRoot)
+      ).filter((name) => name.startsWith("project.lock"))
+    };
   } catch (error) {
     await fixture.cleanup();
     throw error;
   }
+}
+
+async function digestStorage(root: string): Promise<string> {
+  const hash = createHash("sha256");
+  for (const path of await recursiveFiles(root)) {
+    hash.update(relative(root, path).replaceAll("\\", "/"));
+    hash.update("\0");
+    hash.update(await readFile(path));
+    hash.update("\0");
+  }
+  return hash.digest("hex");
+}
+
+async function recursiveFiles(root: string): Promise<string[]> {
+  let entries;
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return [];
+    throw error;
+  }
+
+  const files: string[] = [];
+  for (const entry of entries) {
+    const path = join(root, entry.name);
+    if (entry.isDirectory()) files.push(...await recursiveFiles(path));
+    else files.push(path);
+  }
+  return files.sort();
+}
+
+async function listFiles(root: string): Promise<string[]> {
+  return (await recursiveFiles(root)).sort((left, right) => (
+    basename(left).localeCompare(basename(right))
+  ));
+}
+
+async function listNames(root: string): Promise<string[]> {
+  try {
+    return (await readdir(root)).sort();
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return [];
+    throw error;
+  }
+}
+
+function isNodeError(error: unknown, code: string): error is NodeJS.ErrnoException {
+  return error instanceof Error && "code" in error && error.code === code;
 }

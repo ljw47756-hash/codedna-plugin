@@ -1,12 +1,24 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import {
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  stat
+} from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { LOCK_LEASE_MS } from "./constants.js";
 
 const PROJECT_LOCK_FILENAME = "project.lock";
+const RECOVERY_GATE_FILENAME = `${PROJECT_LOCK_FILENAME}.recovery`;
+const RECOVERY_GATE_OWNER_PREFIX = ".owner.";
 const PROJECT_LOCK_WAIT_MS = 2_000;
 const PROJECT_LOCK_RETRY_MS = 10;
+const RECOVERY_GATE_STALE_MS = 2_000;
 
 interface ProjectLockOwner {
   pid: number;
@@ -19,6 +31,26 @@ interface HeldProjectLock {
   path: string;
   nonce: string;
 }
+
+interface RecoveryGate {
+  path: string;
+  owner_path: string;
+  token: string;
+}
+
+interface LockSnapshot {
+  ctimeMs: number;
+  dev: number;
+  ino: number;
+  mtimeMs: number;
+  size: number;
+}
+
+type LockInspection =
+  | { state: "missing" }
+  | { state: "active" }
+  | { state: "retry" }
+  | { state: "stale"; raw: string; snapshot: LockSnapshot };
 
 interface ProjectLockFileHandle {
   writeFile(data: string, encoding: BufferEncoding): Promise<void>;
@@ -83,12 +115,11 @@ export class ProjectLock {
       const held = await this.tryCreate();
       if (held) return held;
 
-      await this.tryReclaimExpired();
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
+      const reclaimed = await this.tryReclaimExpired(deadline);
+      if (reclaimed) return reclaimed;
+      if (!await delayBeforeDeadline(deadline)) {
         throw new Error(`Timed out waiting for project lock ${this.lock_path}.`);
       }
-      await delay(Math.min(PROJECT_LOCK_RETRY_MS, remaining));
     }
   }
 
@@ -106,35 +137,27 @@ export class ProjectLock {
     try {
       handle = await this.file_operations.open(this.lock_path, "wx");
     } catch (error) {
-      if (isNodeError(error, "EEXIST")) return null;
+      if (isContentionError(error)) return null;
       throw new Error(`Failed to acquire project lock ${this.lock_path}: ${messageFrom(error)}`, {
         cause: error
       });
     }
 
     let publicationError: unknown;
-    let publicationFailed = false;
     try {
       await handle.writeFile(JSON.stringify(owner), "utf8");
       await handle.sync();
       await handle.close();
-      handle = undefined;
+      return { path: this.lock_path, nonce };
     } catch (error) {
       publicationError = error;
-      publicationFailed = true;
-    }
-
-    if (!publicationFailed) {
-      return { path: this.lock_path, nonce };
     }
 
     const cleanupErrors: unknown[] = [];
-    if (handle) {
-      try {
-        await handle.close();
-      } catch (error) {
-        cleanupErrors.push(error);
-      }
+    try {
+      await handle.close();
+    } catch (error) {
+      cleanupErrors.push(error);
     }
     try {
       await this.file_operations.rm(this.lock_path, { force: true });
@@ -149,64 +172,373 @@ export class ProjectLock {
     );
   }
 
-  private async tryReclaimExpired(): Promise<void> {
+  private async tryReclaimExpired(deadline: number): Promise<HeldProjectLock | null> {
+    const gate = await acquireRecoveryGate(this.project_storage_root, deadline);
+    if (!gate) return null;
+    let recoveryError: unknown;
+
+    try {
+      while (Date.now() <= deadline) {
+        const observed = await inspectLock(this.lock_path);
+        if (observed.state === "missing") return this.tryCreate();
+        if (observed.state === "active") return null;
+        if (observed.state === "retry") {
+          if (!await delayBeforeDeadline(deadline)) return null;
+          continue;
+        }
+
+        const current = await inspectLock(this.lock_path);
+        if (current.state === "missing") return this.tryCreate();
+        if (current.state === "active") return null;
+        if (current.state === "retry") {
+          if (!await delayBeforeDeadline(deadline)) return null;
+          continue;
+        }
+        if (!sameStaleLock(observed, current)) continue;
+
+        try {
+          await this.file_operations.rm(this.lock_path);
+        } catch (error) {
+          if (isNodeError(error, "ENOENT")) return this.tryCreate();
+          if (isTransientWindowsContention(error)) {
+            if (!await delayBeforeDeadline(deadline)) return null;
+            continue;
+          }
+          throw new Error(
+            `Failed to reclaim expired project lock ${this.lock_path}: ${messageFrom(error)}`,
+            { cause: error }
+          );
+        }
+        return this.tryCreate();
+      }
+      return null;
+    } catch (error) {
+      recoveryError = error;
+      throw error;
+    } finally {
+      try {
+        await releaseRecoveryGate(gate);
+      } catch (cleanupError) {
+        if (recoveryError) {
+          throw new Error(
+            `${messageFrom(recoveryError)}; project lock recovery gate cleanup failed: ${messageFrom(cleanupError)}`,
+            { cause: recoveryError }
+          );
+        }
+        throw cleanupError;
+      }
+    }
+  }
+
+  private async release(held: HeldProjectLock): Promise<void> {
+    const deadline = Date.now() + PROJECT_LOCK_WAIT_MS;
+    while (true) {
+      let raw: string;
+      try {
+        raw = await readFile(held.path, "utf8");
+      } catch (error) {
+        if (isNodeError(error, "ENOENT")) return;
+        if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+        throw new Error(`Failed to inspect owned project lock ${held.path}: ${messageFrom(error)}`, {
+          cause: error
+        });
+      }
+
+      const owner = parseOwner(raw);
+      if (!owner || owner.nonce !== held.nonce) return;
+
+      try {
+        await this.file_operations.rm(held.path);
+        return;
+      } catch (error) {
+        if (isNodeError(error, "ENOENT")) return;
+        if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+        throw new Error(`Failed to release project lock ${held.path}: ${messageFrom(error)}`, {
+          cause: error
+        });
+      }
+    }
+  }
+}
+
+async function inspectLock(path: string): Promise<LockInspection> {
+  let before: LockSnapshot;
+  try {
+    before = snapshot(await stat(path));
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error)) return { state: "retry" };
+    throw new Error(`Failed to inspect project lock ${path}: ${messageFrom(error)}`, { cause: error });
+  }
+
+  let raw: string;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error)) return { state: "retry" };
+    throw new Error(`Failed to read project lock ${path}: ${messageFrom(error)}`, { cause: error });
+  }
+
+  let after: LockSnapshot;
+  try {
+    after = snapshot(await stat(path));
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error)) return { state: "retry" };
+    throw new Error(`Failed to inspect project lock ${path}: ${messageFrom(error)}`, { cause: error });
+  }
+  if (!sameSnapshot(before, after)) return { state: "retry" };
+
+  const owner = parseOwner(raw);
+  if (owner) {
+    if (Date.parse(owner.expires_at) > Date.now() || processIsAlive(owner.pid)) {
+      return { state: "active" };
+    }
+    return { state: "stale", raw, snapshot: after };
+  }
+  if (Date.now() - after.mtimeMs <= LOCK_LEASE_MS) return { state: "active" };
+  return { state: "stale", raw, snapshot: after };
+}
+
+async function acquireRecoveryGate(root: string, deadline: number): Promise<RecoveryGate | null> {
+  const target = resolveContainedPath(root, RECOVERY_GATE_FILENAME);
+  const token = randomUUID();
+  const ownerName = `${RECOVERY_GATE_OWNER_PREFIX}${token}`;
+  const content = JSON.stringify({
+    token,
+    pid: process.pid,
+    acquired_at: new Date().toISOString()
+  });
+
+  while (Date.now() <= deadline) {
+    let targetExists: boolean;
+    try {
+      await stat(target);
+      targetExists = true;
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) targetExists = false;
+      else if (isTransientWindowsContention(error)) return null;
+      else throw new Error(`Failed to inspect project lock recovery gate ${target}: ${messageFrom(error)}`, {
+        cause: error
+      });
+    }
+    if (targetExists) {
+      if (await recoverStaleRecoveryGate(target)) continue;
+      return null;
+    }
+
+    const staging = resolveContainedPath(
+      root,
+      `${RECOVERY_GATE_FILENAME}.staging.${process.pid}.${randomUUID()}`
+    );
+    const stagingOwner = resolveContainedPath(staging, ownerName);
+    try {
+      await mkdir(staging);
+      await writeGateOwner(stagingOwner, content);
+    } catch (error) {
+      await cleanupGateStaging(staging, stagingOwner, deadline, error);
+      if (isContentionError(error)) return null;
+      throw new Error(`Failed to stage project lock recovery gate ${target}: ${messageFrom(error)}`, {
+        cause: error
+      });
+    }
+
+    try {
+      await rename(staging, target);
+      return {
+        path: target,
+        owner_path: resolveContainedPath(target, ownerName),
+        token
+      };
+    } catch (error) {
+      await cleanupGateStaging(staging, stagingOwner, deadline, error);
+      if (isGateContentionError(error)) {
+        if (await recoverStaleRecoveryGate(target)) continue;
+        return null;
+      }
+      throw new Error(`Failed to publish project lock recovery gate ${target}: ${messageFrom(error)}`, {
+        cause: error
+      });
+    }
+  }
+  return null;
+}
+
+async function writeGateOwner(path: string, content: string): Promise<void> {
+  const handle = await open(path, "wx");
+  let primaryError: unknown;
+  try {
+    await handle.writeFile(content, "utf8");
+    await handle.sync();
+  } catch (error) {
+    primaryError = error;
+  }
+  try {
+    await handle.close();
+  } catch (cleanupError) {
+    if (primaryError) {
+      throw new Error(
+        `${messageFrom(primaryError)}; recovery gate owner close failed: ${messageFrom(cleanupError)}`,
+        { cause: primaryError }
+      );
+    }
+    throw cleanupError;
+  }
+  if (primaryError) throw primaryError;
+}
+
+async function recoverStaleRecoveryGate(target: string): Promise<boolean> {
+  let observed: LockSnapshot;
+  try {
+    observed = snapshot(await stat(target));
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw error;
+  }
+  if (Date.now() - observed.mtimeMs < RECOVERY_GATE_STALE_MS) return false;
+
+  let entries: string[];
+  try {
+    entries = await readdir(target);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw error;
+  }
+
+  if (entries.length === 0) {
+    const current = await statOrNull(target);
+    if (!current || !sameSnapshot(observed, current) || Date.now() - current.mtimeMs < RECOVERY_GATE_STALE_MS) {
+      return current === null;
+    }
+    try {
+      await rmdir(target);
+      return true;
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return true;
+      if (isNodeError(error, "ENOTEMPTY") || isTransientWindowsContention(error)) return false;
+      throw error;
+    }
+  }
+
+  if (entries.length !== 1 || !entries[0].startsWith(RECOVERY_GATE_OWNER_PREFIX)) {
+    throw new Error(`Invalid project lock recovery gate ${target}: unexpected artifacts.`);
+  }
+  const ownerPath = resolveContainedPath(target, entries[0]);
+  let raw: string;
+  try {
+    raw = await readFile(ownerPath, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw error;
+  }
+  if (gateOwnerIsAlive(raw)) return false;
+
+  let currentEntries: string[];
+  let currentRaw: string;
+  let current: LockSnapshot | null;
+  try {
+    current = await statOrNull(target);
+    currentEntries = await readdir(target);
+    currentRaw = await readFile(ownerPath, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw error;
+  }
+  if (
+    !current
+    || !sameSnapshot(observed, current)
+    || Date.now() - current.mtimeMs < RECOVERY_GATE_STALE_MS
+    || currentEntries.length !== 1
+    || currentEntries[0] !== entries[0]
+    || currentRaw !== raw
+    || gateOwnerIsAlive(currentRaw)
+  ) return false;
+
+  try {
+    await rm(ownerPath);
+    await rmdir(target);
+    return true;
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isNodeError(error, "ENOTEMPTY") || isTransientWindowsContention(error)) return false;
+    throw error;
+  }
+}
+
+async function releaseRecoveryGate(gate: RecoveryGate): Promise<void> {
+  const deadline = Date.now() + PROJECT_LOCK_WAIT_MS;
+  while (true) {
     let raw: string;
     try {
-      raw = await readFile(this.lock_path, "utf8");
+      raw = await readFile(gate.owner_path, "utf8");
     } catch (error) {
-      if (isNodeError(error, "ENOENT")) return;
-      throw new Error(`Failed to inspect project lock ${this.lock_path}: ${messageFrom(error)}`, {
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to read project lock recovery gate ${gate.path}: ${messageFrom(error)}`, {
         cause: error
       });
     }
-
-    const owner = parseOwner(raw);
-    if (!owner || Date.parse(owner.expires_at) > Date.now()) return;
-
-    const stalePath = resolveContainedPath(
-      this.project_storage_root,
-      `${PROJECT_LOCK_FILENAME}.stale.${process.pid}.${randomUUID()}`
-    );
-    try {
-      await rename(this.lock_path, stalePath);
-    } catch (error) {
-      if (isNodeError(error, "ENOENT") || isNodeError(error, "EEXIST")) return;
-      throw new Error(`Failed to reclaim expired project lock ${this.lock_path}: ${messageFrom(error)}`, {
-        cause: error
-      });
+    if (gateToken(raw) !== gate.token) {
+      throw new Error(`Project lock recovery gate ownership changed at ${gate.path}.`);
     }
-
     try {
-      await this.file_operations.rm(stalePath);
+      await rm(gate.owner_path);
+      break;
     } catch (error) {
-      throw new Error(`Failed to remove expired project lock ${stalePath}: ${messageFrom(error)}`, {
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to remove project lock recovery gate owner: ${messageFrom(error)}`, {
         cause: error
       });
     }
   }
 
-  private async release(held: HeldProjectLock): Promise<void> {
-    let raw: string;
+  while (true) {
     try {
-      raw = await readFile(held.path, "utf8");
+      await rmdir(gate.path);
+      return;
     } catch (error) {
       if (isNodeError(error, "ENOENT")) return;
-      throw new Error(`Failed to inspect owned project lock ${held.path}: ${messageFrom(error)}`, {
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to remove project lock recovery gate: ${messageFrom(error)}`, {
         cause: error
       });
     }
+  }
+}
 
-    const owner = parseOwner(raw);
-    if (!owner || owner.nonce !== held.nonce) return;
-
-    try {
-      await this.file_operations.rm(held.path);
-    } catch (error) {
-      if (isNodeError(error, "ENOENT")) return;
-      throw new Error(`Failed to release project lock ${held.path}: ${messageFrom(error)}`, {
-        cause: error
-      });
+async function cleanupGateStaging(
+  staging: string,
+  ownerPath: string,
+  deadline: number,
+  primaryError: unknown
+): Promise<void> {
+  try {
+    while (true) {
+      try {
+        await rm(ownerPath, { force: true });
+        break;
+      } catch (error) {
+        if (!isTransientWindowsContention(error) || !await delayBeforeDeadline(deadline)) throw error;
+      }
     }
+    while (true) {
+      try {
+        await rmdir(staging);
+        return;
+      } catch (error) {
+        if (isNodeError(error, "ENOENT")) return;
+        if (!isTransientWindowsContention(error) || !await delayBeforeDeadline(deadline)) throw error;
+      }
+    }
+  } catch (cleanupError) {
+    throw new Error(
+      `${messageFrom(primaryError)}; project lock recovery staging cleanup failed: ${messageFrom(cleanupError)}`,
+      { cause: primaryError }
+    );
   }
 }
 
@@ -235,13 +567,107 @@ function parseOwner(raw: string): ProjectLockOwner | null {
   };
 }
 
+function gateOwnerIsAlive(raw: string): boolean {
+  let pid: unknown;
+  try {
+    pid = (JSON.parse(raw) as { pid?: unknown }).pid;
+  } catch {
+    return false;
+  }
+  return Number.isSafeInteger(pid) && Number(pid) > 0 && processIsAlive(Number(pid));
+}
+
+function gateToken(raw: string): unknown {
+  try {
+    return (JSON.parse(raw) as { token?: unknown }).token;
+  } catch {
+    return undefined;
+  }
+}
+
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !isNodeError(error, "ESRCH");
+  }
+}
+
+function snapshot(value: {
+  ctimeMs: number;
+  dev: number;
+  ino: number;
+  mtimeMs: number;
+  size: number;
+}): LockSnapshot {
+  return {
+    ctimeMs: value.ctimeMs,
+    dev: value.dev,
+    ino: value.ino,
+    mtimeMs: value.mtimeMs,
+    size: value.size
+  };
+}
+
+async function statOrNull(path: string): Promise<LockSnapshot | null> {
+  try {
+    return snapshot(await stat(path));
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return null;
+    throw error;
+  }
+}
+
+function sameStaleLock(
+  left: Extract<LockInspection, { state: "stale" }>,
+  right: Extract<LockInspection, { state: "stale" }>
+): boolean {
+  return left.raw === right.raw && sameSnapshot(left.snapshot, right.snapshot);
+}
+
+function sameSnapshot(left: LockSnapshot, right: LockSnapshot): boolean {
+  return left.ctimeMs === right.ctimeMs
+    && left.dev === right.dev
+    && left.ino === right.ino
+    && left.mtimeMs === right.mtimeMs
+    && left.size === right.size;
+}
+
+async function delayBeforeDeadline(deadline: number): Promise<boolean> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return false;
+  await delay(Math.min(PROJECT_LOCK_RETRY_MS, remaining));
+  return true;
+}
+
 function resolveContainedPath(root: string, name: string): string {
   const target = resolve(root, name);
   const relativePath = relative(root, target);
-  if (relativePath === "" || relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
+  if (
+    relativePath === ""
+    || relativePath === ".."
+    || relativePath.startsWith(`..${sep}`)
+    || isAbsolute(relativePath)
+  ) {
     throw new Error(`Project lock path escapes storage root ${root}.`);
   }
   return target;
+}
+
+function isContentionError(error: unknown): boolean {
+  return isNodeError(error, "EEXIST") || isTransientWindowsContention(error);
+}
+
+function isGateContentionError(error: unknown): boolean {
+  return isContentionError(error) || isNodeError(error, "ENOTEMPTY");
+}
+
+function isTransientWindowsContention(error: unknown): boolean {
+  return process.platform === "win32"
+    && ["EACCES", "EBUSY", "EPERM"].includes(
+      (error as NodeJS.ErrnoException | null)?.code ?? ""
+    );
 }
 
 function isNodeError(error: unknown, code: string): error is NodeJS.ErrnoException {

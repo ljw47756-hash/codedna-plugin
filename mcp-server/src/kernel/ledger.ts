@@ -16,6 +16,15 @@ import {
   MAX_EVENT_PAYLOAD_BYTES
 } from "./constants.js";
 import { ProjectLock } from "./projectLock.js";
+import {
+  assertPayloadHash,
+  collectCommittedErasureState,
+  isMissingErasedPayloadError,
+  recoverLedgerForWrite,
+  validateErasedPayloadHashes,
+  type RecoveryResult,
+  type RecoveryStore
+} from "./recovery.js";
 import { assertPayloadBounds } from "./sensitiveData.js";
 import type { LedgerEvent, LedgerHead, PayloadEnvelope } from "./types.js";
 
@@ -38,11 +47,21 @@ const STORAGE_DIRECTORIES = [
   "quarantine",
   "backups"
 ] as const;
+const MAX_RECOVERY_QUARANTINE_NAMES = 64;
+
+export type LedgerFailpoint =
+  | "after_payload_sync"
+  | "after_event_sync"
+  | "after_head_commit"
+  | "after_erasure_commit";
+
+export type LedgerFailpointHook = (name: LedgerFailpoint) => void | Promise<void>;
 
 export interface LedgerStoreOptions {
   project_storage_root: string;
   project_id: string;
   file_operations?: Partial<LedgerFileOperations>;
+  failpoint?: LedgerFailpointHook;
 }
 
 interface LedgerFileHandle {
@@ -130,12 +149,25 @@ class LedgerDataError extends Error {
   }
 }
 
-export class LedgerStore {
+export class LedgerWriteError extends Error {
+  constructor(
+    readonly code: "INJECTED_FAILURE" | "LEDGER_RETRY_REQUIRED" | "STALE_LEDGER_HEAD",
+    message: string,
+    readonly current_head: LedgerHead | null,
+    readonly committed: boolean,
+    options?: { cause?: unknown }
+  ) {
+    super(message, options);
+  }
+}
+
+export class LedgerStore implements RecoveryStore {
   readonly project_storage_root: string;
   readonly project_id: string;
   private readonly paths: LedgerPaths;
   private readonly lock: ProjectLock;
   private readonly file_operations: LedgerFileOperations;
+  private readonly failpoint: LedgerFailpointHook | undefined;
 
   constructor(options: LedgerStoreOptions) {
     if (typeof options.project_id !== "string" || !UUID_PATTERN.test(options.project_id)) {
@@ -145,6 +177,7 @@ export class LedgerStore {
     this.project_id = options.project_id;
     this.paths = createLedgerPaths(this.project_storage_root);
     this.lock = new ProjectLock(this.project_storage_root);
+    this.failpoint = options.failpoint;
     this.file_operations = {
       open: options.file_operations?.open ?? (async (path, flags) => open(path, flags)),
       link: options.file_operations?.link ?? (async (existingPath, newPath) => link(existingPath, newPath)),
@@ -214,73 +247,171 @@ export class LedgerStore {
     validateAppendInput(input);
     const preflightHead = await this.readHead();
     if ((preflightHead?.event_hash ?? null) !== input.expected_head) {
-      throw new Error("STALE_LEDGER_HEAD");
+      throw staleLedgerHead(preflightHead);
     }
 
     return this.lock.withLock(async () => {
-      const current = await this.readHead();
-      if ((current?.event_hash ?? null) !== input.expected_head) {
-        throw new Error("STALE_LEDGER_HEAD");
+      const preRecoveryHead = await this.readHead();
+      if ((preRecoveryHead?.event_hash ?? null) !== input.expected_head) {
+        throw staleLedgerHead(preRecoveryHead);
       }
 
-      const eventId = randomUUID();
-      const payloadValue = typeof input.payload === "function"
-        ? input.payload(eventId)
-        : input.payload;
-      const payloadEnvelope: PayloadEnvelope<unknown> = {
-        payload_id: randomUUID(),
-        schema_version: KERNEL_SCHEMA_VERSION,
-        value: payloadValue
-      };
-      assertPayloadBounds(payloadEnvelope, {
-        label: "event payload",
-        max_bytes: MAX_EVENT_PAYLOAD_BYTES
-      });
-      const payloadHash = sha256Canonical(payloadEnvelope);
+      const recovery = await recoverLedgerForWrite(this);
+      let writeHead = recovery.restored_head;
+      if (recovery.recovered) {
+        const recoveryWrite = await this.appendUnderLock(
+          recoveryEventInput(recovery),
+          writeHead
+        );
+        writeHead = recoveryWrite.head;
+      }
 
-      await this.createLayout();
-      await this.writePayload(payloadHash, payloadEnvelope);
-
-      const sequence = (current?.sequence ?? 0) + 1;
-      const eventWithoutHash: Omit<LedgerEvent, "event_hash"> = {
-        event_id: eventId,
-        sequence,
-        event_type: input.event_type,
-        project_id: this.project_id,
-        previous_event_hash: current?.event_hash ?? null,
-        payload_hash: payloadHash,
-        git_anchor: input.git_anchor,
-        recorded_at: new Date().toISOString(),
-        schema_version: KERNEL_SCHEMA_VERSION
-      };
-      const event: LedgerEvent = {
-        ...eventWithoutHash,
-        event_hash: sha256Canonical(eventWithoutHash)
-      };
-      const segment = ledgerSegmentNameForSequence(sequence);
-      await this.appendEvent(segment, event);
-
-      const head: LedgerHead = {
-        sequence,
-        event_id: eventId,
-        event_hash: event.event_hash,
-        segment
-      };
-      const headMetadataDegraded = await this.commitHead(head);
-
-      let postCommitDegraded = headMetadataDegraded;
       try {
-        await input.after_commit?.(head);
+        return await this.appendUnderLock(input, writeHead);
+      } catch (error) {
+        if (!recovery.recovered) throw error;
+        const visibleHead = await this.readHead();
+        if ((visibleHead?.event_hash ?? null) !== (writeHead?.event_hash ?? null)) {
+          throw error;
+        }
+        throw new LedgerWriteError(
+          "LEDGER_RETRY_REQUIRED",
+          `LEDGER_RETRY_REQUIRED:current_head=${headLabel(visibleHead)}:${messageFrom(error)}`,
+          visibleHead,
+          false,
+          { cause: error }
+        );
+      }
+    });
+  }
+
+  async removeCommittedPayloads(hashes: readonly string[]): Promise<string[]> {
+    const requested = validatePayloadHashes(hashes);
+    return this.lock.withLock(async () => {
+      const events = await this.readCommittedEvents();
+      const committed = await collectCommittedErasureState(this, events);
+      const authorized = new Set(committed.erased_payload_hashes);
+      for (const hash of requested) {
+        if (!authorized.has(hash)) {
+          throw new Error(`ERASURE_NOT_COMMITTED:${hash}`);
+        }
+      }
+      return this.removePayloadHashes(requested);
+    });
+  }
+
+  private async appendUnderLock(
+    input: AppendEventInput,
+    current: LedgerHead | null
+  ): Promise<AppendEventResult> {
+    const eventId = randomUUID();
+    const payloadValue = typeof input.payload === "function"
+      ? input.payload(eventId)
+      : input.payload;
+    const erasureHashes = input.event_type === "mutation_erased"
+      ? validateErasedPayloadHashes(payloadValue)
+      : [];
+    if (erasureHashes.length > 0) {
+      await this.assertErasureTargetsCommitted(erasureHashes);
+    }
+    const payloadEnvelope: PayloadEnvelope<unknown> = {
+      payload_id: randomUUID(),
+      schema_version: KERNEL_SCHEMA_VERSION,
+      value: payloadValue
+    };
+    assertPayloadBounds(payloadEnvelope, {
+      label: "event payload",
+      max_bytes: MAX_EVENT_PAYLOAD_BYTES
+    });
+    const payloadHash = sha256Canonical(payloadEnvelope);
+    if (erasureHashes.includes(payloadHash)) {
+      throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payload cannot erase itself");
+    }
+
+    await this.createLayout();
+    await this.writePayload(payloadHash, payloadEnvelope);
+    await this.runFailpoint("after_payload_sync");
+
+    const sequence = (current?.sequence ?? 0) + 1;
+    const eventWithoutHash: Omit<LedgerEvent, "event_hash"> = {
+      event_id: eventId,
+      sequence,
+      event_type: input.event_type,
+      project_id: this.project_id,
+      previous_event_hash: current?.event_hash ?? null,
+      payload_hash: payloadHash,
+      git_anchor: input.git_anchor,
+      recorded_at: new Date().toISOString(),
+      schema_version: KERNEL_SCHEMA_VERSION
+    };
+    const event: LedgerEvent = {
+      ...eventWithoutHash,
+      event_hash: sha256Canonical(eventWithoutHash)
+    };
+    const segment = ledgerSegmentNameForSequence(sequence);
+    await this.appendEvent(segment, event);
+    await this.runFailpoint("after_event_sync");
+
+    const head: LedgerHead = {
+      sequence,
+      event_id: eventId,
+      event_hash: event.event_hash,
+      segment
+    };
+    let postCommitDegraded = await this.commitHead(head);
+
+    try {
+      await this.runFailpoint("after_head_commit");
+    } catch (error) {
+      throw committedFailpointError("after_head_commit", head, error);
+    }
+
+    if (erasureHashes.length > 0) {
+      try {
+        await this.runFailpoint("after_erasure_commit");
+      } catch (error) {
+        throw committedFailpointError("after_erasure_commit", head, error);
+      }
+      try {
+        await this.removePayloadHashes(erasureHashes);
       } catch {
         postCommitDegraded = true;
       }
-      return {
-        event,
-        head,
-        payload_hash: payloadHash,
-        post_commit_degraded: postCommitDegraded
-      };
-    });
+    }
+
+    try {
+      await input.after_commit?.(head);
+    } catch {
+      postCommitDegraded = true;
+    }
+    return {
+      event,
+      head,
+      payload_hash: payloadHash,
+      post_commit_degraded: postCommitDegraded
+    };
+  }
+
+  private async runFailpoint(name: LedgerFailpoint): Promise<void> {
+    await this.failpoint?.(name);
+  }
+
+  private async assertErasureTargetsCommitted(hashes: readonly string[]): Promise<void> {
+    const events = await this.readCommittedEvents();
+    const referenced = new Set(events.map((event) => event.payload_hash));
+    const tombstonePayloads = new Set(
+      events
+        .filter((event) => event.event_type === "mutation_erased")
+        .map((event) => event.payload_hash)
+    );
+    for (const hash of hashes) {
+      if (!referenced.has(hash)) {
+        throw new Error(`ERASURE_TOMBSTONE_INVALID:uncommitted payload hash ${hash}`);
+      }
+      if (tombstonePayloads.has(hash)) {
+        throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payloads cannot be erased");
+      }
+    }
   }
 
   async verifyCommittedChain(): Promise<LedgerVerificationResult> {
@@ -306,6 +437,7 @@ export class LedgerStore {
     let previousHash: string | null = null;
     let finalEvent: LedgerEvent | undefined;
     let headRecord: SegmentRecord | undefined;
+    const committedEvents: CommittedSegmentEvent[] = [];
     try {
       const headSegmentNumber = requiredHeadSegmentNumber(head);
       for (let segmentNumber = 1; segmentNumber <= headSegmentNumber; segmentNumber += 1) {
@@ -355,21 +487,11 @@ export class LedgerStore {
             );
           }
 
-          try {
-            await this.readPayload(event.payload_hash);
-          } catch (error) {
-            throw new LedgerDataError(
-              "PAYLOAD_INVALID",
-              `Ledger sequence ${event.sequence} payload is unavailable or invalid: ${messageFrom(error)}`,
-              event.sequence,
-              record.segment
-            );
-          }
-
           committedEventCount += 1;
           previousHash = eventHash;
           finalEvent = event;
           headRecord = record;
+          committedEvents.push({ event, segment: record.segment });
         }
 
         assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
@@ -388,6 +510,46 @@ export class LedgerStore {
           head.sequence,
           head.segment
         );
+      }
+
+      let erasureState;
+      try {
+        erasureState = await collectCommittedErasureState(
+          this,
+          committedEvents.map(({ event }) => event)
+        );
+      } catch (error) {
+        const tombstone = committedEvents.find(({ event }) => (
+          event.event_type === "mutation_erased"
+        ));
+        committedEventCount = Math.max(0, (tombstone?.event.sequence ?? 1) - 1);
+        throw new LedgerDataError(
+          "PAYLOAD_INVALID",
+          `Committed erasure tombstone is unavailable or invalid: ${messageFrom(error)}`,
+          tombstone?.event.sequence,
+          tombstone?.segment
+        );
+      }
+
+      const erased = new Set(erasureState.erased_payload_hashes);
+      committedEventCount = 0;
+      for (const { event, segment } of committedEvents) {
+        try {
+          await this.readPayload(event.payload_hash);
+        } catch (error) {
+          const erasedAndMissing = erased.has(event.payload_hash)
+            && !erasureState.tombstone_payload_hashes.has(event.payload_hash)
+            && isMissingErasedPayloadError(error, event.payload_hash);
+          if (!erasedAndMissing) {
+            throw new LedgerDataError(
+              "PAYLOAD_INVALID",
+              `Ledger sequence ${event.sequence} payload is unavailable or invalid: ${messageFrom(error)}`,
+              event.sequence,
+              segment
+            );
+          }
+        }
+        committedEventCount += 1;
       }
     } catch (error) {
       const ledgerError = asLedgerDataError(error);
@@ -422,6 +584,26 @@ export class LedgerStore {
       tail_state: tailState,
       error: null
     };
+  }
+
+  private async removePayloadHashes(hashes: readonly string[]): Promise<string[]> {
+    const removed: string[] = [];
+    for (const hash of hashes) {
+      assertPayloadHash(hash);
+      const target = resolveContainedPath(this.paths.root, "payloads", `${hash}.json`);
+      try {
+        await this.file_operations.rm(target);
+        removed.push(hash);
+      } catch (error) {
+        if (!isNodeError(error, "ENOENT")) {
+          throw new Error(`Failed to remove committed payload ${hash}: ${messageFrom(error)}`, {
+            cause: error
+          });
+        }
+      }
+    }
+    if (removed.length > 0) await this.file_operations.sync_directory(this.paths.payloads);
+    return removed;
   }
 
   private async createLayout(): Promise<void> {
@@ -822,6 +1004,63 @@ function cleanupOnlyError(prefix: string, cleanupErrors: unknown[]): Error {
   return new Error(`${prefix}: cleanup failed: ${details}`, {
     cause: cleanupErrors[0]
   });
+}
+
+function recoveryEventInput(recovery: RecoveryResult): AppendEventInput {
+  const safeNames = recovery.quarantined_paths.map((path) => basename(path));
+  if (safeNames.some((name, index) => name !== recovery.quarantined_paths[index])) {
+    throw new Error("Recovery diagnostics must contain quarantine basenames only.");
+  }
+  const boundedNames = safeNames.slice(0, MAX_RECOVERY_QUARANTINE_NAMES);
+  return {
+    event_type: "ledger_recovered",
+    payload: {
+      quarantined_count: safeNames.length,
+      quarantined_files: boundedNames,
+      quarantined_files_truncated: safeNames.length > boundedNames.length,
+      removed_orphan_payload_count: recovery.removed_orphan_payloads.length,
+      completed_erasure_count: recovery.completed_erasure_hashes.length
+    },
+    expected_head: recovery.restored_head?.event_hash ?? null,
+    git_anchor: null
+  };
+}
+
+function validatePayloadHashes(hashes: readonly string[]): string[] {
+  if (!Array.isArray(hashes)) throw new Error("Payload hashes must be an array.");
+  const unique = new Set<string>();
+  for (const hash of hashes) {
+    assertPayloadHash(hash);
+    unique.add(hash);
+  }
+  return [...unique];
+}
+
+function staleLedgerHead(currentHead: LedgerHead | null): LedgerWriteError {
+  return new LedgerWriteError(
+    "STALE_LEDGER_HEAD",
+    `STALE_LEDGER_HEAD:current_head=${headLabel(currentHead)}`,
+    currentHead,
+    false
+  );
+}
+
+function committedFailpointError(
+  name: "after_head_commit" | "after_erasure_commit",
+  head: LedgerHead,
+  cause: unknown
+): LedgerWriteError {
+  return new LedgerWriteError(
+    "INJECTED_FAILURE",
+    `INJECTED_FAILURE:${name};LEDGER_COMMITTED;current_head=${head.event_hash};${messageFrom(cause)}`,
+    head,
+    true,
+    { cause }
+  );
+}
+
+function headLabel(head: LedgerHead | null): string {
+  return head?.event_hash ?? "null";
 }
 
 export function ledgerSegmentNameForSequence(sequence: number): string {
