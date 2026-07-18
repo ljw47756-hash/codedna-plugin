@@ -107,7 +107,7 @@ export async function initializeProjectIdentity(
   const projectRoot = resolve(input.project_root);
   const fileOperations = resolveFileOperations(deps);
 
-  return withIdentityLock(projectRoot, async () => {
+  return withIdentityLock(projectRoot, fileOperations, async () => {
     const existing = await readProjectMarker(projectRoot);
     const continuousInheritance = input.continuous_inheritance
       ?? existing?.continuous_inheritance
@@ -146,13 +146,8 @@ export async function setContinuousInheritance(
   deps: ProjectIdentityOperationDependencies = {}
 ): Promise<ProjectMarker> {
   const resolvedProjectRoot = resolve(projectRoot);
-  const existing = await readProjectMarker(resolvedProjectRoot);
-  if (!existing) {
-    throw new Error(`CodeDNA project is not initialized at ${resolvedProjectRoot}.`);
-  }
-
   const fileOperations = resolveFileOperations(deps);
-  return withIdentityLock(resolvedProjectRoot, async () => {
+  return withIdentityLock(resolvedProjectRoot, fileOperations, async () => {
     const current = await readProjectMarker(resolvedProjectRoot);
     if (!current) {
       throw new Error(`CodeDNA project is not initialized at ${resolvedProjectRoot}.`);
@@ -373,8 +368,12 @@ function resolveFileOperations(
   };
 }
 
-async function withIdentityLock<T>(projectRoot: string, action: () => Promise<T>): Promise<T> {
-  const lock = await acquireIdentityLock(projectRoot);
+async function withIdentityLock<T>(
+  projectRoot: string,
+  fileOperations: ProjectIdentityFileOperations,
+  action: () => Promise<T>
+): Promise<T> {
+  const lock = await acquireIdentityLock(projectRoot, fileOperations);
   let operationError: unknown;
 
   try {
@@ -397,7 +396,10 @@ async function withIdentityLock<T>(projectRoot: string, action: () => Promise<T>
   }
 }
 
-async function acquireIdentityLock(projectRoot: string): Promise<IdentityLock> {
+async function acquireIdentityLock(
+  projectRoot: string,
+  fileOperations: ProjectIdentityFileOperations
+): Promise<IdentityLock> {
   const target = join(projectRoot, IDENTITY_LOCK_FILENAME);
   const token = randomUUID();
   const deadline = Date.now() + IDENTITY_LOCK_WAIT_MS;
@@ -407,7 +409,14 @@ async function acquireIdentityLock(projectRoot: string): Promise<IdentityLock> {
     const lock = await tryCreateIdentityLock(target, token, content);
     if (lock) return lock;
 
-    const recovered = await recoverStaleIdentityLock(projectRoot, target, token, content, deadline);
+    const recovered = await recoverStaleIdentityLock(
+      projectRoot,
+      target,
+      token,
+      content,
+      deadline,
+      fileOperations
+    );
     if (recovered) return recovered;
 
     const remaining = deadline - Date.now();
@@ -437,9 +446,10 @@ async function recoverStaleIdentityLock(
   target: string,
   token: string,
   content: string,
-  deadline: number
+  deadline: number,
+  fileOperations: ProjectIdentityFileOperations
 ): Promise<IdentityLock | null> {
-  const gate = await acquireIdentityRecoveryGate(projectRoot, deadline);
+  const gate = await acquireIdentityRecoveryGate(projectRoot, deadline, fileOperations);
   if (!gate) return null;
   let recoveryError: unknown;
 
@@ -539,39 +549,79 @@ async function inspectIdentityLock(target: string): Promise<IdentityLockInspecti
 
 async function acquireIdentityRecoveryGate(
   projectRoot: string,
-  deadline: number
+  deadline: number,
+  fileOperations: ProjectIdentityFileOperations
 ): Promise<IdentityRecoveryGate | null> {
   const target = join(projectRoot, IDENTITY_RECOVERY_GATE_FILENAME);
   const token = randomUUID();
-  const ownerPath = join(target, `${IDENTITY_RECOVERY_GATE_OWNER_PREFIX}${token}`);
+  const ownerFilename = `${IDENTITY_RECOVERY_GATE_OWNER_PREFIX}${token}`;
   const content = JSON.stringify({ token, pid: process.pid, acquired_at: new Date().toISOString() });
 
   while (Date.now() <= deadline) {
+    let targetExists: boolean;
     try {
-      await mkdir(target);
+      await stat(target);
+      targetExists = true;
     } catch (error) {
-      if (isNodeError(error, "EEXIST")) {
-        if (await recoverStaleIdentityRecoveryGate(target)) continue;
+      if (isNodeError(error, "ENOENT")) {
+        targetExists = false;
+      } else if (isTransientWindowsContention(error)) {
         return null;
+      } else {
+        throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error)}`, {
+          cause: error
+        });
       }
+    }
+    if (targetExists) {
+      if (await recoverStaleIdentityRecoveryGate(target)) continue;
+      return null;
+    }
+
+    const stagingPath = join(
+      projectRoot,
+      `${IDENTITY_RECOVERY_GATE_FILENAME}.staging.${process.pid}.${randomUUID()}`
+    );
+    const stagingOwnerPath = join(stagingPath, ownerFilename);
+    try {
+      await mkdir(stagingPath);
+    } catch (error) {
+      if (isNodeError(error, "EEXIST")) continue;
       if (isTransientWindowsContention(error)) return null;
-      throw new Error(`Failed to acquire identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+      throw new Error(`Failed to stage identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
     }
 
     try {
-      await writeFile(ownerPath, content, { encoding: "utf8", flag: "wx" });
-      return { path: target, ownerPath, token };
+      await writeFile(stagingOwnerPath, content, { encoding: "utf8", flag: "wx" });
     } catch (error) {
       try {
-        await cleanupIdentityRecoveryGateSetup(target, ownerPath, deadline);
+        await cleanupIdentityRecoveryGateStaging(stagingPath, stagingOwnerPath, deadline);
       } catch (cleanupError) {
         throw new Error(
-          `Failed to initialize identity recovery gate ${target}: ${messageFrom(error)}; cleanup failed: ${messageFrom(cleanupError)}`,
+          `Failed to initialize identity recovery gate ${target}: ${messageFrom(error)}; staging cleanup failed: ${messageFrom(cleanupError)}`,
           { cause: error }
         );
       }
-      if (isNodeError(error, "ENOENT") || isIdentityContentionError(error)) return null;
       throw new Error(`Failed to initialize identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
+    }
+
+    try {
+      await fileOperations.rename(stagingPath, target);
+      return { path: target, ownerPath: join(target, ownerFilename), token };
+    } catch (error) {
+      try {
+        await cleanupIdentityRecoveryGateStaging(stagingPath, stagingOwnerPath, deadline);
+      } catch (cleanupError) {
+        throw new Error(
+          `Failed to publish identity recovery gate ${target}: ${messageFrom(error)}; staging cleanup failed: ${messageFrom(cleanupError)}`,
+          { cause: error }
+        );
+      }
+      if (isIdentityRecoveryGateContentionError(error)) {
+        if (await recoverStaleIdentityRecoveryGate(target)) continue;
+        return null;
+      }
+      throw new Error(`Failed to publish identity recovery gate ${target}: ${messageFrom(error)}`, { cause: error });
     }
   }
   return null;
@@ -674,8 +724,8 @@ async function recoverStaleIdentityRecoveryGate(target: string): Promise<boolean
   }
 }
 
-async function cleanupIdentityRecoveryGateSetup(
-  target: string,
+async function cleanupIdentityRecoveryGateStaging(
+  stagingPath: string,
   ownerPath: string,
   deadline: number
 ): Promise<void> {
@@ -689,7 +739,7 @@ async function cleanupIdentityRecoveryGateSetup(
   }
   while (true) {
     try {
-      await rmdir(target);
+      await rmdir(stagingPath);
       return;
     } catch (error) {
       if (isNodeError(error, "ENOENT")) return;
@@ -834,6 +884,10 @@ async function releaseIdentityLock(lock: IdentityLock): Promise<void> {
 
 function isIdentityContentionError(error: unknown): boolean {
   return isNodeError(error, "EEXIST") || isTransientWindowsContention(error);
+}
+
+function isIdentityRecoveryGateContentionError(error: unknown): boolean {
+  return isIdentityContentionError(error) || isNodeError(error, "ENOTEMPTY");
 }
 
 function isTransientWindowsContention(error: unknown): boolean {

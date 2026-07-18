@@ -19,6 +19,7 @@ const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const CREATED_AT = "2026-07-16T00:00:00.000Z";
 const IDENTITY_LOCK_FILENAME = ".codedna-project-identity.lock";
 const IDENTITY_RECOVERY_GATE_FILENAME = `${IDENTITY_LOCK_FILENAME}.recovery`;
+const IDENTITY_RECOVERY_GATE_STAGING_PREFIX = `${IDENTITY_RECOVERY_GATE_FILENAME}.staging.`;
 
 test("read-only marker lookup does not create project files", async () => {
   const fixture = await createKernelFixture();
@@ -106,6 +107,73 @@ test("concurrent first initialization returns only the persisted project identit
     assert.ok(markers.every((marker) => marker.project_id === persisted.project_id));
     await assertNoIdentityArtifacts(fixture.project_root);
   } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("set waits for initialization to publish its marker before applying the requested setting", async () => {
+  const fixture = await createKernelFixture();
+  const agentsPath = join(fixture.project_root, "AGENTS.md");
+  const markerPath = join(fixture.project_root, ".codedna", "project.json");
+  const markerPublicationReached = deferred<void>();
+  const allowMarkerPublication = deferred<void>();
+  let initialization: Promise<Awaited<ReturnType<typeof initializeProjectIdentity>>> | undefined;
+  let setOutcome: Promise<
+    | { status: "fulfilled"; value: Awaited<ReturnType<typeof setContinuousInheritance>> }
+    | { status: "rejected"; reason: unknown }
+  > | undefined;
+
+  try {
+    await writeFile(agentsPath, "# Existing instructions\n", "utf8");
+    initialization = initializeProjectIdentity({
+      project_root: fixture.project_root,
+      continuous_inheritance: true
+    }, {
+      random_uuid: () => PROJECT_ID,
+      now: () => CREATED_AT,
+      file_operations: {
+        rename: async (source, target) => {
+          if (target === markerPath) {
+            markerPublicationReached.resolve();
+            await allowMarkerPublication.promise;
+          }
+          await rename(source, target);
+        }
+      }
+    });
+
+    await markerPublicationReached.promise;
+    let setSettled = false;
+    setOutcome = setContinuousInheritance(fixture.project_root, false).then(
+      (value) => {
+        setSettled = true;
+        return { status: "fulfilled" as const, value };
+      },
+      (reason: unknown) => {
+        setSettled = true;
+        return { status: "rejected" as const, reason };
+      }
+    );
+
+    await delay(50);
+    assert.equal(setSettled, false);
+
+    allowMarkerPublication.resolve();
+    const initialized = await initialization;
+    const outcome = await setOutcome;
+    if (outcome.status === "rejected") throw outcome.reason;
+
+    assert.equal(initialized.continuous_inheritance, true);
+    assert.deepEqual(outcome.value, {
+      ...initialized,
+      continuous_inheritance: false
+    });
+    assert.deepEqual(await readProjectMarker(fixture.project_root), outcome.value);
+    assert.equal(await readFile(agentsPath, "utf8"), "# Existing instructions\n");
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    allowMarkerPublication.resolve();
+    await Promise.allSettled([initialization, setOutcome].filter((value) => value !== undefined));
     await fixture.cleanup();
   }
 });
@@ -356,6 +424,146 @@ test("concurrent stale-lock recovery preserves one identity across repeated roun
   }
 });
 
+test("concurrent stale empty recovery-gate recovery preserves one identity across repeated rounds", async () => {
+  const rounds = 12;
+  const waitersPerRound = 16;
+
+  for (let round = 0; round < rounds; round += 1) {
+    const fixture = await createKernelFixture();
+    const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+    const gatePath = join(fixture.project_root, IDENTITY_RECOVERY_GATE_FILENAME);
+    try {
+      await writeFile(lockPath, "abandoned lock", "utf8");
+      await mkdir(gatePath);
+      const staleTime = new Date(Date.now() - 60 * 60 * 1000);
+      await utimes(lockPath, staleTime, staleTime);
+      await utimes(gatePath, staleTime, staleTime);
+
+      const markers = await Promise.all(Array.from({ length: waitersPerRound }, (_, index) => {
+        const sequence = round * waitersPerRound + index + 1;
+        const candidate = `abcdef12-3456-4789-8abc-${sequence.toString(16).padStart(12, "0")}`;
+        return initializeProjectIdentity({ project_root: fixture.project_root }, {
+          random_uuid: () => candidate,
+          now: () => `2026-07-16T01:${round.toString().padStart(2, "0")}:${index.toString().padStart(2, "0")}.000Z`
+        });
+      }));
+      const persisted = await readProjectMarker(fixture.project_root);
+
+      assert.ok(persisted);
+      assert.ok(markers.every((marker) => marker.project_id === persisted.project_id));
+      await assertNoIdentityArtifacts(fixture.project_root);
+    } finally {
+      await fixture.cleanup();
+    }
+  }
+});
+
+test("recovery gate publication atomically moves a complete owner into the canonical path", async () => {
+  const fixture = await createKernelFixture();
+  const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+  const gatePath = join(fixture.project_root, IDENTITY_RECOVERY_GATE_FILENAME);
+  const publicationReached = deferred<void>();
+  const allowPublication = deferred<void>();
+  let operation: Promise<
+    | { status: "fulfilled"; value: Awaited<ReturnType<typeof initializeProjectIdentity>> }
+    | { status: "rejected"; reason: unknown }
+  > | undefined;
+
+  try {
+    await writeFile(lockPath, "abandoned lock", "utf8");
+    const staleTime = new Date(Date.now() - 60 * 60 * 1000);
+    await utimes(lockPath, staleTime, staleTime);
+
+    operation = initializeProjectIdentity({ project_root: fixture.project_root }, {
+      random_uuid: () => PROJECT_ID,
+      now: () => CREATED_AT,
+      file_operations: {
+        rename: async (source, target) => {
+          if (target === gatePath) {
+            const stagingEntries = await readdir(source);
+            assert.equal(stagingEntries.length, 1);
+            assert.match(stagingEntries[0], /^\.owner\./);
+            const owner = JSON.parse(await readFile(join(source, stagingEntries[0]), "utf8"));
+            assert.equal(owner.token, stagingEntries[0].slice(".owner.".length));
+            assert.equal(owner.pid, process.pid);
+            assert.equal(typeof owner.acquired_at, "string");
+            await assert.rejects(readdir(gatePath), { code: "ENOENT" });
+            publicationReached.resolve();
+            await allowPublication.promise;
+            await rename(source, target);
+            assert.deepEqual(await readdir(target), stagingEntries);
+            return;
+          }
+          await rename(source, target);
+        }
+      }
+    }).then(
+      (value) => ({ status: "fulfilled" as const, value }),
+      (reason: unknown) => ({ status: "rejected" as const, reason })
+    );
+
+    const firstEvent = await Promise.race([
+      publicationReached.promise.then(() => "publication" as const),
+      operation.then(() => "operation" as const)
+    ]);
+    assert.equal(firstEvent, "publication");
+    await assert.rejects(readdir(gatePath), { code: "ENOENT" });
+
+    allowPublication.resolve();
+    const outcome = await operation;
+    if (outcome.status === "rejected") throw outcome.reason;
+    assert.equal(outcome.value.project_id, PROJECT_ID);
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    allowPublication.resolve();
+    await Promise.allSettled([operation].filter((value) => value !== undefined));
+    await fixture.cleanup();
+  }
+});
+
+test("recovery gate publication failure cleans only its unique staging directory", async () => {
+  const fixture = await createKernelFixture();
+  const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+  const gatePath = join(fixture.project_root, IDENTITY_RECOVERY_GATE_FILENAME);
+  let stagingPath: string | undefined;
+  try {
+    await writeFile(lockPath, "abandoned lock", "utf8");
+    const staleTime = new Date(Date.now() - 60 * 60 * 1000);
+    await utimes(lockPath, staleTime, staleTime);
+
+    await assert.rejects(initializeProjectIdentity({ project_root: fixture.project_root }, {
+      random_uuid: () => PROJECT_ID,
+      now: () => CREATED_AT,
+      file_operations: {
+        rename: async (source, target) => {
+          if (target === gatePath) {
+            stagingPath = source;
+            assert.ok(source.startsWith(join(fixture.project_root, IDENTITY_RECOVERY_GATE_STAGING_PREFIX)));
+            assert.equal((await readdir(source)).length, 1);
+            await mkdir(gatePath);
+            throw new Error("forced recovery gate publication failure");
+          }
+          await rename(source, target);
+        }
+      }
+    }), /forced recovery gate publication failure/);
+
+    assert.ok(stagingPath);
+    await assert.rejects(readdir(stagingPath), { code: "ENOENT" });
+    assert.deepEqual(await readdir(gatePath), []);
+    assert.deepEqual(
+      (await readdir(fixture.project_root)).filter((entry) => entry.startsWith(IDENTITY_RECOVERY_GATE_STAGING_PREFIX)),
+      []
+    );
+
+    await rm(gatePath, { recursive: true, force: true });
+    await rm(lockPath, { force: true });
+    await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("a live fresh identity lock is never stolen by concurrent waiters", async () => {
   const fixture = await createKernelFixture();
   const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
@@ -480,11 +688,14 @@ for (const [label, content] of [
   });
 }
 
-test("changing inheritance requires an initialized project and performs no writes otherwise", async () => {
+test("changing inheritance requires an initialized project and leaves it byte-for-byte empty", async () => {
   const fixture = await createKernelFixture();
   try {
+    const before = await readdir(fixture.project_root);
     await assert.rejects(setContinuousInheritance(fixture.project_root, true), /not initialized/);
-    assert.deepEqual(await readdir(fixture.project_root), []);
+    assert.deepEqual(await readdir(fixture.project_root), before);
+    assert.deepEqual(before, []);
+    await assertNoIdentityArtifacts(fixture.project_root);
   } finally {
     await fixture.cleanup();
   }
@@ -542,6 +753,7 @@ async function assertNoIdentityArtifacts(projectRoot: string): Promise<void> {
       if (
         entry.name === IDENTITY_LOCK_FILENAME
         || entry.name === IDENTITY_RECOVERY_GATE_FILENAME
+        || entry.name.startsWith(IDENTITY_RECOVERY_GATE_STAGING_PREFIX)
         || entry.name.endsWith(".tmp")
       ) {
         artifacts.push(path);
@@ -554,4 +766,14 @@ async function assertNoIdentityArtifacts(projectRoot: string): Promise<void> {
 
   await visit(projectRoot);
   assert.deepEqual(artifacts, []);
+}
+
+function deferred<T>() {
+  let resolvePromise!: (value: T | PromiseLike<T>) => void;
+  let rejectPromise!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolve, reject) => {
+    resolvePromise = resolve;
+    rejectPromise = reject;
+  });
+  return { promise, resolve: resolvePromise, reject: rejectPromise };
 }
