@@ -17,13 +17,18 @@ import {
 } from "./constants.js";
 import { ProjectLock } from "./projectLock.js";
 import {
+  armPendingRecoveryEvent,
   assertPayloadHash,
   collectCommittedErasureState,
+  completePendingRecovery,
   isMissingErasedPayloadError,
   recoverLedgerForWrite,
+  recoveryEventPayload,
   validateErasedPayloadHashes,
+  type RecoveryFailpoint,
   type RecoveryResult,
-  type RecoveryStore
+  type RecoveryStore,
+  type VerifiedCommittedSnapshot
 } from "./recovery.js";
 import { assertPayloadBounds } from "./sensitiveData.js";
 import type { LedgerEvent, LedgerHead, PayloadEnvelope } from "./types.js";
@@ -47,13 +52,12 @@ const STORAGE_DIRECTORIES = [
   "quarantine",
   "backups"
 ] as const;
-const MAX_RECOVERY_QUARANTINE_NAMES = 64;
-
 export type LedgerFailpoint =
   | "after_payload_sync"
   | "after_event_sync"
   | "after_head_commit"
-  | "after_erasure_commit";
+  | "after_erasure_commit"
+  | RecoveryFailpoint;
 
 export type LedgerFailpointHook = (name: LedgerFailpoint) => void | Promise<void>;
 
@@ -256,15 +260,7 @@ export class LedgerStore implements RecoveryStore {
         throw staleLedgerHead(preRecoveryHead);
       }
 
-      const recovery = await recoverLedgerForWrite(this);
-      let writeHead = recovery.restored_head;
-      if (recovery.recovered) {
-        const recoveryWrite = await this.appendUnderLock(
-          recoveryEventInput(recovery),
-          writeHead
-        );
-        writeHead = recoveryWrite.head;
-      }
+      const { recovery, write_head: writeHead } = await this.completeRecoveryUnderLock();
 
       try {
         return await this.appendUnderLock(input, writeHead);
@@ -288,8 +284,14 @@ export class LedgerStore implements RecoveryStore {
   async removeCommittedPayloads(hashes: readonly string[]): Promise<string[]> {
     const requested = validatePayloadHashes(hashes);
     return this.lock.withLock(async () => {
-      const events = await this.readCommittedEvents();
-      const committed = await collectCommittedErasureState(this, events);
+      await this.completeRecoveryUnderLock();
+      const snapshot = await this.inspectCommittedSnapshot();
+      if (!snapshot.verification.valid) {
+        const code = snapshot.verification.error?.code ?? "UNKNOWN";
+        const detail = snapshot.verification.error?.message ?? "committed ledger verification failed";
+        throw new Error(`COMMITTED_CHAIN_INVALID:${code}:${detail}`);
+      }
+      const committed = await collectCommittedErasureState(this, snapshot.events);
       const authorized = new Set(committed.erased_payload_hashes);
       for (const hash of requested) {
         if (!authorized.has(hash)) {
@@ -300,9 +302,37 @@ export class LedgerStore implements RecoveryStore {
     });
   }
 
+  private async completeRecoveryUnderLock(): Promise<{
+    recovery: RecoveryResult;
+    write_head: LedgerHead | null;
+  }> {
+    const recovery = await recoverLedgerForWrite(this);
+    let writeHead = recovery.restored_head;
+    if (!recovery.recovered) return { recovery, write_head: writeHead };
+
+    await this.runRecoveryFailpoint("before_recovery_event");
+    const recoveryWrite = await this.appendUnderLock(
+      recoveryEventInput(recovery),
+      writeHead,
+      {
+        recovery: true,
+        before_head_commit: async (event) => {
+          await armPendingRecoveryEvent(this.project_storage_root, event.event_hash);
+        }
+      }
+    );
+    writeHead = recoveryWrite.head;
+    await completePendingRecovery(this.project_storage_root, recoveryWrite.event.event_hash);
+    return { recovery, write_head: writeHead };
+  }
+
   private async appendUnderLock(
     input: AppendEventInput,
-    current: LedgerHead | null
+    current: LedgerHead | null,
+    options: {
+      recovery?: boolean;
+      before_head_commit?: (event: LedgerEvent) => Promise<void>;
+    } = {}
   ): Promise<AppendEventResult> {
     const eventId = randomUUID();
     const payloadValue = typeof input.payload === "function"
@@ -331,6 +361,7 @@ export class LedgerStore implements RecoveryStore {
     await this.createLayout();
     await this.writePayload(payloadHash, payloadEnvelope);
     await this.runFailpoint("after_payload_sync");
+    if (options.recovery) await this.runRecoveryFailpoint("after_recovery_payload_sync");
 
     const sequence = (current?.sequence ?? 0) + 1;
     const eventWithoutHash: Omit<LedgerEvent, "event_hash"> = {
@@ -351,6 +382,9 @@ export class LedgerStore implements RecoveryStore {
     const segment = ledgerSegmentNameForSequence(sequence);
     await this.appendEvent(segment, event);
     await this.runFailpoint("after_event_sync");
+    if (options.recovery) await this.runRecoveryFailpoint("after_recovery_event_sync");
+    await options.before_head_commit?.(event);
+    if (options.recovery) await this.runRecoveryFailpoint("before_recovery_head_commit");
 
     const head: LedgerHead = {
       sequence,
@@ -362,8 +396,13 @@ export class LedgerStore implements RecoveryStore {
 
     try {
       await this.runFailpoint("after_head_commit");
+      if (options.recovery) await this.runRecoveryFailpoint("after_recovery_head_commit");
     } catch (error) {
-      throw committedFailpointError("after_head_commit", head, error);
+      throw committedFailpointError(
+        options.recovery ? "after_recovery_head_commit" : "after_head_commit",
+        head,
+        error
+      );
     }
 
     if (erasureHashes.length > 0) {
@@ -396,6 +435,10 @@ export class LedgerStore implements RecoveryStore {
     await this.failpoint?.(name);
   }
 
+  async runRecoveryFailpoint(name: RecoveryFailpoint): Promise<void> {
+    await this.runFailpoint(name);
+  }
+
   private async assertErasureTargetsCommitted(hashes: readonly string[]): Promise<void> {
     const events = await this.readCommittedEvents();
     const referenced = new Set(events.map((event) => event.payload_hash));
@@ -415,21 +458,47 @@ export class LedgerStore implements RecoveryStore {
   }
 
   async verifyCommittedChain(): Promise<LedgerVerificationResult> {
+    return (await this.inspectCommittedSnapshot()).verification;
+  }
+
+  async readVerifiedCommittedSnapshot(): Promise<VerifiedCommittedSnapshot> {
+    const snapshot = await this.inspectCommittedSnapshot();
+    if (!snapshot.verification.valid) {
+      const code = snapshot.verification.error?.code ?? "UNKNOWN";
+      const detail = snapshot.verification.error?.message ?? "committed ledger verification failed";
+      throw new Error(`RECOVERY_COMMITTED_CHAIN_INVALID:${code}:${detail}`);
+    }
+    return {
+      head: snapshot.verification.head,
+      events: snapshot.events
+    };
+  }
+
+  private async inspectCommittedSnapshot(): Promise<{
+    verification: LedgerVerificationResult;
+    events: LedgerEvent[];
+  }> {
     let head: LedgerHead | null;
     try {
       head = await this.readHead();
     } catch (error) {
-      return invalidVerification(null, 0, "unknown", "HEAD_INVALID", messageFrom(error));
+      return {
+        verification: invalidVerification(null, 0, "unknown", "HEAD_INVALID", messageFrom(error)),
+        events: []
+      };
     }
 
     if (!head) {
       const tailState = await this.inspectHeadlessTail();
       return {
-        valid: true,
-        head: null,
-        committed_event_count: 0,
-        tail_state: tailState,
-        error: null
+        verification: {
+          valid: true,
+          head: null,
+          committed_event_count: 0,
+          tail_state: tailState,
+          error: null
+        },
+        events: []
       };
     }
 
@@ -553,36 +622,45 @@ export class LedgerStore implements RecoveryStore {
       }
     } catch (error) {
       const ledgerError = asLedgerDataError(error);
-      return invalidVerification(
-        head,
-        committedEventCount,
-        "unknown",
-        ledgerError.code,
-        ledgerError.message,
-        ledgerError.sequence,
-        ledgerError.segment
-      );
+      return {
+        verification: invalidVerification(
+          head,
+          committedEventCount,
+          "unknown",
+          ledgerError.code,
+          ledgerError.message,
+          ledgerError.sequence,
+          ledgerError.segment
+        ),
+        events: []
+      };
     }
 
     if (!headRecord) {
-      return invalidVerification(
-        head,
-        committedEventCount,
-        "unknown",
-        "HEAD_EVENT_MISMATCH",
-        "Ledger head does not name the final committed event.",
-        head.sequence,
-        head.segment
-      );
+      return {
+        verification: invalidVerification(
+          head,
+          committedEventCount,
+          "unknown",
+          "HEAD_EVENT_MISMATCH",
+          "Ledger head does not name the final committed event.",
+          head.sequence,
+          head.segment
+        ),
+        events: []
+      };
     }
     const tailState = await this.inspectUncommittedTail(head, headRecord);
 
     return {
-      valid: true,
-      head,
-      committed_event_count: committedEventCount,
-      tail_state: tailState,
-      error: null
+      verification: {
+        valid: true,
+        head,
+        committed_event_count: committedEventCount,
+        tail_state: tailState,
+        error: null
+      },
+      events: committedEvents.map(({ event }) => event)
     };
   }
 
@@ -1007,20 +1085,12 @@ function cleanupOnlyError(prefix: string, cleanupErrors: unknown[]): Error {
 }
 
 function recoveryEventInput(recovery: RecoveryResult): AppendEventInput {
-  const safeNames = recovery.quarantined_paths.map((path) => basename(path));
-  if (safeNames.some((name, index) => name !== recovery.quarantined_paths[index])) {
-    throw new Error("Recovery diagnostics must contain quarantine basenames only.");
+  if (!recovery.pending_recovery) {
+    throw new Error("Recovered ledger operation is missing its pending journal.");
   }
-  const boundedNames = safeNames.slice(0, MAX_RECOVERY_QUARANTINE_NAMES);
   return {
     event_type: "ledger_recovered",
-    payload: {
-      quarantined_count: safeNames.length,
-      quarantined_files: boundedNames,
-      quarantined_files_truncated: safeNames.length > boundedNames.length,
-      removed_orphan_payload_count: recovery.removed_orphan_payloads.length,
-      completed_erasure_count: recovery.completed_erasure_hashes.length
-    },
+    payload: recoveryEventPayload(recovery.pending_recovery),
     expected_head: recovery.restored_head?.event_hash ?? null,
     git_anchor: null
   };
@@ -1046,7 +1116,7 @@ function staleLedgerHead(currentHead: LedgerHead | null): LedgerWriteError {
 }
 
 function committedFailpointError(
-  name: "after_head_commit" | "after_erasure_commit",
+  name: "after_head_commit" | "after_erasure_commit" | "after_recovery_head_commit",
   head: LedgerHead,
   cause: unknown
 ): LedgerWriteError {

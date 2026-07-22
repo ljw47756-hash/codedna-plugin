@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   mkdir,
+  lstat,
   open,
   readFile,
   readdir,
@@ -19,6 +20,16 @@ const RECOVERY_GATE_OWNER_PREFIX = ".owner.";
 const PROJECT_LOCK_WAIT_MS = 2_000;
 const PROJECT_LOCK_RETRY_MS = 10;
 const RECOVERY_GATE_STALE_MS = 2_000;
+const RECOVERY_STAGING_SCAN_LIMIT = 128;
+const RECOVERY_STAGING_PATTERN = /^project\.lock\.recovery\.staging\.([1-9][0-9]*)\.([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+const RECOVERY_OWNER_PATTERN = /^\.owner\.([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+const WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES = new Set([
+  "EISDIR",
+  "EINVAL",
+  "ENOSYS",
+  "ENOTSUP",
+  "EPERM"
+]);
 
 interface ProjectLockOwner {
   pid: number;
@@ -39,6 +50,7 @@ interface RecoveryGate {
 }
 
 interface LockSnapshot {
+  birthtimeMs: number;
   ctimeMs: number;
   dev: number;
   ino: number;
@@ -301,6 +313,298 @@ async function inspectLock(path: string): Promise<LockInspection> {
   return { state: "stale", raw, snapshot: after };
 }
 
+async function reclaimStaleRecoveryGateStaging(root: string, deadline: number): Promise<boolean> {
+  let entries;
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    if (isTransientWindowsContention(error)) return false;
+    throw new Error(`Failed to scan project lock recovery staging: ${safeErrorCode(error)}`, {
+      cause: error
+    });
+  }
+
+  const candidates = entries
+    .filter((entry) => RECOVERY_STAGING_PATTERN.test(entry.name))
+    .sort((left, right) => left.name.localeCompare(right.name));
+  for (let offset = 0; offset < candidates.length; offset += RECOVERY_STAGING_SCAN_LIMIT) {
+    const batch = candidates.slice(offset, offset + RECOVERY_STAGING_SCAN_LIMIT);
+    for (const entry of batch) {
+      if (Date.now() > deadline) return false;
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const match = RECOVERY_STAGING_PATTERN.exec(entry.name);
+      const pid = match ? Number(match[1]) : Number.NaN;
+      if (!Number.isSafeInteger(pid) || pid <= 0 || processIsAlive(pid)) continue;
+      if (!await reclaimOneRecoveryStaging(
+        root,
+        resolveContainedPath(root, entry.name),
+        pid,
+        deadline
+      )) return false;
+    }
+  }
+  return true;
+}
+
+async function reclaimOneRecoveryStaging(
+  root: string,
+  staging: string,
+  pid: number,
+  deadline: number
+): Promise<boolean> {
+  try {
+    return await reclaimOneRecoveryStagingAttempt(root, staging, pid, deadline);
+  } catch (error) {
+    if (isTransientWindowsContention(error)) return false;
+    throw new Error(`Failed to reclaim project lock recovery staging: ${safeErrorCode(error)}`, {
+      cause: error
+    });
+  }
+}
+
+async function reclaimOneRecoveryStagingAttempt(
+  root: string,
+  staging: string,
+  pid: number,
+  deadline: number
+): Promise<boolean> {
+  const observed = await lstatSnapshotOrNull(staging);
+  if (!observed || !observed.is_directory || observed.is_symbolic_link) return true;
+  if (Date.now() - observed.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS) return true;
+
+  let entries: string[];
+  try {
+    entries = (await readdir(staging)).sort();
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    throw error;
+  }
+  if (entries.length === 0) {
+    const current = await lstatSnapshotOrNull(staging);
+    if (
+      !current
+      || !current.is_directory
+      || current.is_symbolic_link
+      || !sameSnapshot(observed.snapshot, current.snapshot)
+      || Date.now() - current.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS
+      || processIsAlive(pid)
+    ) return true;
+    let currentEntries: string[];
+    try {
+      currentEntries = await readdir(staging);
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return true;
+      throw error;
+    }
+    if (currentEntries.length !== 0) return true;
+    return claimAndRemoveRecoveryStaging(root, staging, observed, null, deadline);
+  }
+
+  if (entries.length !== 1) return true;
+  const ownerMatch = RECOVERY_OWNER_PATTERN.exec(entries[0]);
+  if (!ownerMatch) return true;
+  const ownerPath = resolveContainedPath(staging, entries[0]);
+  const ownerBefore = await lstatSnapshotOrNull(ownerPath);
+  if (!ownerBefore || !ownerBefore.is_file || ownerBefore.is_symbolic_link) return true;
+  let raw: string;
+  try {
+    raw = await readFile(ownerPath, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    throw error;
+  }
+  const ownerAfter = await lstatSnapshotOrNull(ownerPath);
+  if (!ownerAfter || !sameSnapshot(ownerBefore.snapshot, ownerAfter.snapshot)) return true;
+  const owner = parseRecoveryStagingOwner(raw);
+  if (
+    !owner
+    || owner.token !== ownerMatch[1]
+    || owner.pid !== pid
+    || processIsAlive(owner.pid)
+  ) return true;
+
+  const current = await lstatSnapshotOrNull(staging);
+  const currentOwner = await lstatSnapshotOrNull(ownerPath);
+  let currentEntries: string[];
+  let currentRaw: string;
+  try {
+    currentEntries = (await readdir(staging)).sort();
+    currentRaw = await readFile(ownerPath, "utf8");
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return true;
+    throw error;
+  }
+  if (
+    !current
+    || !currentOwner
+    || !current.is_directory
+    || current.is_symbolic_link
+    || !currentOwner.is_file
+    || currentOwner.is_symbolic_link
+    || !sameSnapshot(observed.snapshot, current.snapshot)
+    || !sameSnapshot(ownerAfter.snapshot, currentOwner.snapshot)
+    || currentEntries.length !== 1
+    || currentEntries[0] !== entries[0]
+    || currentRaw !== raw
+    || Date.now() - current.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS
+    || processIsAlive(pid)
+  ) return true;
+
+  return claimAndRemoveRecoveryStaging(root, staging, observed, {
+    basename: entries[0],
+    metadata: ownerAfter,
+    raw
+  }, deadline);
+}
+
+async function claimAndRemoveRecoveryStaging(
+  root: string,
+  staging: string,
+  observed: Awaited<ReturnType<typeof lstatSnapshotOrNull>> & {},
+  owner: {
+    basename: string;
+    metadata: Awaited<ReturnType<typeof lstatSnapshotOrNull>> & {};
+    raw: string;
+  } | null,
+  deadline: number
+): Promise<boolean> {
+  const claimed = resolveContainedPath(
+    root,
+    `${RECOVERY_GATE_FILENAME}.staging.${process.pid}.${randomUUID()}`
+  );
+  while (true) {
+    try {
+      await rename(staging, claimed);
+      break;
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return true;
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      if (isTransientWindowsContention(error)) return false;
+      throw error;
+    }
+  }
+  await syncProjectLockDirectory(root);
+
+  const claimedMetadata = await lstatSnapshotOrNull(claimed);
+  if (
+    !claimedMetadata
+    || !claimedMetadata.is_directory
+    || claimedMetadata.is_symbolic_link
+    || !sameFileIdentity(observed.snapshot, claimedMetadata.snapshot)
+  ) return false;
+
+  const claimedEntries = (await readdir(claimed)).sort();
+  if (owner === null) {
+    if (claimedEntries.length !== 0) return false;
+  } else {
+    if (claimedEntries.length !== 1 || claimedEntries[0] !== owner.basename) return false;
+    const claimedOwnerPath = resolveContainedPath(claimed, owner.basename);
+    const claimedOwner = await lstatSnapshotOrNull(claimedOwnerPath);
+    if (
+      !claimedOwner
+      || !claimedOwner.is_file
+      || claimedOwner.is_symbolic_link
+      || !sameFileIdentity(owner.metadata.snapshot, claimedOwner.snapshot)
+      || await readFile(claimedOwnerPath, "utf8") !== owner.raw
+    ) return false;
+    if (!await removeFileWithRetry(claimedOwnerPath, deadline)) return false;
+  }
+
+  if (!await removeEmptyDirectoryWithRetry(claimed, deadline)) return false;
+  await syncProjectLockDirectory(root);
+  return true;
+}
+
+function parseRecoveryStagingOwner(raw: string): {
+  token: string;
+  pid: number;
+  acquired_at: string;
+} | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const owner = value as Record<string, unknown>;
+  if (Object.keys(owner).sort().join("\0") !== "acquired_at\0pid\0token") return null;
+  if (typeof owner.token !== "string" || !RECOVERY_OWNER_PATTERN.test(`.owner.${owner.token}`)) {
+    return null;
+  }
+  if (!Number.isSafeInteger(owner.pid) || Number(owner.pid) <= 0) return null;
+  if (typeof owner.acquired_at !== "string" || !Number.isFinite(Date.parse(owner.acquired_at))) {
+    return null;
+  }
+  return {
+    token: owner.token,
+    pid: Number(owner.pid),
+    acquired_at: owner.acquired_at
+  };
+}
+
+async function lstatSnapshotOrNull(path: string): Promise<{
+  snapshot: LockSnapshot;
+  is_directory: boolean;
+  is_file: boolean;
+  is_symbolic_link: boolean;
+} | null> {
+  try {
+    const metadata = await lstat(path);
+    return {
+      snapshot: snapshot(metadata),
+      is_directory: metadata.isDirectory(),
+      is_file: metadata.isFile(),
+      is_symbolic_link: metadata.isSymbolicLink()
+    };
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return null;
+    throw error;
+  }
+}
+
+async function removeFileWithRetry(path: string, deadline: number): Promise<boolean> {
+  while (true) {
+    try {
+      await rm(path);
+      return true;
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return true;
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      if (isTransientWindowsContention(error)) return false;
+      throw error;
+    }
+  }
+}
+
+async function removeEmptyDirectoryWithRetry(path: string, deadline: number): Promise<boolean> {
+  while (true) {
+    try {
+      await rmdir(path);
+      return true;
+    } catch (error) {
+      if (isNodeError(error, "ENOENT")) return true;
+      if (isNodeError(error, "ENOTEMPTY")) return false;
+      if (isTransientWindowsContention(error) && await delayBeforeDeadline(deadline)) continue;
+      if (isTransientWindowsContention(error)) return false;
+      throw error;
+    }
+  }
+}
+
+async function syncProjectLockDirectory(path: string): Promise<void> {
+  let handle;
+  try {
+    handle = await open(path, "r");
+    await handle.sync();
+  } catch (error) {
+    if (!isUnsupportedWindowsDirectorySyncError(error)) throw error;
+  } finally {
+    await handle?.close();
+  }
+}
+
 async function acquireRecoveryGate(root: string, deadline: number): Promise<RecoveryGate | null> {
   const target = resolveContainedPath(root, RECOVERY_GATE_FILENAME);
   const token = randomUUID();
@@ -310,6 +614,8 @@ async function acquireRecoveryGate(root: string, deadline: number): Promise<Reco
     pid: process.pid,
     acquired_at: new Date().toISOString()
   });
+
+  if (!await reclaimStaleRecoveryGateStaging(root, deadline)) return null;
 
   while (Date.now() <= deadline) {
     let targetExists: boolean;
@@ -595,6 +901,7 @@ function processIsAlive(pid: number): boolean {
 }
 
 function snapshot(value: {
+  birthtimeMs: number;
   ctimeMs: number;
   dev: number;
   ino: number;
@@ -602,6 +909,7 @@ function snapshot(value: {
   size: number;
 }): LockSnapshot {
   return {
+    birthtimeMs: value.birthtimeMs,
     ctimeMs: value.ctimeMs,
     dev: value.dev,
     ino: value.ino,
@@ -627,11 +935,18 @@ function sameStaleLock(
 }
 
 function sameSnapshot(left: LockSnapshot, right: LockSnapshot): boolean {
-  return left.ctimeMs === right.ctimeMs
+  return left.birthtimeMs === right.birthtimeMs
+    && left.ctimeMs === right.ctimeMs
     && left.dev === right.dev
     && left.ino === right.ino
     && left.mtimeMs === right.mtimeMs
     && left.size === right.size;
+}
+
+function sameFileIdentity(left: LockSnapshot, right: LockSnapshot): boolean {
+  return left.birthtimeMs === right.birthtimeMs
+    && left.dev === right.dev
+    && left.ino === right.ino;
 }
 
 async function delayBeforeDeadline(deadline: number): Promise<boolean> {
@@ -670,12 +985,26 @@ function isTransientWindowsContention(error: unknown): boolean {
     );
 }
 
+function isUnsupportedWindowsDirectorySyncError(error: unknown): boolean {
+  return process.platform === "win32"
+    && error instanceof Error
+    && "code" in error
+    && typeof error.code === "string"
+    && WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES.has(error.code);
+}
+
 function isNodeError(error: unknown, code: string): error is NodeJS.ErrnoException {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
 function messageFrom(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function safeErrorCode(error: unknown): string {
+  return error instanceof Error && "code" in error && typeof error.code === "string"
+    ? error.code.slice(0, 32)
+    : "UNKNOWN";
 }
 
 function errorWithCleanup(

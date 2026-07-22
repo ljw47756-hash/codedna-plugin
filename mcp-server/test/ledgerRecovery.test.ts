@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   access,
   mkdir,
   readFile,
+  symlink,
+  utimes,
   writeFile
 } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
@@ -285,6 +287,95 @@ test("many waiters reclaim one abandoned lock without overlapping or leaving art
   }
 });
 
+test("stale internal recovery-gate staging is reclaimed without artifacts", async () => {
+  const fixture = await initializedKernelFixture();
+  const deadPid = 999_999_999;
+  const staleDate = new Date(Date.now() - LOCK_LEASE_MS * 2);
+  const stagedToken = randomUUID();
+  const stagedWithOwner = join(
+    fixture.storage_root,
+    `project.lock.recovery.staging.${deadPid}.${randomUUID()}`
+  );
+  const stagedEmpty = join(
+    fixture.storage_root,
+    `project.lock.recovery.staging.${deadPid}.${randomUUID()}`
+  );
+  try {
+    await mkdir(stagedWithOwner, { recursive: true });
+    await writeFile(
+      join(stagedWithOwner, `.owner.${stagedToken}`),
+      JSON.stringify({
+        token: stagedToken,
+        pid: deadPid,
+        acquired_at: staleDate.toISOString()
+      }),
+      "utf8"
+    );
+    await mkdir(stagedEmpty);
+    await utimes(stagedWithOwner, staleDate, staleDate);
+    await utimes(stagedEmpty, staleDate, staleDate);
+    await writeExpiredProjectLock(fixture.storage_root, deadPid);
+
+    await new ProjectLock(fixture.storage_root).withLock(async () => undefined);
+
+    assert.deepEqual(await fixture.lock_artifacts(), []);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("stale internal recovery-gate staging is reclaimed in bounded batches", async () => {
+  const fixture = await initializedKernelFixture();
+  const deadPid = 999_999_999;
+  const staleDate = new Date(Date.now() - LOCK_LEASE_MS * 2);
+  try {
+    for (let index = 0; index < 129; index += 1) {
+      const staging = join(
+        fixture.storage_root,
+        `project.lock.recovery.staging.${deadPid}.${randomUUID()}`
+      );
+      await mkdir(staging, { recursive: index === 0 });
+      await utimes(staging, staleDate, staleDate);
+    }
+    await writeExpiredProjectLock(fixture.storage_root, deadPid);
+
+    await new ProjectLock(fixture.storage_root).withLock(async () => undefined);
+
+    assert.deepEqual(await fixture.lock_artifacts(), []);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("live or unrecognized recovery-gate staging is preserved", async () => {
+  const fixture = await initializedKernelFixture();
+  const staleDate = new Date(Date.now() - LOCK_LEASE_MS * 2);
+  const liveToken = randomUUID();
+  const liveName = `project.lock.recovery.staging.${process.pid}.${randomUUID()}`;
+  const liveStaging = join(fixture.storage_root, liveName);
+  const unknownName = `project.lock.recovery.staging.999999999.${randomUUID()}`;
+  const unknownStaging = join(fixture.storage_root, unknownName);
+  try {
+    await mkdir(liveStaging, { recursive: true });
+    await writeFile(join(liveStaging, `.owner.${liveToken}`), JSON.stringify({
+      token: liveToken,
+      pid: process.pid,
+      acquired_at: staleDate.toISOString()
+    }), "utf8");
+    await mkdir(unknownStaging);
+    await writeFile(join(unknownStaging, "unrecognized"), "preserve", "utf8");
+    await utimes(liveStaging, staleDate, staleDate);
+    await utimes(unknownStaging, staleDate, staleDate);
+    await writeExpiredProjectLock(fixture.storage_root, 999_999_999);
+
+    await new ProjectLock(fixture.storage_root).withLock(async () => undefined);
+
+    assert.deepEqual(await fixture.lock_artifacts(), [liveName, unknownName].sort());
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("erasure recovery completes tombstone-authorized deletion idempotently", async () => {
   const fixture = await initializedKernelFixture({ fail_once: "after_erasure_commit" });
   try {
@@ -343,6 +434,166 @@ test("erasure recovery completes tombstone-authorized deletion idempotently", as
       /Invalid payload hash/
     );
     assert.equal((await fixture.ledger().verifyCommittedChain()).valid, true);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a forged tombstone in an invalid committed chain cannot authorize payload deletion", async () => {
+  const fixture = await initializedKernelFixture();
+  try {
+    const target = await fixture.seed_one_event();
+    await fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { erased_payload_hashes: [target.payload_hash] },
+      expected_head: target.head.event_hash,
+      git_anchor: null
+    });
+    const segmentPath = join(fixture.storage_root, "ledger", "events-000001.jsonl");
+    const events = (await readFile(segmentPath, "utf8"))
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as LedgerEvent);
+    events[1].event_type = "mutation_erased";
+    await writeFile(
+      segmentPath,
+      `${events.map((event) => canonicalJson(event)).join("\n")}\n`,
+      "utf8"
+    );
+
+    const verification = await fixture.ledger().verifyCommittedChain();
+    assert.equal(verification.valid, false);
+    assert.equal(verification.error?.code, "EVENT_HASH_MISMATCH");
+    await assert.rejects(
+      () => fixture.ledger().removeCommittedPayloads([target.payload_hash]),
+      /EVENT_HASH_MISMATCH/
+    );
+    assert.equal(typeof (await fixture.ledger().readPayload(target.payload_hash)).payload_id, "string");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("pending recovery metadata cannot authorize retirement outside the verified snapshot", async (t) => {
+  for (const field of ["orphan_files", "erased_payload_hashes"] as const) {
+    await t.test(field, async () => {
+      const fixture = await initializedKernelFixture({ fail_once: "after_recovery_pending_sync" });
+      const pendingPath = join(fixture.storage_root, "ledger", "recovery.pending.json");
+      try {
+        const target = await fixture.seed_one_event();
+        const targetPath = join(
+          fixture.storage_root,
+          "payloads",
+          `${target.payload_hash}.json`
+        );
+        const targetBytes = await readFile(targetPath);
+        await fixture.write_orphan_payload();
+
+        await assert.rejects(() => fixture.ledger().append({
+          event_type: "observation_recorded",
+          payload: { summary: "arm pending recovery" },
+          expected_head: target.head.event_hash,
+          git_anchor: null
+        }), /INJECTED_FAILURE:after_recovery_pending_sync/);
+
+        const pending = JSON.parse(await readFile(pendingPath, "utf8")) as Record<string, unknown>;
+        if (field === "orphan_files") {
+          (pending.orphan_files as unknown[]).push({
+            source_basename: `${target.payload_hash}.json`,
+            quarantine_basename: `q-${randomUUID()}.bin`,
+            content_hash: createHash("sha256").update(targetBytes).digest("hex")
+          });
+        } else {
+          (pending.erased_payload_hashes as unknown[]).push(target.payload_hash);
+        }
+        await writeFile(pendingPath, `${canonicalJson(pending)}\n`, "utf8");
+        fixture.clear_failpoint();
+
+        await assert.rejects(() => fixture.ledger().append({
+          event_type: "observation_recorded",
+          payload: { summary: "must reject forged authority" },
+          expected_head: target.head.event_hash,
+          git_anchor: null
+        }), /PENDING_RECOVERY_UNAUTHORIZED/);
+        assert.equal(typeof (await fixture.ledger().readPayload(target.payload_hash)).payload_id, "string");
+        assert.equal((await fixture.ledger().readCommittedEvents()).length, 1);
+        assert.equal(typeof (await readFile(pendingPath, "utf8")), "string");
+      } finally {
+        await fixture.cleanup();
+      }
+    });
+  }
+});
+
+test("a pending recovery event hash must identify its matching ledger_recovered event", async () => {
+  const fixture = await initializedKernelFixture({ fail_once: "after_recovery_pending_sync" });
+  const pendingPath = join(fixture.storage_root, "ledger", "recovery.pending.json");
+  try {
+    const target = await fixture.seed_one_event();
+    const orphan = await fixture.write_orphan_payload();
+    await assert.rejects(() => fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { summary: "arm pending recovery" },
+      expected_head: target.head.event_hash,
+      git_anchor: null
+    }), /INJECTED_FAILURE:after_recovery_pending_sync/);
+
+    const pending = JSON.parse(await readFile(pendingPath, "utf8")) as Record<string, unknown>;
+    pending.recovery_event_hash = target.head.event_hash;
+    await writeFile(pendingPath, `${canonicalJson(pending)}\n`, "utf8");
+    fixture.clear_failpoint();
+
+    await assert.rejects(() => fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { summary: "must not accept unrelated head" },
+      expected_head: target.head.event_hash,
+      git_anchor: null
+    }), /PENDING_RECOVERY_EVENT_MISMATCH/);
+    assert.equal(await readFile(orphan.path, "utf8").then(() => true), true);
+    assert.equal((await fixture.ledger().readCommittedEvents()).length, 1);
+    assert.equal(typeof (await readFile(pendingPath, "utf8")), "string");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("direct committed-payload removal completes pending recovery first", async () => {
+  const fixture = await initializedKernelFixture({ fail_once: "after_recovery_pending_sync" });
+  const pendingPath = join(fixture.storage_root, "ledger", "recovery.pending.json");
+  try {
+    const target = await fixture.seed_one_event();
+    const targetPath = join(
+      fixture.storage_root,
+      "payloads",
+      `${target.payload_hash}.json`
+    );
+    const targetBytes = await readFile(targetPath);
+    const tombstone = await fixture.ledger().append({
+      event_type: "mutation_erased",
+      payload: { erased_payload_hashes: [target.payload_hash] },
+      expected_head: target.head.event_hash,
+      git_anchor: null
+    });
+    await writeFile(targetPath, targetBytes);
+
+    await assert.rejects(() => fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { summary: "arm erasure recovery" },
+      expected_head: tombstone.head.event_hash,
+      git_anchor: null
+    }), /INJECTED_FAILURE:after_recovery_pending_sync/);
+    fixture.clear_failpoint();
+
+    assert.deepEqual(
+      await fixture.ledger().removeCommittedPayloads([target.payload_hash]),
+      []
+    );
+    assert.deepEqual(
+      (await fixture.ledger().readCommittedEvents()).map((event) => event.event_type),
+      ["project_initialized", "mutation_erased", "ledger_recovered"]
+    );
+    await assert.rejects(() => access(targetPath), { code: "ENOENT" });
+    await assert.rejects(() => access(pendingPath), { code: "ENOENT" });
   } finally {
     await fixture.cleanup();
   }
@@ -490,8 +741,200 @@ test("a committed recovery head makes caller failure require a fresh expected he
   }
 });
 
+test("pending recovery survives every repair and recovery-record crash window", async (t) => {
+  const failpoints = [
+    "after_recovery_pending_sync",
+    "after_recovery_quarantine_sync",
+    "after_recovery_tail_repair",
+    "after_recovery_orphan_removal",
+    "after_recovery_erasure",
+    "before_recovery_event",
+    "after_recovery_payload_sync",
+    "after_recovery_event_sync",
+    "before_recovery_head_commit",
+    "after_recovery_head_commit"
+  ] as const;
+
+  for (const failpoint of failpoints) {
+    await t.test(failpoint, async () => {
+      const fixture = await initializedKernelFixture({ fail_once: failpoint as never });
+      const pendingPath = join(fixture.storage_root, "ledger", "recovery.pending.json");
+      try {
+        const target = await fixture.seed_one_event();
+        const targetPath = join(
+          fixture.storage_root,
+          "payloads",
+          `${target.payload_hash}.json`
+        );
+        const targetBytes = await readFile(targetPath);
+        const tombstone = await fixture.ledger().append({
+          event_type: "mutation_erased",
+          payload: { erased_payload_hashes: [target.payload_hash] },
+          expected_head: target.head.event_hash,
+          git_anchor: null
+        });
+        await writeFile(targetPath, targetBytes);
+        await fixture.write_orphan_payload({ private_marker: "orphan-private-value" });
+        await fixture.append_raw_ledger_text("damaged-tail-private-value");
+        let originalCallerEvaluated = false;
+
+        await assert.rejects(() => fixture.ledger().append({
+          event_type: "observation_recorded",
+          payload: () => {
+            originalCallerEvaluated = true;
+            return { private_marker: "caller-never-run" };
+          },
+          expected_head: tombstone.head.event_hash,
+          git_anchor: null
+        }), new RegExp(`INJECTED_FAILURE:${failpoint}`));
+
+        assert.equal(originalCallerEvaluated, false);
+        const pendingRaw = await readFile(pendingPath, "utf8");
+        assert.ok(Buffer.byteLength(pendingRaw, "utf8") <= 32_768);
+        assert.equal(pendingRaw.includes("orphan-private-value"), false);
+        assert.equal(pendingRaw.includes("damaged-tail-private-value"), false);
+        assert.equal(pendingRaw.includes("caller-never-run"), false);
+        assert.equal(pendingRaw.includes(fixture.storage_root), false);
+
+        fixture.clear_failpoint();
+        const current = await fixture.ledger().readHead();
+        const committed = await fixture.ledger().append({
+          event_type: "observation_recorded",
+          payload: { summary: `fresh-${failpoint}` },
+          expected_head: current?.event_hash ?? null,
+          git_anchor: null
+        });
+        const events = await fixture.ledger().readCommittedEvents();
+        const recoveryEvents = events.filter((event) => event.event_type === "ledger_recovered");
+
+        assert.equal(committed.head.sequence, 4);
+        assert.equal(recoveryEvents.length, 1);
+        assert.deepEqual(events.map((event) => event.event_type), [
+          "project_initialized",
+          "mutation_erased",
+          "ledger_recovered",
+          "observation_recorded"
+        ]);
+        await assert.rejects(() => access(targetPath), { code: "ENOENT" });
+        await assert.rejects(() => access(pendingPath), { code: "ENOENT" });
+        assert.equal((await fixture.ledger().verifyCommittedChain()).valid, true);
+        const recoveryPayload = await fixture.ledger().readPayload(recoveryEvents[0].payload_hash);
+        const recoveryJson = canonicalJson(recoveryPayload);
+        assert.equal(recoveryJson.includes("orphan-private-value"), false);
+        assert.equal(recoveryJson.includes("damaged-tail-private-value"), false);
+        assert.equal(recoveryJson.includes("caller-never-run"), false);
+      } finally {
+        await fixture.cleanup();
+      }
+    });
+  }
+});
+
+test("internal atomic temporaries are synchronously quarantined without leaking contents", async () => {
+  const fixture = await initializedKernelFixture();
+  try {
+    const seed = await fixture.seed_one_event();
+    const payloadDirectory = join(fixture.storage_root, "payloads");
+    const ledgerDirectory = join(fixture.storage_root, "ledger");
+    const pid = 999_999_999;
+    const residuals = [
+      {
+        path: join(
+          payloadDirectory,
+          `.${"a".repeat(64)}.json.${pid}.${randomUUID()}.tmp`
+        ),
+        bytes: Buffer.from("payload-temp-private-value", "utf8")
+      },
+      {
+        path: join(ledgerDirectory, `.head.json.${pid}.${randomUUID()}.tmp`),
+        bytes: Buffer.from("head-temp-private-value", "utf8")
+      },
+      {
+        path: join(ledgerDirectory, `.recovery-${pid}-${randomUUID()}.tmp`),
+        bytes: Buffer.from("prefix-temp-private-value", "utf8")
+      },
+      {
+        path: join(
+          ledgerDirectory,
+          `.recovery.pending.json.${pid}.${randomUUID()}.tmp`
+        ),
+        bytes: Buffer.from("pending-temp-private-value", "utf8")
+      }
+    ];
+    const unknownTemporary = join(payloadDirectory, "user-owned.tmp");
+    const caseVariantTemporary = join(
+      payloadDirectory,
+      `.${"A".repeat(64)}.json.${pid}.${randomUUID()}.tmp`
+    );
+    for (const residual of residuals) await writeFile(residual.path, residual.bytes);
+    await writeFile(unknownTemporary, "preserve-me", "utf8");
+    await writeFile(caseVariantTemporary, "preserve-case-variant", "utf8");
+
+    const result = await fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { summary: "after hard exit" },
+      expected_head: seed.head.event_hash,
+      git_anchor: null
+    });
+    const events = await fixture.ledger().readCommittedEvents();
+    const recoveryEvent = events.find((event) => event.event_type === "ledger_recovered");
+    assert.ok(recoveryEvent);
+    const quarantined = await readBuffers(await fixture.quarantine_files());
+
+    assert.equal(result.head.sequence, 3);
+    for (const residual of residuals) {
+      await assert.rejects(() => access(residual.path), { code: "ENOENT" });
+      assert.ok(quarantined.some((bytes) => bytes.equals(residual.bytes)));
+    }
+    assert.equal(await readFile(unknownTemporary, "utf8"), "preserve-me");
+    assert.equal(await readFile(caseVariantTemporary, "utf8"), "preserve-case-variant");
+    const diagnostic = canonicalJson(await fixture.ledger().readPayload(recoveryEvent.payload_hash));
+    for (const residual of residuals) {
+      assert.equal(diagnostic.includes(residual.bytes.toString("utf8")), false);
+    }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("temporary recovery rejects matching links without following them", async () => {
+  const fixture = await initializedKernelFixture();
+  try {
+    const seed = await fixture.seed_one_event();
+    const externalMarker = join(fixture.project_root, "outside-private-marker.txt");
+    await writeFile(externalMarker, "outside-private-value", "utf8");
+    const linkedTemporary = join(
+      fixture.storage_root,
+      "payloads",
+      `.${"b".repeat(64)}.json.999999999.${randomUUID()}.tmp`
+    );
+    await symlink(fixture.project_root, linkedTemporary, "junction");
+
+    await assert.rejects(() => fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { summary: "must not follow" },
+      expected_head: seed.head.event_hash,
+      git_anchor: null
+    }), /RECOVERY_TEMP_NOT_REGULAR/);
+    assert.equal(await readFile(externalMarker, "utf8"), "outside-private-value");
+    assert.deepEqual(await fixture.quarantine_files(), []);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 async function readBuffers(paths: string[]): Promise<Buffer[]> {
   return Promise.all(paths.map((path) => readFile(path)));
+}
+
+async function writeExpiredProjectLock(storageRoot: string, pid: number): Promise<void> {
+  const acquiredAt = new Date(Date.now() - LOCK_LEASE_MS * 2);
+  await writeFile(join(storageRoot, "project.lock"), JSON.stringify({
+    pid,
+    nonce: randomUUID(),
+    acquired_at: acquiredAt.toISOString(),
+    expires_at: new Date(acquiredAt.getTime() + LOCK_LEASE_MS).toISOString()
+  }), "utf8");
 }
 
 function errorCode(error: unknown): unknown {
