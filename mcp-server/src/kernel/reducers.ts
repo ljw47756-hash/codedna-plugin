@@ -1,0 +1,689 @@
+import type {
+  EvidenceRef,
+  ExpressionPredicates,
+  GeneDraft,
+  GeneKind,
+  GeneRelationship,
+  GeneScope,
+  KernelState,
+  LedgerEvent,
+  MutationCandidate,
+  MutationProposal,
+  MutationProposalState,
+  Observation,
+  ProjectGene,
+  ProposalLifecycleStatus
+} from "./types.js";
+
+const GENE_KINDS = new Set<GeneKind>([
+  "hard_constraint",
+  "contract",
+  "decision",
+  "invariant",
+  "preference"
+]);
+const GENE_STATUSES = new Set<ProjectGene["status"]>([
+  "active",
+  "recessive",
+  "superseded",
+  "revoked",
+  "erased"
+]);
+const PROPOSAL_ACTIONS = new Set<MutationProposal["action"]>([
+  "introduce",
+  "supersede",
+  "revoke",
+  "erase"
+]);
+const RELATIONSHIP_TYPES = new Set<GeneRelationship["type"]>([
+  "extends",
+  "compatible_with",
+  "conflicts_with",
+  "supersedes"
+]);
+
+interface ErasurePayload {
+  proposal_id: string | null;
+  proposal_hash: string | null;
+  gene_id: string | null;
+  semantic_key: string | null;
+  erased_payload_hashes: string[];
+  tombstone: {
+    prior_kind: GeneKind | null;
+    prior_scope: GeneScope;
+    superseded_gene_ids: string[];
+  };
+}
+
+interface ParsedErasure {
+  event: LedgerEvent;
+  payload: ErasurePayload;
+}
+
+export class KernelReductionError extends Error {
+  constructor(
+    readonly code: "KERNEL_REDUCTION_INVALID" | "KERNEL_REDUCTION_UNKNOWN_EVENT",
+    readonly event: LedgerEvent,
+    detail: string,
+    options?: { cause?: unknown }
+  ) {
+    super(`${code}:${event.event_type}:${event.event_id}:${detail}`, options);
+  }
+}
+
+export async function reduceKernelState(
+  events: readonly LedgerEvent[],
+  loadPayload: (hash: string) => Promise<unknown>
+): Promise<KernelState> {
+  const erasures: ParsedErasure[] = [];
+  const tombstonePayloadHashes = new Set(
+    events
+      .filter((event) => event.event_type === "mutation_erased")
+      .map((event) => event.payload_hash)
+  );
+  const erasedPayloadHashes = new Set<string>();
+
+  for (const event of events) {
+    if (event.event_type !== "mutation_erased") continue;
+    let payload: ErasurePayload;
+    try {
+      payload = parseErasurePayload(await loadPayload(event.payload_hash));
+      if (payload.erased_payload_hashes.includes(event.payload_hash)) {
+        throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payload cannot erase itself");
+      }
+      for (const hash of payload.erased_payload_hashes) {
+        if (tombstonePayloadHashes.has(hash)) {
+          throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payloads cannot be erased");
+        }
+        erasedPayloadHashes.add(hash);
+      }
+    } catch (error) {
+      throw invalidPayload(event, error);
+    }
+    erasures.push({ event, payload });
+  }
+
+  const state = emptyKernelState();
+  for (const event of events) {
+    if (event.event_type === "mutation_erased") continue;
+    if (erasedPayloadHashes.has(event.payload_hash)) continue;
+
+    let payload: unknown;
+    try {
+      payload = await loadPayload(event.payload_hash);
+    } catch (error) {
+      throw invalidPayload(event, error);
+    }
+    applyEvent(state, event, payload);
+  }
+
+  for (const erasure of erasures) applyErasure(state, erasure);
+  return state;
+}
+
+function emptyKernelState(): KernelState {
+  return {
+    project_id: null,
+    genotype: {
+      genes: new Map(),
+      proposals: new Map(),
+      decided_proposal_ids: new Set()
+    },
+    phenotype: {
+      observations: new Map(),
+      candidates: new Map()
+    },
+    erased_payload_hashes: new Set()
+  };
+}
+
+function applyEvent(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  try {
+    switch (event.event_type) {
+      case "project_initialized":
+        recordProject(state, event, payload);
+        return;
+      case "observation_recorded":
+        recordObservation(state, event, payload);
+        return;
+      case "legacy_imported":
+        recordLegacyImport(state, event, payload);
+        return;
+      case "mutation_proposed":
+        recordProposal(state, event, payload);
+        return;
+      case "mutation_accepted":
+        acceptProposal(state, event, payload);
+        return;
+      case "mutation_rejected":
+        rejectProposal(state, event, payload);
+        return;
+      case "mutation_superseded":
+        supersedeProposal(state, event, payload);
+        return;
+      case "mutation_revoked":
+        revokeProposal(state, event, payload);
+        return;
+      case "sensitive_payload_rejected":
+      case "ledger_recovered":
+        asRecord(payload, `${event.event_type} payload`);
+        setProjectFromEvent(state, event);
+        return;
+      default:
+        throw new KernelReductionError(
+          "KERNEL_REDUCTION_UNKNOWN_EVENT",
+          event,
+          "unsupported committed event type"
+        );
+    }
+  } catch (error) {
+    if (error instanceof KernelReductionError) throw error;
+    throw invalidPayload(event, error);
+  }
+}
+
+function recordProject(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  asRecord(payload, "project initialization payload");
+  if (state.project_id !== null && state.project_id !== event.project_id) {
+    throw new Error(`PROJECT_ID_CHANGED:${state.project_id}:${event.project_id}`);
+  }
+  state.project_id = event.project_id;
+}
+
+function recordObservation(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  const value = asRecord(payload, "observation payload");
+  const item = "observation" in value
+    ? parseObservation(value.observation)
+    : compactObservation(value, event);
+  if (state.phenotype.observations.has(item.observation_id)) {
+    throw new Error(`DUPLICATE_OBSERVATION:${item.observation_id}`);
+  }
+  state.phenotype.observations.set(item.observation_id, item);
+  setProjectFromEvent(state, event);
+}
+
+function compactObservation(value: Record<string, unknown>, event: LedgerEvent): Observation {
+  const summary = requiredString(value.summary, "observation summary");
+  return {
+    observation_id: event.event_id,
+    fact_type: optionalString(value.fact_type, "observation fact_type") ?? "observation",
+    summary,
+    paths: optionalStringArray(value.paths, "observation paths") ?? [],
+    evidence_refs: [],
+    git_anchor: event.git_anchor,
+    created_event_id: event.event_id
+  };
+}
+
+function recordLegacyImport(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  const value = asRecord(payload, "legacy import payload");
+  const observations = parseArray(value.observations, "legacy observations", parseObservation);
+  const candidates = parseArray(
+    value.mutation_candidates ?? value.candidates,
+    "legacy mutation candidates",
+    parseMutationCandidate
+  );
+  for (const observation of observations) {
+    if (state.phenotype.observations.has(observation.observation_id)) {
+      throw new Error(`DUPLICATE_OBSERVATION:${observation.observation_id}`);
+    }
+    state.phenotype.observations.set(observation.observation_id, observation);
+  }
+  for (const candidate of candidates) {
+    if (state.phenotype.candidates.has(candidate.gene_id)) {
+      throw new Error(`DUPLICATE_CANDIDATE:${candidate.gene_id}`);
+    }
+    state.phenotype.candidates.set(candidate.gene_id, candidate);
+  }
+  setProjectFromEvent(state, event);
+}
+
+function recordProposal(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  const value = asRecord(payload, "proposal payload");
+  const proposal = parseMutationProposal(value.proposal ?? payload);
+  if (proposal.project_id !== event.project_id) {
+    throw new Error(`PROPOSAL_PROJECT_MISMATCH:${proposal.proposal_id}`);
+  }
+  if (state.genotype.proposals.has(proposal.proposal_id)) {
+    throw new Error(`DUPLICATE_PROPOSAL:${proposal.proposal_id}`);
+  }
+  state.genotype.proposals.set(proposal.proposal_id, {
+    proposal,
+    status: "proposed",
+    payload_hashes: [event.payload_hash],
+    decision_event_id: null
+  });
+  setProjectFromEvent(state, event);
+}
+
+function acceptProposal(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  const value = asRecord(payload, "acceptance payload");
+  const proposalState = pendingProposal(state, value, "introduce");
+  const gene = parseProjectGene(value.gene);
+  assertCandidateMatches(proposalState.proposal, gene);
+  if (state.genotype.genes.has(gene.gene_id)) throw new Error(`DUPLICATE_GENE:${gene.gene_id}`);
+  const accepted = acceptedGene(gene, proposalState, event);
+  state.genotype.genes.set(accepted.gene_id, accepted);
+  decideProposal(state, proposalState, "accepted", event);
+}
+
+function rejectProposal(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  const value = asRecord(payload, "rejection payload");
+  const proposalState = pendingProposal(state, value);
+  decideProposal(state, proposalState, "rejected", event);
+}
+
+function supersedeProposal(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  const value = asRecord(payload, "supersession payload");
+  const proposalState = pendingProposal(state, value, "supersede");
+  const targetGeneId = requiredString(value.target_gene_id, "supersession target_gene_id");
+  if (targetGeneId !== proposalState.proposal.target_gene_id) {
+    throw new Error(`PROPOSAL_TARGET_MISMATCH:${proposalState.proposal.proposal_id}`);
+  }
+  const target = state.genotype.genes.get(targetGeneId);
+  if (!target) throw new Error(`GENE_NOT_FOUND:${targetGeneId}`);
+  if (target.status === "revoked" || target.status === "erased") {
+    throw new Error(`GENE_TERMINAL:${targetGeneId}:${target.status}`);
+  }
+  const successor = parseProjectGene(value.gene);
+  assertCandidateMatches(proposalState.proposal, successor);
+  if (state.genotype.genes.has(successor.gene_id)) {
+    throw new Error(`DUPLICATE_GENE:${successor.gene_id}`);
+  }
+  target.status = "superseded";
+  const accepted = acceptedGene(successor, proposalState, event);
+  if (!accepted.lineage.parent_gene_ids.includes(targetGeneId)) {
+    accepted.lineage.parent_gene_ids.push(targetGeneId);
+  }
+  state.genotype.genes.set(accepted.gene_id, accepted);
+  decideProposal(state, proposalState, "superseded", event);
+}
+
+function revokeProposal(state: KernelState, event: LedgerEvent, payload: unknown): void {
+  const value = asRecord(payload, "revocation payload");
+  const proposalState = pendingProposal(state, value, "revoke");
+  const targetGeneId = requiredString(value.target_gene_id, "revocation target_gene_id");
+  if (targetGeneId !== proposalState.proposal.target_gene_id) {
+    throw new Error(`PROPOSAL_TARGET_MISMATCH:${proposalState.proposal.proposal_id}`);
+  }
+  const target = state.genotype.genes.get(targetGeneId);
+  if (!target) throw new Error(`GENE_NOT_FOUND:${targetGeneId}`);
+  if (target.status === "revoked" || target.status === "erased") {
+    throw new Error(`GENE_TERMINAL:${targetGeneId}:${target.status}`);
+  }
+  target.status = "revoked";
+  decideProposal(state, proposalState, "revoked", event);
+}
+
+function applyErasure(state: KernelState, erasure: ParsedErasure): void {
+  const { event, payload } = erasure;
+  for (const hash of payload.erased_payload_hashes) state.erased_payload_hashes.add(hash);
+  for (const geneId of payload.tombstone.superseded_gene_ids) {
+    const superseded = state.genotype.genes.get(geneId);
+    if (superseded && superseded.status !== "erased") superseded.status = "superseded";
+  }
+
+  let proposalState: MutationProposalState | null = null;
+  if (payload.proposal_id !== null || payload.proposal_hash !== null) {
+    proposalState = pendingProposal(state, {
+      proposal_id: payload.proposal_id,
+      proposal_hash: payload.proposal_hash
+    }, "erase");
+  }
+
+  const geneId = payload.gene_id ?? proposalState?.proposal.target_gene_id ?? null;
+  if (geneId !== null) {
+    const existing = state.genotype.genes.get(geneId);
+    if (existing) {
+      existing.status = "erased";
+      existing.statement = "";
+      existing.evidence_refs = [];
+      appendUnique(existing.lineage.payload_hashes, ...payload.erased_payload_hashes);
+    } else {
+      const semanticKey = payload.semantic_key
+        ?? proposalState?.proposal.semantic_key
+        ?? `erased.${geneId}`;
+      const proposalHashes = proposalState?.payload_hashes ?? [];
+      state.genotype.genes.set(geneId, {
+        gene_id: geneId,
+        semantic_key: semanticKey,
+        kind: payload.tombstone.prior_kind ?? "preference",
+        statement: "",
+        scope: payload.tombstone.prior_scope,
+        expression_predicates: { task_kinds: [], operations: [] },
+        regulates: [],
+        authority: {
+          type: "project_policy",
+          actor_ref: "erasure_tombstone",
+          confirmation_ref: event.event_id
+        },
+        status: "erased",
+        lineage: {
+          parent_gene_ids: [...payload.tombstone.superseded_gene_ids],
+          relationships: [],
+          payload_hashes: [...new Set([
+            ...proposalHashes,
+            ...payload.erased_payload_hashes,
+            event.payload_hash
+          ])]
+        },
+        evidence_refs: [],
+        git_anchor: event.git_anchor,
+        created_event_id: event.event_id
+      });
+    }
+  }
+  if (proposalState) decideProposal(state, proposalState, "erased", event);
+  setProjectFromEvent(state, event);
+}
+
+function acceptedGene(
+  gene: ProjectGene,
+  proposalState: MutationProposalState,
+  event: LedgerEvent
+): ProjectGene {
+  if (gene.lineage.payload_hashes.includes(event.payload_hash)) {
+    throw new Error(`ACCEPTED_PAYLOAD_SELF_REFERENCE:${event.payload_hash}`);
+  }
+  const payloadHashes = [...gene.lineage.payload_hashes];
+  appendUnique(payloadHashes, ...proposalState.payload_hashes, event.payload_hash);
+  return {
+    ...gene,
+    status: "active",
+    lineage: {
+      parent_gene_ids: [...gene.lineage.parent_gene_ids],
+      relationships: [...gene.lineage.relationships],
+      payload_hashes: payloadHashes
+    }
+  };
+}
+
+function pendingProposal(
+  state: KernelState,
+  payload: Record<string, unknown>,
+  expectedAction?: MutationProposal["action"]
+): MutationProposalState {
+  const proposalId = requiredString(payload.proposal_id, "decision proposal_id");
+  const proposalHash = requiredString(payload.proposal_hash, "decision proposal_hash");
+  const proposalState = state.genotype.proposals.get(proposalId);
+  if (!proposalState) throw new Error(`PROPOSAL_NOT_FOUND:${proposalId}`);
+  if (proposalState.status !== "proposed" || state.genotype.decided_proposal_ids.has(proposalId)) {
+    throw new Error(`PROPOSAL_ALREADY_DECIDED:${proposalId}:${proposalState.status}`);
+  }
+  if (proposalState.proposal.proposal_hash !== proposalHash) {
+    throw new Error(`PROPOSAL_HASH_MISMATCH:${proposalId}`);
+  }
+  if (expectedAction && proposalState.proposal.action !== expectedAction) {
+    throw new Error(`PROPOSAL_ACTION_MISMATCH:${proposalId}:${expectedAction}`);
+  }
+  return proposalState;
+}
+
+function decideProposal(
+  state: KernelState,
+  proposalState: MutationProposalState,
+  status: Exclude<ProposalLifecycleStatus, "proposed">,
+  event: LedgerEvent
+): void {
+  proposalState.status = status;
+  proposalState.decision_event_id = event.event_id;
+  state.genotype.decided_proposal_ids.add(proposalState.proposal.proposal_id);
+}
+
+function assertCandidateMatches(proposal: MutationProposal, gene: ProjectGene): void {
+  if (!proposal.candidate_gene) {
+    throw new Error(`PROPOSAL_CANDIDATE_MISSING:${proposal.proposal_id}`);
+  }
+  if (
+    proposal.candidate_gene.gene_id !== gene.gene_id
+    || proposal.candidate_gene.semantic_key !== gene.semantic_key
+    || proposal.semantic_key !== gene.semantic_key
+  ) {
+    throw new Error(`PROPOSAL_CANDIDATE_MISMATCH:${proposal.proposal_id}`);
+  }
+}
+
+function parseErasurePayload(value: unknown): ErasurePayload {
+  const payload = asRecord(value, "erasure payload");
+  const hashes = stringArray(payload.erased_payload_hashes, "erased_payload_hashes");
+  if (hashes.length === 0 || new Set(hashes).size !== hashes.length) {
+    throw new Error("ERASURE_TOMBSTONE_INVALID:erased payload hashes must be nonempty and unique");
+  }
+  const tombstone = payload.tombstone === undefined
+    ? {}
+    : asRecord(payload.tombstone, "erasure tombstone");
+  const priorKind = tombstone.prior_kind === undefined
+    ? null
+    : parseGeneKind(tombstone.prior_kind);
+  return {
+    proposal_id: nullableOptionalString(payload.proposal_id, "erasure proposal_id"),
+    proposal_hash: nullableOptionalString(payload.proposal_hash, "erasure proposal_hash"),
+    gene_id: nullableOptionalString(payload.gene_id, "erasure gene_id"),
+    semantic_key: nullableOptionalString(payload.semantic_key, "erasure semantic_key"),
+    erased_payload_hashes: hashes,
+    tombstone: {
+      prior_kind: priorKind,
+      prior_scope: parsePriorScope(tombstone.prior_scope),
+      superseded_gene_ids: optionalStringArray(
+        tombstone.superseded_gene_ids,
+        "erasure superseded_gene_ids"
+      ) ?? []
+    }
+  };
+}
+
+function parsePriorScope(value: unknown): GeneScope {
+  if (value === undefined) return { paths: [], modules: [] };
+  if (Array.isArray(value)) return { paths: stringArray(value, "prior_scope"), modules: [] };
+  return parseGeneScope(value);
+}
+
+function parseMutationProposal(value: unknown): MutationProposal {
+  const proposal = asRecord(value, "mutation proposal");
+  const action = requiredString(proposal.action, "proposal action");
+  if (!PROPOSAL_ACTIONS.has(action as MutationProposal["action"])) {
+    throw new Error(`Invalid proposal action: ${action}`);
+  }
+  return {
+    proposal_id: requiredString(proposal.proposal_id, "proposal_id"),
+    proposal_hash: requiredString(proposal.proposal_hash, "proposal_hash"),
+    project_id: requiredString(proposal.project_id, "proposal project_id"),
+    expected_head: requiredString(proposal.expected_head, "proposal expected_head"),
+    action: action as MutationProposal["action"],
+    semantic_key: requiredString(proposal.semantic_key, "proposal semantic_key"),
+    candidate_gene: proposal.candidate_gene === null
+      ? null
+      : parseGeneDraft(proposal.candidate_gene),
+    target_gene_id: nullableString(proposal.target_gene_id, "proposal target_gene_id"),
+    relationships: parseRelationships(proposal.relationships),
+    evidence_refs: stringArray(proposal.evidence_refs, "proposal evidence_refs"),
+    git_anchor: nullableString(proposal.git_anchor, "proposal git_anchor"),
+    created_event_id: requiredString(proposal.created_event_id, "proposal created_event_id")
+  };
+}
+
+function parseProjectGene(value: unknown): ProjectGene {
+  const gene = asRecord(value, "project gene");
+  const lineage = asRecord(gene.lineage, "gene lineage");
+  const draft = parseGeneDraft(gene, lineage.relationships);
+  const authority = asRecord(gene.authority, "gene authority");
+  const authorityType = requiredString(authority.type, "gene authority type");
+  if (authorityType !== "explicit_user" && authorityType !== "project_policy") {
+    throw new Error(`Invalid gene authority type: ${authorityType}`);
+  }
+  const status = requiredString(gene.status, "gene status");
+  if (!GENE_STATUSES.has(status as ProjectGene["status"])) {
+    throw new Error(`Invalid gene status: ${status}`);
+  }
+  return {
+    ...draft,
+    authority: {
+      type: authorityType,
+      actor_ref: requiredString(authority.actor_ref, "gene authority actor_ref"),
+      confirmation_ref: requiredString(authority.confirmation_ref, "gene authority confirmation_ref")
+    },
+    status: status as ProjectGene["status"],
+    lineage: {
+      parent_gene_ids: stringArray(lineage.parent_gene_ids, "gene parent_gene_ids"),
+      relationships: parseRelationships(lineage.relationships),
+      payload_hashes: stringArray(lineage.payload_hashes, "gene payload_hashes")
+    },
+    created_event_id: requiredString(gene.created_event_id, "gene created_event_id")
+  };
+}
+
+function parseGeneDraft(value: unknown, relationshipValue?: unknown): GeneDraft {
+  const gene = asRecord(value, "gene draft");
+  return {
+    gene_id: requiredString(gene.gene_id, "gene_id"),
+    semantic_key: requiredString(gene.semantic_key, "gene semantic_key"),
+    kind: parseGeneKind(gene.kind),
+    statement: requiredString(gene.statement, "gene statement"),
+    scope: parseGeneScope(gene.scope),
+    expression_predicates: parseExpressionPredicates(gene.expression_predicates),
+    regulates: stringArray(gene.regulates, "gene regulates"),
+    relationships: parseRelationships(relationshipValue ?? gene.relationships),
+    evidence_refs: stringArray(gene.evidence_refs, "gene evidence_refs"),
+    git_anchor: nullableString(gene.git_anchor, "gene git_anchor")
+  };
+}
+
+function parseMutationCandidate(value: unknown): MutationCandidate {
+  const candidate = asRecord(value, "mutation candidate");
+  const source = requiredString(candidate.source, "candidate source");
+  if (source !== "observation" && source !== "legacy_import" && source !== "explicit_user") {
+    throw new Error(`Invalid mutation candidate source: ${source}`);
+  }
+  return { ...parseGeneDraft(candidate), source };
+}
+
+function parseObservation(value: unknown): Observation {
+  const item = asRecord(value, "observation");
+  return {
+    observation_id: requiredString(item.observation_id, "observation_id"),
+    fact_type: requiredString(item.fact_type, "observation fact_type"),
+    summary: requiredString(item.summary, "observation summary"),
+    paths: stringArray(item.paths, "observation paths"),
+    evidence_refs: parseArray(item.evidence_refs, "observation evidence_refs", parseEvidenceRef),
+    git_anchor: nullableString(item.git_anchor, "observation git_anchor"),
+    created_event_id: requiredString(item.created_event_id, "observation created_event_id")
+  };
+}
+
+function parseEvidenceRef(value: unknown): EvidenceRef {
+  const evidence = asRecord(value, "evidence reference");
+  const kind = requiredString(evidence.kind, "evidence kind") as EvidenceRef["kind"];
+  if (!["project_scan", "git", "test", "build", "ui", "performance", "host", "legacy"].includes(kind)) {
+    throw new Error(`Invalid evidence kind: ${kind}`);
+  }
+  return {
+    evidence_id: requiredString(evidence.evidence_id, "evidence_id"),
+    kind,
+    summary: requiredString(evidence.summary, "evidence summary"),
+    paths: stringArray(evidence.paths, "evidence paths"),
+    sha256: nullableString(evidence.sha256, "evidence sha256"),
+    git_anchor: nullableString(evidence.git_anchor, "evidence git_anchor")
+  };
+}
+
+function parseGeneKind(value: unknown): GeneKind {
+  const kind = requiredString(value, "gene kind") as GeneKind;
+  if (!GENE_KINDS.has(kind)) throw new Error(`Invalid gene kind: ${kind}`);
+  return kind;
+}
+
+function parseGeneScope(value: unknown): GeneScope {
+  const scope = asRecord(value, "gene scope");
+  return {
+    paths: stringArray(scope.paths, "gene scope paths"),
+    modules: stringArray(scope.modules, "gene scope modules")
+  };
+}
+
+function parseExpressionPredicates(value: unknown): ExpressionPredicates {
+  const predicates = asRecord(value, "expression predicates");
+  return {
+    task_kinds: stringArray(predicates.task_kinds, "predicate task_kinds"),
+    operations: stringArray(predicates.operations, "predicate operations")
+  };
+}
+
+function parseRelationships(value: unknown): GeneRelationship[] {
+  return parseArray(value, "gene relationships", (item) => {
+    const relationship = asRecord(item, "gene relationship");
+    const type = requiredString(relationship.type, "relationship type") as GeneRelationship["type"];
+    if (!RELATIONSHIP_TYPES.has(type)) throw new Error(`Invalid relationship type: ${type}`);
+    return {
+      gene_id: requiredString(relationship.gene_id, "relationship gene_id"),
+      type
+    };
+  });
+}
+
+function parseArray<T>(
+  value: unknown,
+  label: string,
+  parse: (item: unknown) => T
+): T[] {
+  if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
+  return value.map(parse);
+}
+
+function stringArray(value: unknown, label: string): string[] {
+  return parseArray(value, label, (item) => requiredString(item, label));
+}
+
+function optionalStringArray(value: unknown, label: string): string[] | null {
+  return value === undefined ? null : stringArray(value, label);
+}
+
+function requiredString(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`${label} must be a nonempty string`);
+  }
+  return value;
+}
+
+function optionalString(value: unknown, label: string): string | null {
+  return value === undefined ? null : requiredString(value, label);
+}
+
+function nullableString(value: unknown, label: string): string | null {
+  return value === null ? null : requiredString(value, label);
+}
+
+function nullableOptionalString(value: unknown, label: string): string | null {
+  return value === null || value === undefined ? null : requiredString(value, label);
+}
+
+function asRecord(value: unknown, label: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function appendUnique(values: string[], ...items: string[]): void {
+  const present = new Set(values);
+  for (const item of items) {
+    if (present.has(item)) continue;
+    present.add(item);
+    values.push(item);
+  }
+}
+
+function setProjectFromEvent(state: KernelState, event: LedgerEvent): void {
+  if (state.project_id !== null && state.project_id !== event.project_id) {
+    throw new Error(`PROJECT_ID_CHANGED:${state.project_id}:${event.project_id}`);
+  }
+  state.project_id = event.project_id;
+}
+
+function invalidPayload(event: LedgerEvent, error: unknown): KernelReductionError {
+  return new KernelReductionError(
+    "KERNEL_REDUCTION_INVALID",
+    event,
+    error instanceof Error ? error.message : String(error),
+    { cause: error }
+  );
+}

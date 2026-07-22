@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   writeFile
 } from "node:fs/promises";
@@ -22,7 +23,13 @@ import {
   projectStorageRoot,
   type ProjectIdentityDependencies
 } from "../../src/kernel/projectIdentity.js";
-import type { PayloadEnvelope, ProjectMarker } from "../../src/kernel/types.js";
+import type {
+  ExpressionIndex,
+  KernelIndexPaths,
+  PayloadEnvelope,
+  PhenotypeIndex,
+  ProjectMarker
+} from "../../src/kernel/types.js";
 
 const DEFAULT_PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const DEFAULT_NOW = "2026-07-16T00:00:00.000Z";
@@ -47,6 +54,9 @@ export interface InitializedKernelFixture extends KernelFixture {
   payload_files: () => Promise<string[]>;
   write_orphan_payload: (value?: unknown) => Promise<{ hash: string; path: string }>;
   lock_artifacts: () => Promise<string[]>;
+  paths: () => KernelIndexPaths;
+  write_expression_index: (index: ExpressionIndex) => Promise<void>;
+  write_phenotype_index: (index: PhenotypeIndex) => Promise<void>;
 }
 
 export async function createKernelFixture(): Promise<KernelFixture> {
@@ -73,6 +83,7 @@ export async function initializedKernelFixture(options: {
   project_id?: string;
   now?: string;
   fail_once?: LedgerFailpoint;
+  index_fail_once?: boolean;
 } = {}): Promise<InitializedKernelFixture> {
   const fixture = await createKernelFixture();
   const agentsContent = options.agents_content === undefined
@@ -93,9 +104,19 @@ export async function initializedKernelFixture(options: {
     }, deps);
     const storageRoot = projectStorageRoot(fixture.data_root, marker.project_id);
     let pendingFailpoint = options.fail_once ?? null;
+    let pendingIndexFailure = options.index_fail_once ?? false;
     const createLedger = (withFailpoint = true): LedgerStore => new LedgerStore({
       project_storage_root: storageRoot,
       project_id: marker.project_id,
+      index_file_operations: {
+        rename: async (source, target) => {
+          if (pendingIndexFailure) {
+            pendingIndexFailure = false;
+            throw new Error("INJECTED_INDEX_FAILURE");
+          }
+          await rename(source, target);
+        }
+      },
       ...(withFailpoint
         ? {
             failpoint: async (name) => {
@@ -153,7 +174,26 @@ export async function initializedKernelFixture(options: {
       },
       lock_artifacts: async () => (
         await listNames(storageRoot)
-      ).filter((name) => name.startsWith("project.lock"))
+      ).filter((name) => name.startsWith("project.lock")),
+      paths: () => ({ project_storage_root: storageRoot }),
+      write_expression_index: async (index) => {
+        const directory = join(storageRoot, "indexes");
+        await mkdir(directory, { recursive: true });
+        await writeFile(
+          join(directory, "expression-v1.json"),
+          `${canonicalJson(index)}\n`,
+          "utf8"
+        );
+      },
+      write_phenotype_index: async (index) => {
+        const directory = join(storageRoot, "indexes");
+        await mkdir(directory, { recursive: true });
+        await writeFile(
+          join(directory, "phenotype-v1.json"),
+          `${canonicalJson(index)}\n`,
+          "utf8"
+        );
+      }
     };
   } catch (error) {
     await fixture.cleanup();

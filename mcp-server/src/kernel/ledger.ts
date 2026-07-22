@@ -17,6 +17,11 @@ import {
 } from "./constants.js";
 import { ProjectLock } from "./projectLock.js";
 import {
+  writeIndexesAtomically,
+  type IndexFileOperations
+} from "./indexes.js";
+import { reduceKernelState } from "./reducers.js";
+import {
   armPendingRecoveryEvent,
   assertPayloadHash,
   collectCommittedErasureState,
@@ -65,6 +70,7 @@ export interface LedgerStoreOptions {
   project_storage_root: string;
   project_id: string;
   file_operations?: Partial<LedgerFileOperations>;
+  index_file_operations?: Partial<IndexFileOperations>;
   failpoint?: LedgerFailpointHook;
 }
 
@@ -171,6 +177,7 @@ export class LedgerStore implements RecoveryStore {
   private readonly paths: LedgerPaths;
   private readonly lock: ProjectLock;
   private readonly file_operations: LedgerFileOperations;
+  private readonly index_file_operations: Partial<IndexFileOperations>;
   private readonly failpoint: LedgerFailpointHook | undefined;
 
   constructor(options: LedgerStoreOptions) {
@@ -182,6 +189,7 @@ export class LedgerStore implements RecoveryStore {
     this.paths = createLedgerPaths(this.project_storage_root);
     this.lock = new ProjectLock(this.project_storage_root);
     this.failpoint = options.failpoint;
+    this.index_file_operations = options.index_file_operations ?? {};
     this.file_operations = {
       open: options.file_operations?.open ?? (async (path, flags) => open(path, flags)),
       link: options.file_operations?.link ?? (async (existingPath, newPath) => link(existingPath, newPath)),
@@ -419,6 +427,12 @@ export class LedgerStore implements RecoveryStore {
     }
 
     try {
+      await this.rebuildIndexes(head);
+    } catch {
+      postCommitDegraded = true;
+    }
+
+    try {
       await input.after_commit?.(head);
     } catch {
       postCommitDegraded = true;
@@ -429,6 +443,19 @@ export class LedgerStore implements RecoveryStore {
       payload_hash: payloadHash,
       post_commit_degraded: postCommitDegraded
     };
+  }
+
+  private async rebuildIndexes(head: LedgerHead): Promise<void> {
+    const events = await this.readCommittedEvents();
+    const state = await reduceKernelState(events, async (hash) => (
+      await this.readPayload(hash)
+    ).value);
+    await writeIndexesAtomically(
+      { project_storage_root: this.project_storage_root },
+      state,
+      head,
+      this.index_file_operations
+    );
   }
 
   private async runFailpoint(name: LedgerFailpoint): Promise<void> {

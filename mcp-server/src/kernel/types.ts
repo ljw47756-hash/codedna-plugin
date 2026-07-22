@@ -119,6 +119,39 @@ export interface MutationProposal {
   created_event_id: string;
 }
 
+export type ProposalLifecycleStatus =
+  | "proposed"
+  | "accepted"
+  | "rejected"
+  | "superseded"
+  | "revoked"
+  | "erased";
+
+export interface MutationProposalState {
+  proposal: MutationProposal;
+  status: ProposalLifecycleStatus;
+  payload_hashes: string[];
+  decision_event_id: string | null;
+}
+
+export interface KernelState {
+  project_id: string | null;
+  genotype: {
+    genes: Map<string, ProjectGene>;
+    proposals: Map<string, MutationProposalState>;
+    decided_proposal_ids: Set<string>;
+  };
+  phenotype: {
+    observations: Map<string, Observation>;
+    candidates: Map<string, MutationCandidate>;
+  };
+  erased_payload_hashes: Set<string>;
+}
+
+export interface KernelIndexPaths {
+  project_storage_root: string;
+}
+
 export interface GeneIndexRecord {
   gene_id: string;
   semantic_key: string;
@@ -145,6 +178,13 @@ export interface PhenotypeIndex {
   project_id: string;
   source_head_hash: string;
   observations: Array<Pick<Observation, "observation_id" | "fact_type" | "paths" | "git_anchor">>;
+}
+
+export type IndexReadStatus = "ok" | "missing" | "stale" | "invalid";
+
+export interface IndexReadResult<T> {
+  status: IndexReadStatus;
+  index: T | null;
 }
 
 export interface TaskContext {

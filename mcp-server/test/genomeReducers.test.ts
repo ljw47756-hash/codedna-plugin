@@ -1,0 +1,595 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { access, mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { canonicalJson, sha256Canonical } from "../src/kernel/canonicalJson.js";
+import {
+  buildExpressionIndex,
+  buildPhenotypeIndex,
+  readExpressionIndex,
+  readPhenotypeIndex
+} from "../src/kernel/indexes.js";
+import { reduceKernelState } from "../src/kernel/reducers.js";
+import type {
+  GeneDraft,
+  KernelIndexPaths,
+  KernelState,
+  LedgerEvent,
+  LedgerHead,
+  MutationCandidate,
+  MutationProposal,
+  Observation,
+  ProjectGene,
+  ProposalAction
+} from "../src/kernel/types.js";
+import { initializedKernelFixture } from "./helpers/kernelFixture.js";
+
+const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
+
+test("observation_recorded enters phenotype but never genotype", async () => {
+  const fixture = new ReducerFixture();
+  fixture.add("project_initialized", {});
+  fixture.add("observation_recorded", {
+    observation: observation("obs-1", "Uses TypeScript")
+  });
+
+  const state = await fixture.reduce();
+
+  assert.equal(state.phenotype.observations.size, 1);
+  assert.equal(state.phenotype.observations.get("obs-1")?.summary, "Uses TypeScript");
+  assert.equal(state.genotype.genes.size, 0);
+});
+
+test("proposal decisions are terminal and retain deterministic lifecycle status", async () => {
+  const fixture = new ReducerFixture();
+  const introduce = proposal("proposal-introduce", "introduce", geneDraft("gene-v1"));
+  fixture.add("mutation_proposed", { proposal: introduce });
+  fixture.add("mutation_accepted", {
+    proposal_id: introduce.proposal_id,
+    proposal_hash: introduce.proposal_hash,
+    gene: projectGene("gene-v1")
+  });
+
+  const rejected = proposal("proposal-rejected", "introduce", geneDraft("gene-unused"));
+  fixture.add("mutation_proposed", { proposal: rejected });
+  fixture.add("mutation_rejected", {
+    proposal_id: rejected.proposal_id,
+    proposal_hash: rejected.proposal_hash
+  });
+
+  const supersede = proposal("proposal-supersede", "supersede", geneDraft("gene-v2"), "gene-v1");
+  fixture.add("mutation_proposed", { proposal: supersede });
+  fixture.add("mutation_superseded", {
+    proposal_id: supersede.proposal_id,
+    proposal_hash: supersede.proposal_hash,
+    target_gene_id: "gene-v1",
+    gene: projectGene("gene-v2")
+  });
+
+  const revoke = proposal("proposal-revoke", "revoke", null, "gene-v2");
+  fixture.add("mutation_proposed", { proposal: revoke });
+  fixture.add("mutation_revoked", {
+    proposal_id: revoke.proposal_id,
+    proposal_hash: revoke.proposal_hash,
+    target_gene_id: "gene-v2"
+  });
+
+  const state = await fixture.reduce();
+
+  assert.equal(state.genotype.proposals.get(introduce.proposal_id)?.status, "accepted");
+  assert.equal(state.genotype.proposals.get(rejected.proposal_id)?.status, "rejected");
+  assert.equal(state.genotype.proposals.get(supersede.proposal_id)?.status, "superseded");
+  assert.equal(state.genotype.proposals.get(revoke.proposal_id)?.status, "revoked");
+  assert.equal(state.genotype.genes.get("gene-v1")?.status, "superseded");
+  assert.equal(state.genotype.genes.get("gene-v2")?.status, "revoked");
+  assert.deepEqual([...state.genotype.decided_proposal_ids].sort(), [
+    introduce.proposal_id,
+    rejected.proposal_id,
+    revoke.proposal_id,
+    supersede.proposal_id
+  ].sort());
+});
+
+test("rejected and accepted proposal IDs reject every repeated decision deterministically", async () => {
+  for (const firstDecision of ["mutation_rejected", "mutation_accepted"] as const) {
+    const fixture = new ReducerFixture();
+    const item = proposal(`proposal-${firstDecision}`, "introduce", geneDraft("gene-terminal"));
+    fixture.add("mutation_proposed", { proposal: item });
+    fixture.add(firstDecision, firstDecision === "mutation_accepted"
+      ? {
+          proposal_id: item.proposal_id,
+          proposal_hash: item.proposal_hash,
+          gene: projectGene("gene-terminal")
+        }
+      : {
+          proposal_id: item.proposal_id,
+          proposal_hash: item.proposal_hash
+        });
+    fixture.add("mutation_rejected", {
+      proposal_id: item.proposal_id,
+      proposal_hash: item.proposal_hash
+    });
+
+    const first = await fixture.reduce().then(() => "resolved", errorMessage);
+    const second = await fixture.reduce().then(() => "resolved", errorMessage);
+
+    assert.match(first, new RegExp(`PROPOSAL_ALREADY_DECIDED:${item.proposal_id}`));
+    assert.equal(second, first);
+  }
+});
+
+test("two-pass erasure retains causal gene state and never reads removed payloads", async () => {
+  const fixture = new ReducerFixture();
+  const first = proposal("proposal-first", "introduce", geneDraft("gene-v1"));
+  fixture.add("mutation_proposed", { proposal: first });
+  fixture.add("mutation_accepted", {
+    proposal_id: first.proposal_id,
+    proposal_hash: first.proposal_hash,
+    gene: projectGene("gene-v1")
+  });
+  const second = proposal("proposal-second", "supersede", geneDraft("gene-v2"), "gene-v1");
+  fixture.add("mutation_proposed", { proposal: second });
+  const removed = fixture.add("mutation_superseded", {
+    proposal_id: second.proposal_id,
+    proposal_hash: second.proposal_hash,
+    target_gene_id: "gene-v1",
+    gene: projectGene("gene-v2")
+  });
+  const erase = proposal("proposal-erase", "erase", null, "gene-v2");
+  fixture.add("mutation_proposed", { proposal: erase });
+  fixture.add("mutation_erased", {
+    proposal_id: erase.proposal_id,
+    proposal_hash: erase.proposal_hash,
+    gene_id: "gene-v2",
+    semantic_key: "testing.gene-v2",
+    erased_payload_hashes: [removed.payload_hash],
+    tombstone: {
+      prior_kind: "hard_constraint",
+      prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+      superseded_gene_ids: ["gene-v1"]
+    }
+  });
+  fixture.removePayload(removed.payload_hash);
+
+  const state = await fixture.reduce();
+
+  assert.equal(fixture.loads.get(removed.payload_hash) ?? 0, 0);
+  assert.equal(state.genotype.genes.get("gene-v1")?.status, "superseded");
+  assert.equal(state.genotype.genes.get("gene-v2")?.status, "erased");
+  assert.equal(state.genotype.proposals.get(erase.proposal_id)?.status, "erased");
+  assert.ok(state.erased_payload_hashes.has(removed.payload_hash));
+});
+
+test("mutation_erased always parses its own retained payload instead of tombstoning itself", async () => {
+  const fixture = new ReducerFixture();
+  const erasureHash = fixture.nextPayloadHash("mutation_erased");
+  fixture.add("mutation_erased", {
+    gene_id: "gene-self",
+    semantic_key: "private.self",
+    erased_payload_hashes: [erasureHash],
+    tombstone: { prior_kind: "preference", prior_scope: { paths: [], modules: [] } }
+  }, erasureHash);
+
+  await assert.rejects(
+    () => fixture.reduce(),
+    /ERASURE_TOMBSTONE_INVALID:tombstone payload cannot erase itself/
+  );
+  assert.equal(fixture.loads.get(erasureHash), 1);
+});
+
+test("legacy_imported creates only lazy observations and candidates", async () => {
+  const fixture = new ReducerFixture();
+  const candidate: MutationCandidate = {
+    ...geneDraft("legacy-candidate"),
+    source: "legacy_import"
+  };
+  fixture.add("legacy_imported", {
+    observations: [observation("legacy-observation", "Legacy TypeScript rule")],
+    mutation_candidates: [candidate]
+  });
+
+  const state = await fixture.reduce();
+
+  assert.equal(state.phenotype.observations.size, 1);
+  assert.equal(state.phenotype.candidates.size, 1);
+  assert.equal(state.genotype.genes.size, 0);
+});
+
+test("unknown and malformed payloads fail in a controlled way without returning partial state", async () => {
+  const malformed = new ReducerFixture();
+  malformed.add("observation_recorded", { observation: observation("valid", "first") });
+  malformed.add("observation_recorded", { observation: null });
+  await assert.rejects(
+    () => malformed.reduce(),
+    /KERNEL_REDUCTION_INVALID:observation_recorded/
+  );
+
+  const unknown = new ReducerFixture();
+  unknown.add("project_initialized", {});
+  unknown.add("future_unknown_event", {});
+  await assert.rejects(
+    () => unknown.reduce(),
+    /KERNEL_REDUCTION_UNKNOWN_EVENT:future_unknown_event/
+  );
+});
+
+test("all no-op audit events are parsed without mutating genotype or phenotype", async () => {
+  const fixture = new ReducerFixture();
+  fixture.add("project_initialized", { marker: "v1" });
+  fixture.add("sensitive_payload_rejected", { classifications: ["credential_assignment"] });
+  fixture.add("ledger_recovered", {
+    quarantined_count: 1,
+    quarantined_files: ["q-file.bin"],
+    quarantined_files_truncated: false,
+    removed_orphan_payload_count: 0,
+    completed_erasure_count: 0
+  });
+
+  const state = await fixture.reduce();
+
+  assert.equal(state.project_id, PROJECT_ID);
+  assert.equal(state.genotype.genes.size, 0);
+  assert.equal(state.phenotype.observations.size, 0);
+});
+
+test("repeating the same event sequence produces an identical normalized state", async () => {
+  const fixture = new ReducerFixture();
+  fixture.add("observation_recorded", { observation: observation("obs-stable", "Stable") });
+  const item = proposal("proposal-stable", "introduce", geneDraft("gene-stable"));
+  fixture.add("mutation_proposed", { proposal: item });
+  fixture.add("mutation_accepted", {
+    proposal_id: item.proposal_id,
+    proposal_hash: item.proposal_hash,
+    gene: projectGene("gene-stable")
+  });
+
+  assert.deepEqual(normalizeState(await fixture.reduce()), normalizeState(await fixture.reduce()));
+});
+
+test("an accepted payload cannot pre-embed its own payload hash", async () => {
+  const fixture = new ReducerFixture();
+  const item = proposal("proposal-self-hash", "introduce", geneDraft("gene-self-hash"));
+  fixture.add("mutation_proposed", { proposal: item });
+  const acceptanceHash = fixture.nextPayloadHash("mutation_accepted");
+  const gene = projectGene("gene-self-hash");
+  gene.lineage.payload_hashes.push(acceptanceHash);
+  fixture.add("mutation_accepted", {
+    proposal_id: item.proposal_id,
+    proposal_hash: item.proposal_hash,
+    gene
+  }, acceptanceHash);
+
+  await assert.rejects(
+    () => fixture.reduce(),
+    /ACCEPTED_PAYLOAD_SELF_REFERENCE/
+  );
+});
+
+test("index reads return missing, stale, or invalid and perform zero writes", async () => {
+  const fixture = await initializedKernelFixture();
+  const paths: KernelIndexPaths = { project_storage_root: fixture.storage_root };
+  const expressionPath = join(fixture.storage_root, "indexes", "expression-v1.json");
+  try {
+    assert.deepEqual(await readExpressionIndex(paths, "head-new"), {
+      status: "missing",
+      index: null
+    });
+    assert.deepEqual(await readPhenotypeIndex(paths, "head-new"), {
+      status: "missing",
+      index: null
+    });
+    await assert.rejects(() => access(fixture.storage_root), { code: "ENOENT" });
+
+    await mkdir(join(fixture.storage_root, "indexes"), { recursive: true });
+    await writeFile(expressionPath, `${canonicalJson({
+      schema_version: "kernel.v1",
+      project_id: PROJECT_ID,
+      source_head_hash: "head-old",
+      genes: []
+    })}\n`, "utf8");
+    const beforeStale = await fixture.storage_digest();
+    assert.deepEqual(await readExpressionIndex(paths, "head-new"), {
+      status: "stale",
+      index: null
+    });
+    assert.equal(await fixture.storage_digest(), beforeStale);
+
+    await writeFile(expressionPath, "{broken\n", "utf8");
+    const beforeInvalid = await fixture.storage_digest();
+    assert.deepEqual(await readExpressionIndex(paths, "head-new"), {
+      status: "invalid",
+      index: null
+    });
+    assert.equal(await fixture.storage_digest(), beforeInvalid);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("indexes contain matching metadata and hashes but never gene statements", async () => {
+  const fixture = new ReducerFixture();
+  fixture.add("observation_recorded", { observation: observation("obs-index", "Index evidence") });
+  const item = proposal("proposal-index", "introduce", geneDraft("gene-index"));
+  const proposed = fixture.add("mutation_proposed", { proposal: item });
+  const acceptance = fixture.add("mutation_accepted", {
+    proposal_id: item.proposal_id,
+    proposal_hash: item.proposal_hash,
+    gene: projectGene("gene-index")
+  });
+  const state = await fixture.reduce();
+  const head = ledgerHead(fixture.events.at(-1) as LedgerEvent);
+
+  const expression = buildExpressionIndex(state, head);
+  const phenotype = buildPhenotypeIndex(state, head);
+  const record = expression.genes[0];
+  const acceptedGene = state.genotype.genes.get("gene-index") as ProjectGene;
+
+  assert.equal(record.payload_hash, acceptance.payload_hash);
+  assert.deepEqual(acceptedGene.lineage.payload_hashes, [
+    proposed.payload_hash,
+    acceptance.payload_hash
+  ]);
+  assert.equal(record.constraint_hash, sha256Canonical({
+    kind: acceptedGene.kind,
+    statement: acceptedGene.statement,
+    scope: acceptedGene.scope,
+    expression_predicates: acceptedGene.expression_predicates,
+    regulates: acceptedGene.regulates
+  }));
+  assert.equal(Object.hasOwn(record, "statement"), false);
+  assert.equal(canonicalJson(expression).includes(acceptedGene.statement), false);
+  assert.deepEqual(phenotype.observations, [{
+    observation_id: "obs-index",
+    fact_type: "project_fact",
+    paths: ["src/index.ts"],
+    git_anchor: null
+  }]);
+});
+
+test("post-commit index failure reports degradation while preserving the committed head", async () => {
+  const fixture = await initializedKernelFixture({ index_fail_once: true });
+  try {
+    const first = await fixture.ledger().append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+
+    assert.equal(first.post_commit_degraded, true);
+    assert.deepEqual(await fixture.ledger().readHead(), first.head);
+    assert.deepEqual(await fixture.ledger().readCommittedEvents(), [first.event]);
+
+    const second = await fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { observation: observation("obs-rebuild", "Rebuild indexes") },
+      expected_head: first.head.event_hash,
+      git_anchor: null
+    });
+    assert.equal(second.post_commit_degraded, false);
+    assert.equal((await readExpressionIndex({ project_storage_root: fixture.storage_root }, second.head.event_hash)).status, "ok");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a recovery-only commit maintains indexes without replaying caller data", async () => {
+  const fixture = await initializedKernelFixture({ fail_once: "after_payload_sync" });
+  try {
+    await assert.rejects(() => fixture.ledger().append({
+      event_type: "project_initialized",
+      payload: { orphan: true },
+      expected_head: null,
+      git_anchor: null
+    }), /INJECTED_FAILURE:after_payload_sync/);
+    fixture.clear_failpoint();
+
+    let callerEvaluations = 0;
+    await assert.rejects(() => fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: () => {
+        callerEvaluations += 1;
+        throw new Error("caller payload failed");
+      },
+      expected_head: null,
+      git_anchor: null
+    }), /LEDGER_RETRY_REQUIRED/);
+
+    const head = await fixture.ledger().readHead() as LedgerHead;
+    assert.equal(callerEvaluations, 1);
+    assert.deepEqual(
+      (await fixture.ledger().readCommittedEvents()).map((event) => event.event_type),
+      ["ledger_recovered"]
+    );
+    assert.equal((await readExpressionIndex({ project_storage_root: fixture.storage_root }, head.event_hash)).status, "ok");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("after_head_commit cannot replay caller data and a later explicit write rebuilds indexes", async () => {
+  const fixture = await initializedKernelFixture({ fail_once: "after_head_commit" });
+  try {
+    const committedError = await fixture.ledger().append({
+      event_type: "project_initialized",
+      payload: { marker: "once" },
+      expected_head: null,
+      git_anchor: null
+    }).then(() => undefined, (error: unknown) => error);
+    const committedHead = errorHead(committedError) as LedgerHead;
+    assert.equal(errorCommitted(committedError), true);
+    assert.equal((await readExpressionIndex({ project_storage_root: fixture.storage_root }, committedHead.event_hash)).status, "missing");
+
+    let staleRetryEvaluations = 0;
+    await assert.rejects(() => fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: () => {
+        staleRetryEvaluations += 1;
+        return { observation: observation("unsafe", "Must not run") };
+      },
+      expected_head: null,
+      git_anchor: null
+    }), /STALE_LEDGER_HEAD/);
+    assert.equal(staleRetryEvaluations, 0);
+
+    fixture.clear_failpoint();
+    const rebuilt = await fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { observation: observation("fresh", "Fresh explicit write") },
+      expected_head: committedHead.event_hash,
+      git_anchor: null
+    });
+    assert.equal((await readExpressionIndex({ project_storage_root: fixture.storage_root }, rebuilt.head.event_hash)).status, "ok");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+class ReducerFixture {
+  readonly events: LedgerEvent[] = [];
+  readonly loads = new Map<string, number>();
+  private readonly payloads = new Map<string, unknown>();
+
+  add(eventType: string, payload: unknown, fixedPayloadHash?: string): LedgerEvent {
+    const sequence = this.events.length + 1;
+    const payloadHash = fixedPayloadHash ?? this.nextPayloadHash(eventType);
+    const previous = this.events.at(-1) ?? null;
+    const event: LedgerEvent = {
+      event_id: eventId(sequence),
+      sequence,
+      event_type: eventType,
+      project_id: PROJECT_ID,
+      previous_event_hash: previous?.event_hash ?? null,
+      payload_hash: payloadHash,
+      git_anchor: null,
+      recorded_at: `2026-07-16T00:00:${String(sequence).padStart(2, "0")}.000Z`,
+      schema_version: "kernel.v1",
+      event_hash: hash(`event:${sequence}:${eventType}`)
+    };
+    this.events.push(event);
+    this.payloads.set(payloadHash, payload);
+    return event;
+  }
+
+  nextPayloadHash(eventType: string): string {
+    return hash(`payload:${this.events.length + 1}:${eventType}`);
+  }
+
+  removePayload(payloadHash: string): void {
+    this.payloads.delete(payloadHash);
+  }
+
+  reduce(): Promise<KernelState> {
+    return reduceKernelState(this.events, async (payloadHash) => {
+      this.loads.set(payloadHash, (this.loads.get(payloadHash) ?? 0) + 1);
+      if (!this.payloads.has(payloadHash)) throw new Error(`PAYLOAD_NOT_FOUND:${payloadHash}`);
+      return this.payloads.get(payloadHash);
+    });
+  }
+}
+
+function observation(id: string, summary: string): Observation {
+  return {
+    observation_id: id,
+    fact_type: "project_fact",
+    summary,
+    paths: ["src/index.ts"],
+    evidence_refs: [],
+    git_anchor: null,
+    created_event_id: "source-event"
+  };
+}
+
+function geneDraft(id: string): GeneDraft {
+  return {
+    gene_id: id,
+    semantic_key: `testing.${id}`,
+    kind: "hard_constraint",
+    statement: `Preserve ${id}`,
+    scope: { paths: ["src/**"], modules: ["kernel"] },
+    expression_predicates: { task_kinds: ["implementation"], operations: ["edit"] },
+    regulates: ["testing", "api"],
+    relationships: [],
+    evidence_refs: ["obs-1"],
+    git_anchor: null
+  };
+}
+
+function projectGene(id: string): ProjectGene {
+  const { relationships, ...draft } = geneDraft(id);
+  return {
+    ...draft,
+    authority: {
+      type: "explicit_user",
+      actor_ref: "project-owner",
+      confirmation_ref: "confirmation-1"
+    },
+    status: "active",
+    lineage: { parent_gene_ids: [], relationships, payload_hashes: [] },
+    created_event_id: "decision-event"
+  };
+}
+
+function proposal(
+  id: string,
+  action: ProposalAction,
+  candidateGene: GeneDraft | null,
+  targetGeneId: string | null = null
+): MutationProposal {
+  return {
+    proposal_id: id,
+    proposal_hash: hash(`proposal:${id}`),
+    project_id: PROJECT_ID,
+    expected_head: hash(`expected:${id}`),
+    action,
+    semantic_key: candidateGene?.semantic_key ?? `testing.${targetGeneId ?? id}`,
+    candidate_gene: candidateGene,
+    target_gene_id: targetGeneId,
+    relationships: candidateGene?.relationships ?? [],
+    evidence_refs: candidateGene?.evidence_refs ?? [],
+    git_anchor: null,
+    created_event_id: "proposal-event"
+  };
+}
+
+function ledgerHead(event: LedgerEvent): LedgerHead {
+  return {
+    sequence: event.sequence,
+    event_id: event.event_id,
+    event_hash: event.event_hash,
+    segment: "events-000001.jsonl"
+  };
+}
+
+function normalizeState(state: KernelState): unknown {
+  return {
+    project_id: state.project_id,
+    genes: [...state.genotype.genes.entries()],
+    proposals: [...state.genotype.proposals.entries()],
+    decided: [...state.genotype.decided_proposal_ids],
+    observations: [...state.phenotype.observations.entries()],
+    candidates: [...state.phenotype.candidates.entries()],
+    erased: [...state.erased_payload_hashes]
+  };
+}
+
+function hash(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function eventId(sequence: number): string {
+  return `00000000-0000-4000-8000-${String(sequence).padStart(12, "0")}`;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function errorCommitted(error: unknown): unknown {
+  return error instanceof Error && "committed" in error ? error.committed : undefined;
+}
+
+function errorHead(error: unknown): unknown {
+  return error instanceof Error && "current_head" in error ? error.current_head : undefined;
+}
