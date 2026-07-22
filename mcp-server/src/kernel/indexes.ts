@@ -4,6 +4,7 @@ import {
   mkdir,
   open,
   readFile,
+  realpath,
   rename,
   rm
 } from "node:fs/promises";
@@ -118,7 +119,8 @@ export async function readExpressionIndex(
   expectedHead: string
 ): Promise<IndexReadResult<ExpressionIndex>> {
   return readIndex(
-    indexPath(paths, EXPRESSION_INDEX_FILENAME),
+    resolve(paths.project_storage_root),
+    EXPRESSION_INDEX_FILENAME,
     expectedHead,
     parseExpressionIndex
   );
@@ -129,7 +131,8 @@ export async function readPhenotypeIndex(
   expectedHead: string
 ): Promise<IndexReadResult<PhenotypeIndex>> {
   return readIndex(
-    indexPath(paths, PHENOTYPE_INDEX_FILENAME),
+    resolve(paths.project_storage_root),
+    PHENOTYPE_INDEX_FILENAME,
     expectedHead,
     parsePhenotypeIndex
   );
@@ -157,11 +160,11 @@ export async function writeIndexesAtomically(
     }
   ];
 
-  await operations.mkdir(root);
-  await operations.mkdir(directory);
   const temporaries: string[] = [];
   try {
+    await ensureSafeIndexParent(root, directory, operations);
     for (const publication of publications) {
+      await assertSafeIndexParent(root, directory);
       const temporary = containedPath(
         root,
         "indexes",
@@ -171,19 +174,26 @@ export async function writeIndexesAtomically(
       await writeSynced(temporary, publication.bytes, operations);
     }
     for (let index = 0; index < publications.length; index += 1) {
+      await assertSafeIndexParent(root, directory);
+      await assertReplaceableIndexTarget(publications[index].target);
       await retryWindowsOperation(() => operations.rename(
         temporaries[index],
         publications[index].target
       ));
       temporaries[index] = "";
+      await assertSafeIndexParent(root, directory);
+      await assertRegularIndexFile(publications[index].target);
     }
+    await assertSafeIndexParent(root, directory);
     await operations.sync_directory(directory);
+    await assertSafeIndexParent(root, directory);
     await operations.sync_directory(root);
   } catch (error) {
     const cleanupErrors: unknown[] = [];
     for (const temporary of temporaries) {
       if (!temporary) continue;
       try {
+        await assertSafeIndexParent(root, directory);
         await retryWindowsOperation(() => operations.rm(temporary, { force: true }));
       } catch (cleanupError) {
         cleanupErrors.push(cleanupError);
@@ -199,16 +209,30 @@ export async function writeIndexesAtomically(
 }
 
 async function readIndex<T>(
-  path: string,
+  root: string,
+  filename: string,
   expectedHead: string,
   parse: (value: unknown) => T & { source_head_hash: string }
 ): Promise<IndexReadResult<T>> {
+  const directory = containedPath(root, "indexes");
+  const parentStatus = await inspectIndexParent(root, directory);
+  if (parentStatus !== "ok") {
+    return { status: parentStatus, index: null };
+  }
+  const path = containedPath(root, "indexes", filename);
   try {
     const metadata = await lstat(path);
     if (!metadata.isFile() || metadata.isSymbolicLink()) {
       return { status: "invalid", index: null };
     }
     const raw = await readFile(path, "utf8");
+    if (await inspectIndexParent(root, directory) !== "ok") {
+      return { status: "invalid", index: null };
+    }
+    const afterRead = await lstat(path);
+    if (!afterRead.isFile() || afterRead.isSymbolicLink()) {
+      return { status: "invalid", index: null };
+    }
     const parsed = parse(JSON.parse(raw));
     if (raw !== `${canonicalJson(parsed)}\n`) return { status: "invalid", index: null };
     if (parsed.source_head_hash !== expectedHead) return { status: "stale", index: null };
@@ -217,6 +241,83 @@ async function readIndex<T>(
     return isNodeError(error, "ENOENT")
       ? { status: "missing", index: null }
       : { status: "invalid", index: null };
+  }
+}
+
+async function ensureSafeIndexParent(
+  root: string,
+  directory: string,
+  operations: IndexFileOperations
+): Promise<void> {
+  await ensurePlainDirectory(root, "project storage root", operations);
+  await assertPlainDirectory(root, "project storage root");
+  await ensurePlainDirectory(directory, "kernel indexes directory", operations);
+  await assertSafeIndexParent(root, directory);
+}
+
+async function ensurePlainDirectory(
+  path: string,
+  label: string,
+  operations: IndexFileOperations
+): Promise<void> {
+  try {
+    await assertPlainDirectory(path, label);
+    return;
+  } catch (error) {
+    if (!isNodeError(error, "ENOENT")) throw error;
+  }
+  await operations.mkdir(path);
+  await assertPlainDirectory(path, label);
+}
+
+async function assertSafeIndexParent(root: string, directory: string): Promise<void> {
+  await assertPlainDirectory(root, "project storage root");
+  await assertPlainDirectory(directory, "kernel indexes directory");
+  const [actualRoot, actualDirectory] = await Promise.all([
+    realpath(root),
+    realpath(directory)
+  ]);
+  const relativeDirectory = relative(actualRoot, actualDirectory);
+  const normalizedDirectory = process.platform === "win32"
+    ? relativeDirectory.toLowerCase()
+    : relativeDirectory;
+  if (normalizedDirectory !== "indexes") {
+    throw new Error("Kernel indexes directory escapes the real project storage root.");
+  }
+}
+
+async function inspectIndexParent(
+  root: string,
+  directory: string
+): Promise<"ok" | "missing" | "invalid"> {
+  try {
+    await assertSafeIndexParent(root, directory);
+    return "ok";
+  } catch (error) {
+    return isNodeError(error, "ENOENT") ? "missing" : "invalid";
+  }
+}
+
+async function assertPlainDirectory(path: string, label: string): Promise<void> {
+  const metadata = await lstat(path);
+  if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
+    throw new Error(`${label} must be a plain directory.`);
+  }
+}
+
+async function assertReplaceableIndexTarget(path: string): Promise<void> {
+  try {
+    await assertRegularIndexFile(path);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return;
+    throw error;
+  }
+}
+
+async function assertRegularIndexFile(path: string): Promise<void> {
+  const metadata = await lstat(path);
+  if (!metadata.isFile() || metadata.isSymbolicLink()) {
+    throw new Error("Kernel index target must be a regular file.");
   }
 }
 
@@ -406,10 +507,6 @@ function compareGeneRecords(left: GeneIndexRecord, right: GeneIndexRecord): numb
 
 function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function indexPath(paths: KernelIndexPaths, filename: string): string {
-  return containedPath(resolve(paths.project_storage_root), "indexes", filename);
 }
 
 function containedPath(root: string, ...parts: string[]): string {

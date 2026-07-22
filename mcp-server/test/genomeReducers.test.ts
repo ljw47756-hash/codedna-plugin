@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { access, mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { canonicalJson, sha256Canonical } from "../src/kernel/canonicalJson.js";
+import { MAX_ARRAY_ITEMS } from "../src/kernel/constants.js";
 import {
   buildExpressionIndex,
   buildPhenotypeIndex,
   readExpressionIndex,
-  readPhenotypeIndex
+  readPhenotypeIndex,
+  writeIndexesAtomically
 } from "../src/kernel/indexes.js";
 import { reduceKernelState } from "../src/kernel/reducers.js";
 import type {
@@ -119,6 +121,174 @@ test("rejected and accepted proposal IDs reject every repeated decision determin
   }
 });
 
+test("mutation_erased requires an erase proposal binding", async () => {
+  const fixture = new ReducerFixture();
+  fixture.add("mutation_erased", {
+    gene_id: "gene-unbound",
+    semantic_key: "testing.gene-unbound",
+    erased_payload_hashes: [hash("unbound-erasure-target")],
+    tombstone: { prior_kind: "preference", prior_scope: { paths: [], modules: [] } }
+  });
+
+  await assert.rejects(
+    () => fixture.reduce(),
+    /erasure proposal_id must be a nonempty string/
+  );
+});
+
+test("mutation_erased rejects either half of a proposal binding", async () => {
+  for (const payload of [
+    { proposal_id: "proposal-half", proposal_hash: undefined },
+    { proposal_id: undefined, proposal_hash: hash("proposal-half") }
+  ]) {
+    const fixture = new ReducerFixture();
+    fixture.add("mutation_erased", {
+      ...payload,
+      gene_id: "gene-half",
+      semantic_key: "testing.gene-half",
+      erased_payload_hashes: [hash(`half-${String(payload.proposal_id)}`)],
+      tombstone: { prior_kind: "preference", prior_scope: { paths: [], modules: [] } }
+    });
+
+    await assert.rejects(() => fixture.reduce(), /proposal_(?:id|hash) must be a nonempty string/);
+  }
+});
+
+test("mutation_erased rejects a mismatched proposal hash", async () => {
+  const fixture = new ReducerFixture();
+  const erase = addEraseProposal(fixture, "gene-erase-hash");
+  fixture.add("mutation_erased", erasurePayload(erase, {
+    proposal_hash: hash("wrong-erase-proposal")
+  }));
+
+  await assert.rejects(() => fixture.reduce(), /PROPOSAL_HASH_MISMATCH/);
+});
+
+test("mutation_erased binds the proposal target to the payload gene", async () => {
+  const fixture = new ReducerFixture();
+  const erase = addEraseProposal(fixture, "gene-erase-target");
+  fixture.add("mutation_erased", erasurePayload(erase, {
+    gene_id: "gene-other-target"
+  }));
+
+  await assert.rejects(() => fixture.reduce(), /PROPOSAL_TARGET_MISMATCH/);
+});
+
+test("mutation_erased binds the proposal and tombstone semantic key", async () => {
+  const fixture = new ReducerFixture();
+  const erase = addEraseProposal(fixture, "gene-erase-semantic");
+  fixture.add("mutation_erased", erasurePayload(erase, {
+    semantic_key: "testing.wrong-semantic-key"
+  }));
+
+  await assert.rejects(() => fixture.reduce(), /PROPOSAL_SEMANTIC_KEY_MISMATCH/);
+});
+
+test("mutation_erased rejects a repeated decision", async () => {
+  const fixture = new ReducerFixture();
+  const erase = addEraseProposal(fixture, "gene-erase-repeat");
+  fixture.add("mutation_erased", erasurePayload(erase, {
+    erased_payload_hashes: [hash("erase-repeat-first")]
+  }));
+  fixture.add("mutation_erased", erasurePayload(erase, {
+    erased_payload_hashes: [hash("erase-repeat-second")]
+  }));
+
+  await assert.rejects(() => fixture.reduce(), /PROPOSAL_ALREADY_DECIDED/);
+});
+
+for (const [name, erasedPayloadHashes, expected] of [
+  ["non-hash", ["not-a-hash"], /erased payload hash is invalid/],
+  ["uppercase hash", [hash("uppercase-erasure").toUpperCase()], /erased payload hash is invalid/],
+  ["duplicate hash", [hash("duplicate-erasure"), hash("duplicate-erasure")], /unique/],
+  [
+    "over-limit array",
+    Array.from({ length: MAX_ARRAY_ITEMS + 1 }, (_, index) => hash(`erasure-${index}`)),
+    new RegExp(`must contain 1-${MAX_ARRAY_ITEMS} hashes`)
+  ]
+] as const) {
+  test(`mutation_erased rejects ${name} input`, async () => {
+    const fixture = new ReducerFixture();
+    fixture.add("mutation_erased", {
+      erased_payload_hashes: erasedPayloadHashes,
+      tombstone: { prior_kind: "preference", prior_scope: { paths: [], modules: [] } }
+    });
+
+    await assert.rejects(() => fixture.reduce(), expected);
+  });
+}
+
+for (const [decision, change, mutate] of [
+  [
+    "mutation_accepted",
+    "statement",
+    (gene: ProjectGene) => { gene.statement = "Decision payload rewrite"; }
+  ],
+  [
+    "mutation_accepted",
+    "nested predicate",
+    (gene: ProjectGene) => { gene.expression_predicates.operations.push("delete"); }
+  ],
+  [
+    "mutation_superseded",
+    "statement",
+    (gene: ProjectGene) => { gene.statement = "Superseding payload rewrite"; }
+  ],
+  [
+    "mutation_superseded",
+    "nested relationship",
+    (gene: ProjectGene) => {
+      gene.lineage.relationships.push({ gene_id: "gene-foreign", type: "conflicts_with" });
+    }
+  ]
+] as const) {
+  test(`${decision} rejects a candidate ${change} rewrite`, async () => {
+    const fixture = new ReducerFixture();
+    if (decision === "mutation_accepted") {
+      const candidate = geneDraft("gene-immutable-accept");
+      const item = proposal("proposal-immutable-accept", "introduce", candidate);
+      const gene = projectGene(candidate.gene_id);
+      mutate(gene);
+      fixture.add("mutation_proposed", { proposal: item });
+      fixture.add(decision, {
+        proposal_id: item.proposal_id,
+        proposal_hash: item.proposal_hash,
+        gene
+      });
+    } else {
+      const first = proposal(
+        "proposal-immutable-base",
+        "introduce",
+        geneDraft("gene-immutable-base")
+      );
+      fixture.add("mutation_proposed", { proposal: first });
+      fixture.add("mutation_accepted", {
+        proposal_id: first.proposal_id,
+        proposal_hash: first.proposal_hash,
+        gene: projectGene("gene-immutable-base")
+      });
+      const candidate = geneDraft("gene-immutable-successor");
+      const item = proposal(
+        "proposal-immutable-supersede",
+        "supersede",
+        candidate,
+        "gene-immutable-base"
+      );
+      const gene = projectGene(candidate.gene_id);
+      mutate(gene);
+      fixture.add("mutation_proposed", { proposal: item });
+      fixture.add(decision, {
+        proposal_id: item.proposal_id,
+        proposal_hash: item.proposal_hash,
+        target_gene_id: "gene-immutable-base",
+        gene
+      });
+    }
+
+    await assert.rejects(() => fixture.reduce(), /PROPOSAL_CANDIDATE_MISMATCH/);
+  });
+}
+
 test("two-pass erasure retains causal gene state and never reads removed payloads", async () => {
   const fixture = new ReducerFixture();
   const first = proposal("proposal-first", "introduce", geneDraft("gene-v1"));
@@ -165,6 +335,8 @@ test("mutation_erased always parses its own retained payload instead of tombston
   const fixture = new ReducerFixture();
   const erasureHash = fixture.nextPayloadHash("mutation_erased");
   fixture.add("mutation_erased", {
+    proposal_id: "proposal-self-erasure",
+    proposal_hash: hash("proposal-self-erasure"),
     gene_id: "gene-self",
     semantic_key: "private.self",
     erased_payload_hashes: [erasureHash],
@@ -307,6 +479,44 @@ test("index reads return missing, stale, or invalid and perform zero writes", as
   }
 });
 
+test("index readers and writers reject a Windows junction parent without touching its target", {
+  skip: process.platform !== "win32"
+}, async () => {
+  const fixture = await initializedKernelFixture();
+  const outside = join(fixture.workspace_root, "outside-indexes");
+  const indexParent = join(fixture.storage_root, "indexes");
+  const outsideExpression = join(outside, "expression-v1.json");
+  const outsidePhenotype = join(outside, "phenotype-v1.json");
+  try {
+    await mkdir(fixture.storage_root, { recursive: true });
+    await mkdir(outside);
+    await writeFile(outsideExpression, "outside-expression\n", "utf8");
+    await writeFile(outsidePhenotype, "outside-phenotype\n", "utf8");
+    await symlink(outside, indexParent, "junction");
+    const before = await Promise.all([readFile(outsideExpression), readFile(outsidePhenotype)]);
+
+    assert.equal((await readExpressionIndex(fixture.paths(), hash("junction-head"))).status, "invalid");
+    assert.equal((await readPhenotypeIndex(fixture.paths(), hash("junction-head"))).status, "invalid");
+    const afterRead = await Promise.all([readFile(outsideExpression), readFile(outsidePhenotype)]);
+    assert.deepEqual(afterRead, before);
+
+    const reducer = new ReducerFixture();
+    const initialized = reducer.add("project_initialized", {});
+    const state = await reducer.reduce();
+    const writeError = await writeIndexesAtomically(
+      fixture.paths(),
+      state,
+      ledgerHead(initialized)
+    ).then(() => null, (error: unknown) => error);
+    const afterWrite = await Promise.all([readFile(outsideExpression), readFile(outsidePhenotype)]);
+
+    assert.deepEqual(afterWrite, before);
+    assert.ok(writeError instanceof Error);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("indexes contain matching metadata and hashes but never gene statements", async () => {
   const fixture = new ReducerFixture();
   fixture.add("observation_recorded", { observation: observation("obs-index", "Index evidence") });
@@ -348,7 +558,7 @@ test("indexes contain matching metadata and hashes but never gene statements", a
 });
 
 test("post-commit index failure reports degradation while preserving the committed head", async () => {
-  const fixture = await initializedKernelFixture({ index_fail_once: true });
+  const fixture = await initializedKernelFixture({ index_rename_fail_once: 1 });
   try {
     const first = await fixture.ledger().append({
       event_type: "project_initialized",
@@ -369,6 +579,50 @@ test("post-commit index failure reports degradation while preserving the committ
     });
     assert.equal(second.post_commit_degraded, false);
     assert.equal((await readExpressionIndex({ project_storage_root: fixture.storage_root }, second.head.event_hash)).status, "ok");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a second index rename failure exposes one current and one stale index until an explicit write", async () => {
+  const fixture = await initializedKernelFixture();
+  try {
+    const first = await fixture.ledger().append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
+      git_anchor: null
+    });
+    fixture.fail_index_rename_once(2);
+
+    const degraded = await fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { observation: observation("obs-partial-publish", "Partial index publish") },
+      expected_head: first.head.event_hash,
+      git_anchor: null
+    });
+
+    assert.equal(degraded.post_commit_degraded, true);
+    assert.deepEqual(await fixture.ledger().readHead(), degraded.head);
+    assert.equal((await fixture.ledger().readCommittedEvents()).length, 2);
+    assert.equal((await readExpressionIndex(fixture.paths(), degraded.head.event_hash)).status, "ok");
+    assert.equal((await readPhenotypeIndex(fixture.paths(), degraded.head.event_hash)).status, "stale");
+
+    const rebuilt = await fixture.ledger().append({
+      event_type: "observation_recorded",
+      payload: { observation: observation("obs-rebuild-both", "Rebuild both indexes") },
+      expected_head: degraded.head.event_hash,
+      git_anchor: null
+    });
+
+    assert.equal(rebuilt.post_commit_degraded, false);
+    const expression = await readExpressionIndex(fixture.paths(), rebuilt.head.event_hash);
+    const phenotype = await readPhenotypeIndex(fixture.paths(), rebuilt.head.event_hash);
+    assert.equal(expression.status, "ok");
+    assert.equal(phenotype.status, "ok");
+    assert.equal(expression.index?.source_head_hash, rebuilt.head.event_hash);
+    assert.equal(phenotype.index?.source_head_hash, rebuilt.head.event_hash);
+    assert.equal((await fixture.ledger().readCommittedEvents()).length, 3);
   } finally {
     await fixture.cleanup();
   }
@@ -550,6 +804,38 @@ function proposal(
     evidence_refs: candidateGene?.evidence_refs ?? [],
     git_anchor: null,
     created_event_id: "proposal-event"
+  };
+}
+
+function addEraseProposal(fixture: ReducerFixture, geneId: string): MutationProposal {
+  const introduce = proposal(`proposal-introduce-${geneId}`, "introduce", geneDraft(geneId));
+  fixture.add("mutation_proposed", { proposal: introduce });
+  fixture.add("mutation_accepted", {
+    proposal_id: introduce.proposal_id,
+    proposal_hash: introduce.proposal_hash,
+    gene: projectGene(geneId)
+  });
+  const erase = proposal(`proposal-erase-${geneId}`, "erase", null, geneId);
+  fixture.add("mutation_proposed", { proposal: erase });
+  return erase;
+}
+
+function erasurePayload(
+  item: MutationProposal,
+  overrides: Record<string, unknown> = {}
+): Record<string, unknown> {
+  return {
+    proposal_id: item.proposal_id,
+    proposal_hash: item.proposal_hash,
+    gene_id: item.target_gene_id,
+    semantic_key: item.semantic_key,
+    erased_payload_hashes: [hash(`erasure-target:${item.proposal_id}`)],
+    tombstone: {
+      prior_kind: "hard_constraint",
+      prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+      superseded_gene_ids: []
+    },
+    ...overrides
   };
 }
 

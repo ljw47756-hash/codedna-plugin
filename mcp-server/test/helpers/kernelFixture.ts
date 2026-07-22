@@ -46,6 +46,7 @@ export interface InitializedKernelFixture extends KernelFixture {
   storage_root: string;
   ledger: () => LedgerStore;
   clear_failpoint: () => void;
+  fail_index_rename_once: (ordinal: 1 | 2) => void;
   seed_one_event: () => Promise<AppendEventResult>;
   append_raw_ledger_text: (text: string, segment?: string) => Promise<void>;
   write_raw_ledger_segment: (segment: string, text: string) => Promise<void>;
@@ -83,7 +84,7 @@ export async function initializedKernelFixture(options: {
   project_id?: string;
   now?: string;
   fail_once?: LedgerFailpoint;
-  index_fail_once?: boolean;
+  index_rename_fail_once?: 1 | 2;
 } = {}): Promise<InitializedKernelFixture> {
   const fixture = await createKernelFixture();
   const agentsContent = options.agents_content === undefined
@@ -104,15 +105,20 @@ export async function initializedKernelFixture(options: {
     }, deps);
     const storageRoot = projectStorageRoot(fixture.data_root, marker.project_id);
     let pendingFailpoint = options.fail_once ?? null;
-    let pendingIndexFailure = options.index_fail_once ?? false;
+    let pendingIndexFailure = options.index_rename_fail_once ?? null;
+    let indexRenameAttempt = 0;
     const createLedger = (withFailpoint = true): LedgerStore => new LedgerStore({
       project_storage_root: storageRoot,
       project_id: marker.project_id,
       index_file_operations: {
         rename: async (source, target) => {
-          if (pendingIndexFailure) {
-            pendingIndexFailure = false;
-            throw new Error("INJECTED_INDEX_FAILURE");
+          if (pendingIndexFailure !== null) {
+            indexRenameAttempt += 1;
+            if (indexRenameAttempt === pendingIndexFailure) {
+              pendingIndexFailure = null;
+              indexRenameAttempt = 0;
+              throw new Error("INJECTED_INDEX_FAILURE");
+            }
           }
           await rename(source, target);
         }
@@ -135,6 +141,10 @@ export async function initializedKernelFixture(options: {
       ledger: () => createLedger(),
       clear_failpoint: () => {
         pendingFailpoint = null;
+      },
+      fail_index_rename_once: (ordinal) => {
+        pendingIndexFailure = ordinal;
+        indexRenameAttempt = 0;
       },
       seed_one_event: async () => {
         const store = createLedger(false);
