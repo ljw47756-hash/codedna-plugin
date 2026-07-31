@@ -14,6 +14,7 @@ import {
 } from "../src/kernel/indexes.js";
 import { reduceKernelState } from "../src/kernel/reducers.js";
 import type {
+  DecisionLifecycleBinding,
   GeneDraft,
   KernelIndexPaths,
   KernelState,
@@ -300,12 +301,12 @@ test("two-pass erasure retains causal gene state and never reads removed payload
   });
   const second = proposal("proposal-second", "supersede", geneDraft("gene-v2"), "gene-v1");
   fixture.add("mutation_proposed", { proposal: second });
-  const removed = fixture.add("mutation_superseded", {
+  const removed = bindDecisionEvent(fixture.add("mutation_superseded", {
     proposal_id: second.proposal_id,
     proposal_hash: second.proposal_hash,
     target_gene_id: "gene-v1",
     gene: projectGene("gene-v2")
-  });
+  }), second, "superseded");
   const erase = proposal("proposal-erase", "erase", null, "gene-v2");
   fixture.add("mutation_proposed", { proposal: erase });
   fixture.add("mutation_erased", {
@@ -401,7 +402,11 @@ for (const lifecycle of [
       ...(decisionGene ? { gene: decisionGene } : {}),
       private_note: privateMarker
     };
-    const decision = fixture.add(lifecycle.event_type, decisionPayload);
+    const decision = bindDecisionEvent(
+      fixture.add(lifecycle.event_type, decisionPayload),
+      item,
+      lifecycle.outcome
+    );
 
     const erasedGeneId = lifecycle.action === "supersede" ? geneId : (targetGeneId ?? geneId);
     const erase = proposal(
@@ -465,11 +470,11 @@ test("erased decision terminal metadata cannot contradict the authoritative even
     const fixture = new ReducerFixture();
     const item = proposal("proposal-terminal-graph", "introduce", geneDraft("gene-terminal-graph"));
     fixture.add("mutation_proposed", { proposal: item });
-    const decision = fixture.add("mutation_accepted", {
+    const decision = bindDecisionEvent(fixture.add("mutation_accepted", {
       proposal_id: item.proposal_id,
       proposal_hash: item.proposal_hash,
       gene: projectGene("gene-terminal-graph")
-    });
+    }), item, "accepted");
     const erase = proposal(
       "proposal-erase-terminal-graph",
       "erase",
@@ -507,14 +512,221 @@ test("erased decision terminal metadata cannot contradict the authoritative even
   }
 });
 
-test("erased decision terminal metadata is bounded", async () => {
+test("an erased decision cannot terminalize another same-action same-target proposal", async () => {
+  const fixture = await initializedKernelFixture();
+  const ledger = fixture.ledger();
+  try {
+    const sharedGeneId = "gene-chain-bound";
+    const first = proposal(
+      "proposal-chain-bound-a",
+      "introduce",
+      geneDraft(sharedGeneId)
+    );
+    const second = proposal(
+      "proposal-chain-bound-b",
+      "introduce",
+      geneDraft(sharedGeneId)
+    );
+    const proposedFirst = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: first },
+      expected_head: null,
+      git_anchor: null
+    });
+    const proposedSecond = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: second },
+      expected_head: proposedFirst.head.event_hash,
+      git_anchor: null
+    });
+    const decidedFirst = await ledger.append({
+      event_type: "mutation_accepted",
+      payload: {
+        proposal_id: first.proposal_id,
+        proposal_hash: first.proposal_hash,
+        gene: projectGene(sharedGeneId)
+      },
+      expected_head: proposedSecond.head.event_hash,
+      git_anchor: null
+    });
+    assert.deepEqual(
+      decidedFirst.event.decision_binding,
+      {
+        proposal_id: first.proposal_id,
+        proposal_hash: first.proposal_hash,
+        action: first.action,
+        outcome: "accepted",
+        decision_event_id: decidedFirst.event.event_id
+      }
+    );
+    const { event_hash: decisionEventHash, ...decisionEventWithoutHash } = decidedFirst.event;
+    assert.equal(sha256Canonical(decisionEventWithoutHash), decisionEventHash);
+    assert.equal(canonicalJson(decidedFirst.event).includes(`Preserve ${sharedGeneId}`), false);
+    assert.equal(canonicalJson(decidedFirst.event).includes("project-owner"), false);
+    const erase = proposal(
+      "proposal-erase-chain-bound",
+      "erase",
+      null,
+      sharedGeneId
+    );
+    const proposedErase = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: erase },
+      expected_head: decidedFirst.head.event_hash,
+      git_anchor: null
+    });
+    await ledger.append({
+      event_type: "mutation_erased",
+      payload: {
+        proposal_id: erase.proposal_id,
+        proposal_hash: erase.proposal_hash,
+        gene_id: sharedGeneId,
+        semantic_key: `testing.${sharedGeneId}`,
+        erased_payload_hashes: [decidedFirst.payload_hash],
+        tombstone: {
+          prior_kind: "hard_constraint",
+          prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+          superseded_gene_ids: [],
+          decision_terminals: [{
+            proposal_id: second.proposal_id,
+            proposal_hash: second.proposal_hash,
+            action: second.action,
+            outcome: "accepted",
+            decision_event_id: decidedFirst.event.event_id,
+            decision_payload_hash: decidedFirst.payload_hash
+          }]
+        }
+      },
+      expected_head: proposedErase.head.event_hash,
+      git_anchor: null
+    });
+
+    const events = await ledger.readCommittedEvents();
+    assert.equal((await ledger.verifyCommittedChain()).valid, true);
+    await assert.rejects(
+      () => reduceKernelState(events, async (payloadHash) => (
+        await ledger.readPayload(payloadHash)
+      ).value),
+      new RegExp(`ERASURE_DECISION_BINDING_MISMATCH:${decidedFirst.event.event_id}`)
+    );
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a legacy un-erased decision keeps its historical event hash without a binding", async () => {
+  const fixture = await initializedKernelFixture();
+  const ledger = fixture.ledger();
+  try {
+    const item = proposal(
+      "proposal-legacy-decision-hash",
+      "introduce",
+      geneDraft("gene-legacy-decision-hash")
+    );
+    const proposed = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: item },
+      expected_head: null,
+      git_anchor: null
+    });
+    const decided = await ledger.append({
+      event_type: "mutation_accepted",
+      payload: {
+        proposal_id: item.proposal_id,
+        proposal_hash: item.proposal_hash,
+        gene: projectGene("gene-legacy-decision-hash")
+      },
+      expected_head: proposed.head.event_hash,
+      git_anchor: null
+    });
+    const events = await ledger.readCommittedEvents();
+    const legacyDecision = { ...decided.event };
+    delete legacyDecision.decision_binding;
+    const { event_hash: _currentHash, ...legacyWithoutHash } = legacyDecision;
+    legacyDecision.event_hash = sha256Canonical(legacyWithoutHash);
+    await fixture.write_raw_ledger_segment(
+      "events-000001.jsonl",
+      `${events.slice(0, -1).map(canonicalJson).join("\n")}\n`
+      + `${canonicalJson(legacyDecision)}\n`
+    );
+    await writeFile(
+      join(fixture.storage_root, "ledger", "head.json"),
+      `${canonicalJson({
+        sequence: legacyDecision.sequence,
+        event_id: legacyDecision.event_id,
+        event_hash: legacyDecision.event_hash,
+        segment: "events-000001.jsonl"
+      })}\n`,
+      "utf8"
+    );
+
+    assert.equal((await ledger.verifyCommittedChain()).valid, true);
+    const legacyEvents = await ledger.readCommittedEvents();
+    assert.equal(Object.hasOwn(legacyEvents.at(-1) as LedgerEvent, "decision_binding"), false);
+    const state = await reduceKernelState(legacyEvents, async (payloadHash) => (
+      await ledger.readPayload(payloadHash)
+    ).value);
+    assert.equal(state.genotype.proposals.get(item.proposal_id)?.status, "accepted");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a physically erased legacy decision without a chain binding fails closed", async () => {
   const fixture = new ReducerFixture();
-  const item = proposal("proposal-terminal-bounds", "introduce", geneDraft("gene-terminal-bounds"));
+  const item = proposal(
+    "proposal-erased-legacy-unbound",
+    "introduce",
+    geneDraft("gene-erased-legacy-unbound")
+  );
   fixture.add("mutation_proposed", { proposal: item });
   const decision = fixture.add("mutation_rejected", {
     proposal_id: item.proposal_id,
     proposal_hash: item.proposal_hash
   });
+  const erase = proposal(
+    "proposal-erase-legacy-unbound",
+    "erase",
+    null,
+    "gene-erased-legacy-unbound"
+  );
+  fixture.add("mutation_proposed", { proposal: erase });
+  fixture.add("mutation_erased", {
+    proposal_id: erase.proposal_id,
+    proposal_hash: erase.proposal_hash,
+    gene_id: "gene-erased-legacy-unbound",
+    semantic_key: "testing.gene-erased-legacy-unbound",
+    erased_payload_hashes: [decision.payload_hash],
+    tombstone: {
+      prior_kind: "hard_constraint",
+      prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+      superseded_gene_ids: [],
+      decision_terminals: [{
+        proposal_id: item.proposal_id,
+        proposal_hash: item.proposal_hash,
+        action: item.action,
+        outcome: "rejected",
+        decision_event_id: decision.event_id,
+        decision_payload_hash: decision.payload_hash
+      }]
+    }
+  });
+  fixture.removePayload(decision.payload_hash);
+
+  await assert.rejects(
+    () => fixture.reduce(),
+    new RegExp(`ERASURE_DECISION_BINDING_MISMATCH:${decision.event_id}`)
+  );
+});
+
+test("erased decision terminal metadata is bounded", async () => {
+  const fixture = new ReducerFixture();
+  const item = proposal("proposal-terminal-bounds", "introduce", geneDraft("gene-terminal-bounds"));
+  fixture.add("mutation_proposed", { proposal: item });
+  const decision = bindDecisionEvent(fixture.add("mutation_rejected", {
+    proposal_id: item.proposal_id,
+    proposal_hash: item.proposal_hash
+  }), item, "rejected");
   const erase = proposal(
     "proposal-erase-terminal-bounds",
     "erase",
@@ -1024,6 +1236,21 @@ function proposal(
     git_anchor: null,
     created_event_id: "proposal-event"
   };
+}
+
+function bindDecisionEvent(
+  event: LedgerEvent,
+  item: MutationProposal,
+  outcome: DecisionLifecycleBinding["outcome"]
+): LedgerEvent {
+  event.decision_binding = {
+    proposal_id: item.proposal_id,
+    proposal_hash: item.proposal_hash,
+    action: item.action,
+    outcome,
+    decision_event_id: event.event_id
+  };
+  return event;
 }
 
 function addEraseProposal(fixture: ReducerFixture, geneId: string): MutationProposal {

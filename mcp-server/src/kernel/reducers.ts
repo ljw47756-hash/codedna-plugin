@@ -662,6 +662,19 @@ function bindDecisionTerminals(
         `ERASURE_DECISION_TERMINAL_ACTION_MISMATCH:${terminal.proposal_id}`
       );
     }
+    const decisionBinding = decisionEvent.decision_binding;
+    if (
+      !decisionBinding
+      || decisionBinding.proposal_id !== terminal.proposal_id
+      || decisionBinding.proposal_hash !== terminal.proposal_hash
+      || decisionBinding.action !== terminal.action
+      || decisionBinding.outcome !== terminal.outcome
+      || decisionBinding.decision_event_id !== terminal.decision_event_id
+    ) {
+      throw new Error(
+        `ERASURE_DECISION_BINDING_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
     return { terminal, decision_event: decisionEvent };
   });
 

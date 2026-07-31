@@ -36,12 +36,44 @@ import {
   type VerifiedCommittedSnapshot
 } from "./recovery.js";
 import { assertPayloadBounds } from "./sensitiveData.js";
-import type { LedgerEvent, LedgerHead, PayloadEnvelope } from "./types.js";
+import type {
+  DecisionLifecycleBinding,
+  DecisionLifecycleOutcome,
+  LedgerEvent,
+  LedgerHead,
+  PayloadEnvelope,
+  ProposalAction
+} from "./types.js";
 
 const HEAD_FILENAME = "head.json";
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SEGMENT_PATTERN = /^events-([0-9]{6,})\.jsonl$/;
+const MAX_DECISION_BINDING_STRING_BYTES = 256;
+const PROPOSAL_ACTIONS = new Set<ProposalAction>([
+  "introduce",
+  "supersede",
+  "revoke",
+  "erase"
+]);
+const DECISION_OUTCOMES = new Set<DecisionLifecycleOutcome>([
+  "accepted",
+  "rejected",
+  "superseded",
+  "revoked"
+]);
+const LEDGER_EVENT_KEYS = [
+  "event_hash",
+  "event_id",
+  "event_type",
+  "git_anchor",
+  "payload_hash",
+  "previous_event_hash",
+  "project_id",
+  "recorded_at",
+  "schema_version",
+  "sequence"
+] as const;
 const WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES = new Set([
   "EISDIR",
   "EINVAL",
@@ -346,6 +378,11 @@ export class LedgerStore implements RecoveryStore {
     const payloadValue = typeof input.payload === "function"
       ? input.payload(eventId)
       : input.payload;
+    const decisionBinding = await this.resolveDecisionBinding(
+      input.event_type,
+      payloadValue,
+      eventId
+    );
     const erasureHashes = input.event_type === "mutation_erased"
       ? validateErasedPayloadHashes(payloadValue)
       : [];
@@ -379,6 +416,7 @@ export class LedgerStore implements RecoveryStore {
       project_id: this.project_id,
       previous_event_hash: current?.event_hash ?? null,
       payload_hash: payloadHash,
+      ...(decisionBinding === undefined ? {} : { decision_binding: decisionBinding }),
       git_anchor: input.git_anchor,
       recorded_at: new Date().toISOString(),
       schema_version: KERNEL_SCHEMA_VERSION
@@ -443,6 +481,43 @@ export class LedgerStore implements RecoveryStore {
       payload_hash: payloadHash,
       post_commit_degraded: postCommitDegraded
     };
+  }
+
+  private async resolveDecisionBinding(
+    eventType: string,
+    payload: unknown,
+    eventId: string
+  ): Promise<DecisionLifecycleBinding | undefined> {
+    const outcome = decisionOutcomeForEventType(eventType);
+    if (outcome === null) return undefined;
+
+    const identity = decisionProposalIdentity(payload);
+    const events = await this.readCommittedEvents();
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index];
+      if (event.event_type !== "mutation_proposed") continue;
+      const proposal = mutationProposalRecord((await this.readPayload(event.payload_hash)).value);
+      if (
+        proposal.proposal_id !== identity.proposal_id
+        || proposal.proposal_hash !== identity.proposal_hash
+      ) {
+        continue;
+      }
+      const action = requiredProposalAction(proposal.action);
+      const requiredAction = outcomeAction(outcome);
+      if (requiredAction !== null && action !== requiredAction) {
+        throw new Error(
+          `DECISION_BINDING_ACTION_MISMATCH:${identity.proposal_id}:${eventType}`
+        );
+      }
+      return {
+        ...identity,
+        action,
+        outcome,
+        decision_event_id: eventId
+      };
+    }
+    throw new Error(`DECISION_BINDING_PROPOSAL_NOT_FOUND:${identity.proposal_id}`);
   }
 
   private async rebuildIndexes(head: LedgerHead): Promise<void> {
@@ -1350,18 +1425,17 @@ function segmentRecords(segment: string, raw: string): SegmentRecord[] {
 }
 
 function validateEvent(value: unknown): LedgerEvent {
-  assertExactObjectKeys(value, [
-    "event_hash",
-    "event_id",
-    "event_type",
-    "git_anchor",
-    "payload_hash",
-    "previous_event_hash",
-    "project_id",
-    "recorded_at",
-    "schema_version",
-    "sequence"
-  ], "ledger event");
+  const hasDecisionBinding = !!value
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && Object.hasOwn(value, "decision_binding");
+  assertExactObjectKeys(
+    value,
+    hasDecisionBinding
+      ? [...LEDGER_EVENT_KEYS, "decision_binding"]
+      : [...LEDGER_EVENT_KEYS],
+    "ledger event"
+  );
   const event = value as Record<string, unknown>;
   if (typeof event.event_id !== "string" || !UUID_PATTERN.test(event.event_id)) {
     throw new Error("event_id must be an RFC-style UUID");
@@ -1394,6 +1468,9 @@ function validateEvent(value: unknown): LedgerEvent {
   if (typeof event.event_hash !== "string" || !HASH_PATTERN.test(event.event_hash)) {
     throw new Error("event_hash must be a lowercase SHA-256 hash");
   }
+  const decisionBinding = hasDecisionBinding
+    ? validateDecisionBinding(event.decision_binding, event.event_type, event.event_id)
+    : undefined;
   return {
     event_id: event.event_id,
     sequence: Number(event.sequence),
@@ -1401,11 +1478,135 @@ function validateEvent(value: unknown): LedgerEvent {
     project_id: event.project_id,
     previous_event_hash: event.previous_event_hash as string | null,
     payload_hash: event.payload_hash,
+    ...(decisionBinding === undefined ? {} : { decision_binding: decisionBinding }),
     git_anchor: event.git_anchor as string | null,
     recorded_at: event.recorded_at,
     schema_version: KERNEL_SCHEMA_VERSION,
     event_hash: event.event_hash
   };
+}
+
+function validateDecisionBinding(
+  value: unknown,
+  eventType: unknown,
+  eventId: unknown
+): DecisionLifecycleBinding {
+  assertExactObjectKeys(value, [
+    "action",
+    "decision_event_id",
+    "outcome",
+    "proposal_hash",
+    "proposal_id"
+  ], "decision binding");
+  const binding = value as Record<string, unknown>;
+  const proposalId = requiredDecisionBindingString(binding.proposal_id, "proposal_id");
+  const proposalHash = requiredDecisionBindingString(binding.proposal_hash, "proposal_hash");
+  const action = requiredProposalAction(binding.action);
+  const outcome = requiredDecisionOutcome(binding.outcome);
+  if (typeof binding.decision_event_id !== "string" || !UUID_PATTERN.test(binding.decision_event_id)) {
+    throw new Error("decision binding decision_event_id must be an RFC-style UUID");
+  }
+  if (binding.decision_event_id !== eventId) {
+    throw new Error("decision binding decision_event_id must match event_id");
+  }
+  const eventOutcome = typeof eventType === "string"
+    ? decisionOutcomeForEventType(eventType)
+    : null;
+  if (eventOutcome !== outcome) {
+    throw new Error("decision binding outcome must match event_type");
+  }
+  const requiredAction = outcomeAction(outcome);
+  if (requiredAction !== null && action !== requiredAction) {
+    throw new Error("decision binding action must match outcome");
+  }
+  return {
+    proposal_id: proposalId,
+    proposal_hash: proposalHash,
+    action,
+    outcome,
+    decision_event_id: binding.decision_event_id
+  };
+}
+
+function decisionProposalIdentity(
+  value: unknown
+): Pick<DecisionLifecycleBinding, "proposal_id" | "proposal_hash"> {
+  const payload = asRecord(value, "decision payload");
+  return {
+    proposal_id: requiredDecisionBindingString(payload.proposal_id, "proposal_id"),
+    proposal_hash: requiredDecisionBindingString(payload.proposal_hash, "proposal_hash")
+  };
+}
+
+function mutationProposalRecord(value: unknown): Record<string, unknown> {
+  const payload = asRecord(value, "mutation proposal payload");
+  return asRecord(payload.proposal ?? value, "mutation proposal");
+}
+
+function requiredDecisionBindingString(value: unknown, label: string): string {
+  if (
+    typeof value !== "string"
+    || value.length === 0
+    || Buffer.byteLength(value, "utf8") > MAX_DECISION_BINDING_STRING_BYTES
+  ) {
+    throw new Error(
+      `decision binding ${label} must be a nonempty string of at most `
+      + `${MAX_DECISION_BINDING_STRING_BYTES} UTF-8 bytes`
+    );
+  }
+  return value;
+}
+
+function requiredProposalAction(value: unknown): ProposalAction {
+  if (typeof value !== "string" || !PROPOSAL_ACTIONS.has(value as ProposalAction)) {
+    throw new Error("decision binding action is invalid");
+  }
+  return value as ProposalAction;
+}
+
+function requiredDecisionOutcome(value: unknown): DecisionLifecycleOutcome {
+  if (
+    typeof value !== "string"
+    || !DECISION_OUTCOMES.has(value as DecisionLifecycleOutcome)
+  ) {
+    throw new Error("decision binding outcome is invalid");
+  }
+  return value as DecisionLifecycleOutcome;
+}
+
+function decisionOutcomeForEventType(eventType: string): DecisionLifecycleOutcome | null {
+  switch (eventType) {
+    case "mutation_accepted":
+      return "accepted";
+    case "mutation_rejected":
+      return "rejected";
+    case "mutation_superseded":
+      return "superseded";
+    case "mutation_revoked":
+      return "revoked";
+    default:
+      return null;
+  }
+}
+
+function outcomeAction(outcome: DecisionLifecycleOutcome): ProposalAction | null {
+  switch (outcome) {
+    case "accepted":
+      return "introduce";
+    case "superseded":
+      return "supersede";
+    case "revoked":
+      return "revoke";
+    case "rejected":
+      return null;
+  }
+}
+
+function asRecord(value: unknown, label: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  return value as Record<string, unknown>;
 }
 
 function assertExactObjectKeys(value: unknown, keys: string[], label: string): void {

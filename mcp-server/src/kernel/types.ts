@@ -3,6 +3,15 @@ export type GeneStatus = "active" | "recessive" | "superseded" | "revoked" | "er
 export type ProposalAction = "introduce" | "supersede" | "revoke" | "erase";
 export type MutationDecision = "accept" | "reject" | "supersede" | "revoke" | "erase";
 export type GeneRelationshipType = "extends" | "compatible_with" | "conflicts_with" | "supersedes";
+export type DecisionLifecycleOutcome = "accepted" | "rejected" | "superseded" | "revoked";
+
+export interface DecisionLifecycleBinding {
+  proposal_id: string;
+  proposal_hash: string;
+  action: ProposalAction;
+  outcome: DecisionLifecycleOutcome;
+  decision_event_id: string;
+}
 
 export interface LedgerHead {
   sequence: number;
@@ -18,6 +27,7 @@ export interface LedgerEvent {
   project_id: string;
   previous_event_hash: string | null;
   payload_hash: string;
+  decision_binding?: DecisionLifecycleBinding;
   git_anchor: string | null;
   recorded_at: string;
   schema_version: "kernel.v1";
