@@ -625,8 +625,9 @@ export function validateErasedPayloadHashes(value: unknown): string[] {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("ERASURE_TOMBSTONE_INVALID:payload must be an object");
   }
-  const hashes = (value as Record<string, unknown>).erased_payload_hashes;
-  if (!Array.isArray(hashes) || hashes.length === 0 || hashes.length > MAX_ARRAY_ITEMS) {
+  const payload = value as Record<string, unknown>;
+  const hashes = payload.erased_payload_hashes;
+  if (!Array.isArray(hashes) || hashes.length > MAX_ARRAY_ITEMS) {
     throw new Error(
       `ERASURE_TOMBSTONE_INVALID:erased_payload_hashes must contain 1-${MAX_ARRAY_ITEMS} hashes`
     );
@@ -634,15 +635,51 @@ export function validateErasedPayloadHashes(value: unknown): string[] {
 
   const unique = new Set<string>();
   for (const hash of hashes) {
-    if (typeof hash !== "string" || !HASH_PATTERN.test(hash)) {
-      throw new Error("ERASURE_TOMBSTONE_INVALID:erased payload hash is invalid");
-    }
+    assertErasedPayloadHash(hash);
     if (unique.has(hash)) {
       throw new Error("ERASURE_TOMBSTONE_INVALID:erased payload hashes must be unique");
     }
     unique.add(hash);
   }
+  for (const hash of terminalPayloadHashes(payload.tombstone)) unique.add(hash);
+  if (unique.size === 0) {
+    throw new Error("ERASURE_TOMBSTONE_INVALID:at least one erased payload hash is required");
+  }
   return [...unique];
+}
+
+function terminalPayloadHashes(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone must be an object");
+  }
+  const terminals = (value as Record<string, unknown>).decision_terminals;
+  if (terminals === undefined) return [];
+  if (!Array.isArray(terminals) || terminals.length > MAX_ARRAY_ITEMS) {
+    throw new Error(
+      `ERASURE_TOMBSTONE_INVALID:decision_terminals must contain 0-${MAX_ARRAY_ITEMS} entries`
+    );
+  }
+  const hashes: string[] = [];
+  for (const value of terminals) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("ERASURE_TOMBSTONE_INVALID:decision terminal must be an object");
+    }
+    const terminal = value as Record<string, unknown>;
+    assertErasedPayloadHash(terminal.decision_payload_hash);
+    hashes.push(terminal.decision_payload_hash as string);
+    if (terminal.proposal_payload_hash !== null && terminal.proposal_payload_hash !== undefined) {
+      assertErasedPayloadHash(terminal.proposal_payload_hash);
+      hashes.push(terminal.proposal_payload_hash as string);
+    }
+  }
+  return hashes;
+}
+
+function assertErasedPayloadHash(value: unknown): asserts value is string {
+  if (typeof value !== "string" || !HASH_PATTERN.test(value)) {
+    throw new Error("ERASURE_TOMBSTONE_INVALID:erased payload hash is invalid");
+  }
 }
 
 export function isMissingErasedPayloadError(error: unknown, hash: string): boolean {

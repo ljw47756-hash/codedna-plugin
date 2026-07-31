@@ -94,6 +94,17 @@ interface DecisionTerminalPayload {
   gene_id: string;
 }
 
+interface GeneErasureClosure {
+  direct_payload_hashes: string[];
+  decision_terminals: DecisionTerminalPayload[];
+}
+
+interface ErasableGeneShape {
+  kind: ProjectGene["kind"];
+  scope: GeneScope;
+  parent_gene_ids: string[];
+}
+
 export class MutationService {
   private readonly ledger: LedgerStore;
   private readonly project_id: string;
@@ -110,6 +121,8 @@ export class MutationService {
     const sensitiveMatches = detectSensitiveData(input);
     if (sensitiveMatches.length > 0) {
       const expectedHead = requiredHash(input.expected_head, "EXPECTED_HEAD_INVALID");
+      await this.assertCurrentHead(expectedHead);
+      assertNoPendingProposal((await this.loadState()).state);
       const append = await this.appendWithCommittedResult({
         event_type: "sensitive_payload_rejected",
         payload: {
@@ -132,7 +145,9 @@ export class MutationService {
     const candidate = validateProposalInput(input);
     await this.assertCurrentHead(candidate.expected_head);
     const snapshot = await this.loadState();
+    assertNoPendingProposal(snapshot.state);
     assertProposalTransition(candidate, snapshot.state);
+    assertProposalErasabilityBudget(candidate, snapshot);
 
     const proposalId = this.random_uuid();
     assertUuid(proposalId, "PROPOSAL_ID_INVALID");
@@ -200,6 +215,7 @@ export class MutationService {
         `PROPOSAL_DECISION_MISMATCH:${proposal.proposal_id}:${proposal.action}:${decision.decision}`
       );
     }
+    assertDecisionErasabilityBudget(proposalState, decision.decision, snapshot);
 
     const payload = decisionPayload(
       decision,
@@ -483,6 +499,13 @@ function assertProposalTransition(input: ProposeMutationInput, state: KernelStat
   }
 }
 
+function assertNoPendingProposal(state: KernelState): void {
+  const pending = [...state.genotype.proposals.values()]
+    .filter(({ status }) => status === "proposed")
+    .sort((left, right) => left.proposal.proposal_id.localeCompare(right.proposal.proposal_id))[0];
+  if (pending) throw new Error(`PENDING_PROPOSAL_EXISTS:${pending.proposal.proposal_id}`);
+}
+
 function assertNoStructuralConflict(candidate: GeneDraft, state: KernelState): void {
   for (const existing of state.genotype.genes.values()) {
     if (existing.status !== "active" || existing.semantic_key !== candidate.semantic_key) continue;
@@ -648,54 +671,17 @@ function erasurePayload(
   if (!geneId) throw new Error(`PROPOSAL_TARGET_MISSING:${proposal.proposal_id}`);
   const target = snapshot.state.genotype.genes.get(geneId);
   if (!target) throw new Error(`GENE_NOT_FOUND:${geneId}`);
-
-  const hashes = new Set(target.lineage.payload_hashes);
-  const relatedStates: MutationProposalState[] = [];
-  for (const state of snapshot.state.genotype.proposals.values()) {
-    if (state.proposal.proposal_id === proposal.proposal_id) continue;
-    const proposalTouchesLineage = state.payload_hashes.some((hash) => hashes.has(hash));
-    let decisionEvent: LedgerEvent | undefined;
-    if (state.decision_event_id) {
-      decisionEvent = snapshot.events.find(({ event_id }) => event_id === state.decision_event_id);
-      if (!decisionEvent) throw new Error(`DECISION_EVENT_NOT_FOUND:${state.decision_event_id}`);
-    }
-    const decisionTouchesLineage = !!decisionEvent && hashes.has(decisionEvent.payload_hash);
-    const appliedRevokeTargetsGene = state.proposal.action === "revoke"
-      && state.proposal.target_gene_id === geneId
-      && decisionEvent?.decision_binding?.outcome === "revoked";
-    if (!proposalTouchesLineage && !decisionTouchesLineage && !appliedRevokeTargetsGene) continue;
-    if (appliedRevokeTargetsGene && decisionEvent) {
-      state.payload_hashes.forEach((hash) => hashes.add(hash));
-      hashes.add(decisionEvent.payload_hash);
-    }
-    relatedStates.push(state);
-  }
-  if (hashes.size === 0 || hashes.size > MAX_ARRAY_ITEMS) {
-    throw new Error(`ERASURE_LINEAGE_BOUNDS:${hashes.size}`);
-  }
-
-  const decisionTerminals: DecisionTerminalPayload[] = [];
-  for (const state of relatedStates) {
-    if (!state.decision_event_id) continue;
-    const decisionEvent = snapshot.events.find(
-      ({ event_id }) => event_id === state.decision_event_id
-    );
-    if (!decisionEvent || !decisionEvent.decision_binding) {
-      throw new Error(`ERASURE_DECISION_BINDING_MISSING:${state.decision_event_id}`);
-    }
-    if (!hashes.has(decisionEvent.payload_hash)) continue;
-    const proposalEvent = requiredProposalEvent(snapshot.events, state);
-    decisionTerminals.push({
-      proposal_id: state.proposal.proposal_id,
-      proposal_hash: state.proposal.proposal_hash,
-      action: state.proposal.action,
-      outcome: decisionEvent.decision_binding.outcome,
-      decision_event_id: decisionEvent.event_id,
-      decision_payload_hash: decisionEvent.payload_hash,
-      proposal_event_id: proposalEvent.event_id,
-      proposal_payload_hash: proposalEvent.payload_hash,
-      gene_id: geneId
-    });
+  const closure = collectGeneErasureClosure(
+    snapshot,
+    geneId,
+    proposal.semantic_key,
+    proposal.proposal_id
+  );
+  if (
+    closure.direct_payload_hashes.length === 0
+    && closure.decision_terminals.length === 0
+  ) {
+    throw new Error(`ERASURE_LINEAGE_BOUNDS:0`);
   }
 
   const payload = {
@@ -703,13 +689,13 @@ function erasurePayload(
     proposal_hash: proposal.proposal_hash,
     gene_id: geneId,
     semantic_key: proposal.semantic_key,
-    erased_payload_hashes: [...hashes],
+    erased_payload_hashes: closure.direct_payload_hashes,
     authority,
     tombstone: {
       prior_kind: target.kind,
       prior_scope: cloneScope(target.scope),
       superseded_gene_ids: [...target.lineage.parent_gene_ids],
-      decision_terminals: decisionTerminals
+      decision_terminals: closure.decision_terminals
     }
   };
   assertPayloadBounds(payload, {
@@ -718,6 +704,280 @@ function erasurePayload(
     max_items: MAX_ARRAY_ITEMS
   });
   return payload;
+}
+
+function assertProposalErasabilityBudget(
+  input: ProposeMutationInput,
+  snapshot: StateSnapshot
+): void {
+  const identity = proposalInputGeneIdentity(input);
+  const closure = collectGeneErasureClosure(
+    snapshot,
+    identity.gene_id,
+    identity.semantic_key
+  );
+  assertErasabilityBudget(
+    identity,
+    closure,
+    geneShapeForProposal(input, snapshot.state),
+    input.action === "erase" ? null : prospectiveTerminal(input)
+  );
+}
+
+function assertDecisionErasabilityBudget(
+  proposalState: MutationProposalState,
+  decision: MutationDecision,
+  snapshot: StateSnapshot
+): void {
+  if (decision === "erase") return;
+  const identity = proposalGeneIdentity(proposalState.proposal);
+  const closure = collectGeneErasureClosure(
+    snapshot,
+    identity.gene_id,
+    identity.semantic_key,
+    proposalState.proposal.proposal_id
+  );
+  assertErasabilityBudget(
+    identity,
+    closure,
+    geneShapeForStoredProposal(proposalState.proposal, snapshot.state),
+    prospectiveTerminal(proposalState.proposal)
+  );
+}
+
+function collectGeneErasureClosure(
+  snapshot: StateSnapshot,
+  geneId: string,
+  semanticKey: string,
+  excludedProposalId?: string
+): GeneErasureClosure {
+  const terminals: DecisionTerminalPayload[] = [];
+  const terminalHashes = new Set<string>();
+  for (const state of snapshot.state.genotype.proposals.values()) {
+    if (state.proposal.proposal_id === excludedProposalId) continue;
+    if (!state.decision_event_id) continue;
+    const decisionEvent = snapshot.events.find(
+      ({ event_id }) => event_id === state.decision_event_id
+    );
+    if (!decisionEvent) throw new Error(`DECISION_EVENT_NOT_FOUND:${state.decision_event_id}`);
+    const binding = decisionEvent.decision_binding;
+    const identity = proposalStateGeneIdentity(state.proposal, binding);
+    if (identity.gene_id !== geneId || identity.semantic_key !== semanticKey) continue;
+    if (!binding) {
+      throw new Error(`ERASURE_DECISION_BINDING_MISSING:${state.decision_event_id}`);
+    }
+    if (binding.gene_id === undefined || binding.semantic_key === undefined) {
+      throw new Error(`ERASURE_DECISION_BINDING_TARGET_MISSING:${state.decision_event_id}`);
+    }
+    if (
+      binding.proposal_id !== state.proposal.proposal_id
+      || binding.proposal_hash !== state.proposal.proposal_hash
+      || binding.action !== state.proposal.action
+      || binding.decision_event_id !== decisionEvent.event_id
+      || binding.gene_id !== geneId
+      || binding.semantic_key !== semanticKey
+      || binding.outcome !== state.status
+    ) {
+      throw new Error(`ERASURE_DECISION_BINDING_TARGET_MISMATCH:${state.decision_event_id}`);
+    }
+    const proposalEvent = requiredProposalEvent(snapshot.events, state);
+    terminals.push({
+      proposal_id: state.proposal.proposal_id,
+      proposal_hash: state.proposal.proposal_hash,
+      action: state.proposal.action,
+      outcome: binding.outcome,
+      decision_event_id: decisionEvent.event_id,
+      decision_payload_hash: decisionEvent.payload_hash,
+      proposal_event_id: proposalEvent.event_id,
+      proposal_payload_hash: proposalEvent.payload_hash,
+      gene_id: geneId
+    });
+    terminalHashes.add(proposalEvent.payload_hash);
+    terminalHashes.add(decisionEvent.payload_hash);
+  }
+  terminals.sort((left, right) => (
+    left.decision_event_id.localeCompare(right.decision_event_id)
+  ));
+
+  const target = snapshot.state.genotype.genes.get(geneId);
+  const directHashes = [...new Set(target?.lineage.payload_hashes ?? [])]
+    .filter((hash) => !terminalHashes.has(hash))
+    .sort();
+  if (directHashes.length > MAX_ARRAY_ITEMS) {
+    throw new Error(`ERASURE_LINEAGE_BOUNDS:${directHashes.length}`);
+  }
+  if (terminals.length > MAX_ARRAY_ITEMS) {
+    throw new Error(`ERASABILITY_BUDGET_EXCEEDED:${geneId}:${terminals.length}`);
+  }
+  return {
+    direct_payload_hashes: directHashes,
+    decision_terminals: terminals
+  };
+}
+
+function assertErasabilityBudget(
+  identity: { gene_id: string; semantic_key: string },
+  closure: GeneErasureClosure,
+  shape: ErasableGeneShape,
+  prospective: DecisionTerminalPayload | null
+): void {
+  const count = closure.decision_terminals.length + (prospective ? 1 : 0);
+  if (count > MAX_ARRAY_ITEMS) {
+    throw new Error(`ERASABILITY_BUDGET_EXCEEDED:${identity.gene_id}:${count}`);
+  }
+  const preview = {
+    proposal_id: "00000000-0000-4000-8000-000000000000",
+    proposal_hash: "f".repeat(64),
+    gene_id: identity.gene_id,
+    semantic_key: identity.semantic_key,
+    erased_payload_hashes: closure.direct_payload_hashes,
+    authority: {
+      type: "project_policy",
+      actor_ref: "x".repeat(256),
+      confirmation_ref: "x".repeat(256)
+    },
+    tombstone: {
+      prior_kind: shape.kind,
+      prior_scope: cloneScope(shape.scope),
+      superseded_gene_ids: [...shape.parent_gene_ids],
+      decision_terminals: [
+        ...closure.decision_terminals,
+        ...(prospective ? [prospective] : [])
+      ]
+    }
+  };
+  try {
+    assertPayloadBounds(preview, {
+      label: "erasure tombstone",
+      max_bytes: MAX_EVENT_PAYLOAD_BYTES,
+      max_items: MAX_ARRAY_ITEMS
+    });
+  } catch (error) {
+    throw new Error(`ERASABILITY_PAYLOAD_BUDGET_EXCEEDED:${identity.gene_id}`, {
+      cause: error
+    });
+  }
+}
+
+function proposalInputGeneIdentity(
+  input: ProposeMutationInput
+): { gene_id: string; semantic_key: string } {
+  if (input.action === "introduce" || input.action === "supersede") {
+    if (!input.candidate_gene) throw new Error(`PROPOSAL_STRUCTURE_INVALID:${input.action}`);
+    return {
+      gene_id: input.candidate_gene.gene_id,
+      semantic_key: input.candidate_gene.semantic_key
+    };
+  }
+  if (!input.target_gene_id) throw new Error(`PROPOSAL_STRUCTURE_INVALID:${input.action}`);
+  return { gene_id: input.target_gene_id, semantic_key: input.semantic_key };
+}
+
+function proposalStateGeneIdentity(
+  proposal: MutationProposal,
+  binding: DecisionLifecycleBinding | undefined
+): { gene_id: string; semantic_key: string } {
+  if (
+    (proposal.action === "introduce" || proposal.action === "supersede")
+    && proposal.candidate_gene === null
+  ) {
+    if (binding?.gene_id !== undefined && binding.semantic_key !== undefined) {
+      return { gene_id: binding.gene_id, semantic_key: binding.semantic_key };
+    }
+    return { gene_id: "", semantic_key: proposal.semantic_key };
+  }
+  return proposalGeneIdentity(proposal);
+}
+
+function proposalGeneIdentity(
+  proposal: MutationProposal
+): { gene_id: string; semantic_key: string } {
+  if (proposal.action === "introduce" || proposal.action === "supersede") {
+    if (!proposal.candidate_gene) {
+      throw new Error(`PROPOSAL_CANDIDATE_MISSING:${proposal.proposal_id}`);
+    }
+    return {
+      gene_id: proposal.candidate_gene.gene_id,
+      semantic_key: proposal.candidate_gene.semantic_key
+    };
+  }
+  if (!proposal.target_gene_id) {
+    throw new Error(`PROPOSAL_TARGET_MISSING:${proposal.proposal_id}`);
+  }
+  return { gene_id: proposal.target_gene_id, semantic_key: proposal.semantic_key };
+}
+
+function geneShapeForProposal(
+  input: ProposeMutationInput,
+  state: KernelState
+): ErasableGeneShape {
+  const identity = proposalInputGeneIdentity(input);
+  const target = state.genotype.genes.get(identity.gene_id);
+  if (target) {
+    return {
+      kind: target.kind,
+      scope: target.scope,
+      parent_gene_ids: [...target.lineage.parent_gene_ids]
+    };
+  }
+  if (input.candidate_gene) {
+    return {
+      kind: input.candidate_gene.kind,
+      scope: input.candidate_gene.scope,
+      parent_gene_ids: input.action === "supersede" && input.target_gene_id
+        ? [input.target_gene_id]
+        : []
+    };
+  }
+  throw new Error(`GENE_NOT_FOUND:${identity.gene_id}`);
+}
+
+function geneShapeForStoredProposal(
+  proposal: MutationProposal,
+  state: KernelState
+): ErasableGeneShape {
+  const identity = proposalGeneIdentity(proposal);
+  const target = state.genotype.genes.get(identity.gene_id);
+  if (target) {
+    return {
+      kind: target.kind,
+      scope: target.scope,
+      parent_gene_ids: [...target.lineage.parent_gene_ids]
+    };
+  }
+  if (proposal.candidate_gene) {
+    return {
+      kind: proposal.candidate_gene.kind,
+      scope: proposal.candidate_gene.scope,
+      parent_gene_ids: proposal.action === "supersede" && proposal.target_gene_id
+        ? [proposal.target_gene_id]
+        : []
+    };
+  }
+  throw new Error(`GENE_NOT_FOUND:${identity.gene_id}`);
+}
+
+function prospectiveTerminal(
+  proposal: Pick<MutationProposal, "action" | "proposal_hash" | "proposal_id">
+    | Pick<ProposeMutationInput, "action">
+): DecisionTerminalPayload {
+  const proposalId = "proposal_id" in proposal
+    ? proposal.proposal_id
+    : "00000000-0000-4000-8000-000000000000";
+  const proposalHash = "proposal_hash" in proposal
+    ? proposal.proposal_hash
+    : "a".repeat(64);
+  return {
+    proposal_id: proposalId,
+    proposal_hash: proposalHash,
+    action: proposal.action,
+    outcome: "rejected",
+    decision_event_id: "00000000-0000-4000-8000-000000000001",
+    decision_payload_hash: "b".repeat(64),
+    proposal_event_id: "00000000-0000-4000-8000-000000000002",
+    proposal_payload_hash: "c".repeat(64),
+    gene_id: "00000000-0000-4000-8000-000000000003"
+  };
 }
 
 function affectedGeneIds(

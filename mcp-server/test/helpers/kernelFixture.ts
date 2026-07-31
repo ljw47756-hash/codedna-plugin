@@ -49,6 +49,7 @@ export interface InitializedKernelFixture extends KernelFixture {
   storage_root: string;
   ledger: () => LedgerStore;
   clear_failpoint: () => void;
+  fail_once: (failpoint: LedgerFailpoint) => void;
   fail_index_rename_once: (ordinal: 1 | 2) => void;
   seed_one_event: () => Promise<AppendEventResult>;
   append_raw_ledger_text: (text: string, segment?: string) => Promise<void>;
@@ -151,6 +152,9 @@ export async function initializedKernelFixture(options: {
       ledger: () => createLedger(),
       clear_failpoint: () => {
         pendingFailpoint = null;
+      },
+      fail_once: (failpoint) => {
+        pendingFailpoint = failpoint;
       },
       fail_index_rename_once: (ordinal) => {
         pendingIndexFailure = ordinal;

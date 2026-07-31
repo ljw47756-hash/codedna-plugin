@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
-import { sha256Canonical } from "../src/kernel/canonicalJson.js";
+import { canonicalJson, sha256Canonical } from "../src/kernel/canonicalJson.js";
 import { MAX_ARRAY_ITEMS } from "../src/kernel/constants.js";
 import { LedgerWriteError, type LedgerFailpoint } from "../src/kernel/ledger.js";
 import { MutationService } from "../src/kernel/mutationService.js";
 import type {
   DecideMutationInput,
   GeneDraft,
+  LedgerEvent,
   MutationAuthority,
   MutationDecision,
   MutationProposal,
@@ -56,17 +59,76 @@ test("decision binds the proposal hash and the exact post-proposal head", async 
       proposal_hash: "edited"
     }), /PROPOSAL_HASH_MISMATCH/);
 
-    const second = await fixture.mutations.propose(validIntroduceInput(
-      first.ledger_head,
-      "A second pending gene",
-      GENE_V2,
-      "testing.second"
-    ));
+    const unrelated = await fixture.base.ledger().append({
+      event_type: "sensitive_payload_rejected",
+      payload: {
+        operation: "test_only_head_advance",
+        code: "SENSITIVE_PAYLOAD_REJECTED",
+        detected_kinds: []
+      },
+      expected_head: first.ledger_head,
+      git_anchor: null
+    });
     await assert.rejects(() => fixture.mutations.decide({
       ...decisionInput(first, "accept"),
-      expected_head: second.ledger_head
+      expected_head: unrelated.head.event_hash
     }), /PROPOSAL_HEAD_MISMATCH/);
     assert.equal((await fixture.state()).genotype.genes.size, 0);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a second proposal is rejected without a write while the first remains decidable", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const first = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash())
+    );
+    const digestBeforeSecond = await fixture.base.storage_digest();
+
+    await assert.rejects(
+      () => fixture.mutations.propose(validIntroduceInput(
+        first.ledger_head,
+        "A second pending gene",
+        GENE_V2,
+        "testing.second"
+      )),
+      new RegExp(`PENDING_PROPOSAL_EXISTS:${requiredProposalId(first)}`)
+    );
+    assert.equal(await fixture.base.storage_digest(), digestBeforeSecond);
+
+    const accepted = await fixture.mutations.decide(decisionInput(first, "accept"));
+    assert.equal(accepted.status, "accepted");
+    assert.equal((await fixture.state()).genotype.genes.get(GENE_V1)?.status, "active");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a sensitive second proposal cannot advance the head of the pending proposal", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const first = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash())
+    );
+    const digestBeforeSecond = await fixture.base.storage_digest();
+    const secret = "ghp_1234567890abcdefghijklmnop";
+
+    await assert.rejects(
+      () => fixture.mutations.propose(validIntroduceInput(
+        first.ledger_head,
+        `Sensitive second proposal ${secret}`,
+        GENE_V2,
+        "testing.second"
+      )),
+      new RegExp(`PENDING_PROPOSAL_EXISTS:${requiredProposalId(first)}`)
+    );
+    assert.equal(await fixture.base.storage_digest(), digestBeforeSecond);
+    assert.doesNotMatch(await fixture.allStorageText(), new RegExp(secret));
+
+    const accepted = await fixture.mutations.decide(decisionInput(first, "accept"));
+    assert.equal(accepted.status, "accepted");
   } finally {
     await fixture.cleanup();
   }
@@ -360,24 +422,39 @@ test("erase removes the complete target payload lineage and retains bound termin
   }
 });
 
-test("rejected target-only proposals cannot make a gene impossible to erase", async () => {
+test("erase removes private payloads from 32 rejected target-only proposals", async () => {
   const fixture = await mutationFixture();
   try {
-    const privateMarker = "erase-target-after-many-rejected-proposals";
+    const privateMarker = "private-target-rejection-marker";
     const introduced = await fixture.mutations.propose(
-      validIntroduceInput(await fixture.headHash(), privateMarker)
+      validIntroduceInput(await fixture.headHash(), `${privateMarker}-gene`)
     );
     let currentHead = (await fixture.mutations.decide(
       decisionInput(introduced, "accept")
     )).ledger_head;
+    const privatePayloadHashes = new Set(
+      (await fixture.state()).genotype.genes.get(GENE_V1)?.lineage.payload_hashes ?? []
+    );
 
     for (let index = 0; index < 32; index += 1) {
-      const proposal = await fixture.mutations.propose(
-        validTargetInput(currentHead, "revoke", GENE_V1)
-      );
+      const marker = `${privateMarker}-${index}`;
+      const input = validTargetInput(currentHead, "revoke", GENE_V1);
+      input.evidence_refs = [`evidence-${marker}`];
+      input.authority = explicitAuthority(`proposal-${marker}`);
+      const proposal = await fixture.mutations.propose(input);
+      const proposalEvent = (await fixture.base.ledger().readCommittedEvents()).at(-1);
+      assert.equal(proposalEvent?.event_type, "mutation_proposed");
+      assert.ok(proposalEvent);
+      privatePayloadHashes.add(proposalEvent.payload_hash);
+      const rejectionInput = decisionInput(proposal, "reject");
+      rejectionInput.authority = explicitAuthority(`decision-${marker}`);
       currentHead = (await fixture.mutations.decide(
-        decisionInput(proposal, "reject")
+        rejectionInput
       )).ledger_head;
+      const decisionEvent = (await fixture.base.ledger().readCommittedEvents()).at(-1);
+      assert.equal(decisionEvent?.event_type, "mutation_rejected");
+      assert.ok(decisionEvent);
+      privatePayloadHashes.add(decisionEvent.payload_hash);
     }
 
     const erase = await fixture.mutations.propose(
@@ -389,15 +466,177 @@ test("rejected target-only proposals cannot make a gene impossible to erase", as
     assert.equal(erased.status, "erased");
     assert.equal(state.genotype.genes.get(GENE_V1)?.status, "erased");
     assert.doesNotMatch(await fixture.allStorageText(), new RegExp(privateMarker));
-    const rejectedEvents = (await fixture.base.ledger().readCommittedEvents())
-      .filter(({ event_type }) => event_type === "mutation_rejected");
-    assert.equal(rejectedEvents.length, 32);
-    for (const event of rejectedEvents) {
-      assert.equal(
-        typeof (await fixture.base.ledger().readPayload(event.payload_hash)).payload_id,
-        "string"
+    assert.equal(privatePayloadHashes.size, 66);
+    for (const hash of privatePayloadHashes) {
+      await assert.rejects(
+        () => fixture.base.ledger().readPayload(hash),
+        new RegExp(`PAYLOAD_NOT_FOUND:${hash}`)
       );
     }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("erasability budget rejects a 65th terminal before proposal persistence", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const introduced = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash())
+    );
+    let currentHead = (await fixture.mutations.decide(
+      decisionInput(introduced, "accept")
+    )).ledger_head;
+
+    for (let index = 0; index < MAX_ARRAY_ITEMS - 1; index += 1) {
+      const proposal = await fixture.mutations.propose(
+        validTargetInput(currentHead, "revoke", GENE_V1)
+      );
+      currentHead = (await fixture.mutations.decide(
+        decisionInput(proposal, "reject")
+      )).ledger_head;
+    }
+    const digestBeforeOverflow = await fixture.base.storage_digest();
+
+    await assert.rejects(
+      () => fixture.mutations.propose(
+        validTargetInput(currentHead, "revoke", GENE_V1)
+      ),
+      new RegExp(`ERASABILITY_BUDGET_EXCEEDED:${GENE_V1}:65`)
+    );
+    assert.equal(await fixture.base.storage_digest(), digestBeforeOverflow);
+
+    const erase = await fixture.mutations.propose(
+      validTargetInput(currentHead, "erase", GENE_V1)
+    );
+    const erased = await fixture.mutations.decide(decisionInput(erase, "erase"));
+    assert.equal(erased.status, "erased");
+    assert.equal((await fixture.state()).genotype.genes.get(GENE_V1)?.status, "erased");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("erase removes an earlier rejected candidate for the same gene", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const privateMarker = "private-rejected-candidate-marker";
+    const rejectedCandidate = await fixture.mutations.propose(
+      validIntroduceInput(
+        await fixture.headHash(),
+        privateMarker,
+        GENE_V1,
+        "testing.gene"
+      )
+    );
+    const rejected = await fixture.mutations.decide(
+      decisionInput(rejectedCandidate, "reject")
+    );
+    const acceptedCandidate = await fixture.mutations.propose(
+      validIntroduceInput(rejected.ledger_head)
+    );
+    const accepted = await fixture.mutations.decide(
+      decisionInput(acceptedCandidate, "accept")
+    );
+    const relatedHashes = (await fixture.base.ledger().readCommittedEvents())
+      .filter(({ event_type }) => (
+        event_type === "mutation_proposed"
+        || event_type === "mutation_rejected"
+        || event_type === "mutation_accepted"
+      ))
+      .map(({ payload_hash }) => payload_hash);
+
+    const erase = await fixture.mutations.propose(
+      validTargetInput(accepted.ledger_head, "erase", GENE_V1)
+    );
+    await fixture.mutations.decide(decisionInput(erase, "erase"));
+
+    for (const hash of relatedHashes) {
+      await assert.rejects(() => fixture.base.ledger().readPayload(hash), /PAYLOAD_NOT_FOUND/);
+    }
+    assert.doesNotMatch(await fixture.allStorageText(), new RegExp(privateMarker));
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("erasing a superseded ancestor preserves and deterministically rebuilds its successor", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const ancestorMarker = "private-erased-ancestor-marker";
+    const successorMarker = "retained-successor-marker";
+    const ancestorProposal = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash(), ancestorMarker)
+    );
+    const ancestorAccepted = await fixture.mutations.decide(
+      decisionInput(ancestorProposal, "accept")
+    );
+    const ancestorHashes = [
+      ...(await fixture.state()).genotype.genes.get(GENE_V1)?.lineage.payload_hashes ?? []
+    ];
+    const supersedeInput = validSupersedeInput(
+      ancestorAccepted.ledger_head,
+      GENE_V1,
+      GENE_V2
+    );
+    assert.ok(supersedeInput.candidate_gene);
+    supersedeInput.candidate_gene.statement = successorMarker;
+    const supersede = await fixture.mutations.propose(supersedeInput);
+    const superseded = await fixture.mutations.decide(
+      decisionInput(supersede, "supersede")
+    );
+    const successorHashes = [
+      ...(await fixture.state()).genotype.genes.get(GENE_V2)?.lineage.payload_hashes ?? []
+    ];
+
+    const erase = await fixture.mutations.propose(
+      validTargetInput(superseded.ledger_head, "erase", GENE_V1)
+    );
+    const erased = await fixture.mutations.decide(decisionInput(erase, "erase"));
+    const rebuilt = await fixture.state();
+
+    assert.equal(erased.status, "erased");
+    assert.equal(rebuilt.genotype.genes.get(GENE_V1)?.status, "erased");
+    assert.equal(rebuilt.genotype.genes.get(GENE_V2)?.status, "active");
+    assert.equal(rebuilt.genotype.genes.get(GENE_V2)?.statement, successorMarker);
+    for (const hash of ancestorHashes) {
+      await assert.rejects(() => fixture.base.ledger().readPayload(hash), /PAYLOAD_NOT_FOUND/);
+    }
+    for (const hash of successorHashes) {
+      assert.equal(typeof (await fixture.base.ledger().readPayload(hash)).payload_id, "string");
+    }
+    const storage = await fixture.allStorageText();
+    assert.doesNotMatch(storage, new RegExp(ancestorMarker));
+    assert.match(storage, new RegExp(successorMarker));
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("legacy five-field decision binding blocks erasure before any write", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const introduced = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash(), "legacy-binding-private-marker")
+    );
+    await fixture.mutations.decide(decisionInput(introduced, "accept"));
+    await downgradeFinalDecisionBindingToLegacy(fixture.base);
+    assert.equal((await fixture.base.ledger().verifyCommittedChain()).valid, true);
+    const headBefore = await fixture.base.ledger().readHead();
+    const digestBefore = await fixture.base.storage_digest();
+    const payloadsBefore = await fixture.base.payload_files();
+
+    await assert.rejects(
+      () => fixture.mutations.propose(
+        validTargetInput(requiredHeadHash(headBefore), "erase", GENE_V1)
+      ),
+      /ERASURE_DECISION_BINDING_TARGET_MISSING/
+    );
+
+    assert.deepEqual(await fixture.base.ledger().readHead(), headBefore);
+    assert.equal(await fixture.base.storage_digest(), digestBefore);
+    assert.deepEqual(await fixture.base.payload_files(), payloadsBefore);
+    assert.equal((await fixture.state()).genotype.genes.get(GENE_V1)?.status, "active");
   } finally {
     await fixture.cleanup();
   }
@@ -431,6 +670,31 @@ test("committed erasure degradation is returned and the next write completes rec
     for (const hash of lineage) {
       await assert.rejects(() => fixture.base.ledger().readPayload(hash), /PAYLOAD_NOT_FOUND/);
     }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a committed mutation at after_head_commit returns the exact result as degraded", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const proposal = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash())
+    );
+    fixture.base.fail_once("after_head_commit");
+
+    const accepted = await fixture.mutations.decide(decisionInput(proposal, "accept"));
+    const state = await fixture.state();
+    const events = await fixture.base.ledger().readCommittedEvents();
+
+    assert.equal(accepted.status, "accepted");
+    assert.equal(accepted.index_degraded, true);
+    assert.equal(state.genotype.genes.get(GENE_V1)?.status, "active");
+    assert.equal(
+      events.filter(({ event_type }) => event_type === "mutation_accepted").length,
+      1
+    );
+    assert.equal(events.at(-1)?.event_hash, accepted.ledger_head);
   } finally {
     await fixture.cleanup();
   }
@@ -660,6 +924,52 @@ function requiredProposalId(result: ProposeMutationResult): string {
 function requiredProposalHash(result: ProposeMutationResult): string {
   assert.ok(result.proposal_hash);
   return result.proposal_hash;
+}
+
+function requiredHeadHash(head: { event_hash: string } | null): string {
+  assert.ok(head);
+  return head.event_hash;
+}
+
+async function downgradeFinalDecisionBindingToLegacy(
+  fixture: InitializedGenomeFixture
+): Promise<void> {
+  const ledger = fixture.ledger();
+  const events = await ledger.readCommittedEvents();
+  const final = events.at(-1);
+  assert.equal(final?.event_type, "mutation_accepted");
+  assert.ok(final?.decision_binding);
+  const {
+    gene_id: _geneId,
+    semantic_key: _semanticKey,
+    ...legacyBinding
+  } = final.decision_binding;
+  const { event_hash: _eventHash, ...withoutHash } = final;
+  const legacyWithoutHash = {
+    ...withoutHash,
+    decision_binding: legacyBinding
+  };
+  const legacyEvent: LedgerEvent = {
+    ...legacyWithoutHash,
+    event_hash: sha256Canonical(legacyWithoutHash)
+  };
+  events[events.length - 1] = legacyEvent;
+
+  const ledgerDirectory = join(fixture.storage_root, "ledger");
+  const head = JSON.parse(
+    await readFile(join(ledgerDirectory, "head.json"), "utf8")
+  ) as { sequence: number; event_id: string; event_hash: string; segment: string };
+  head.event_hash = legacyEvent.event_hash;
+  await writeFile(
+    join(ledgerDirectory, "events-000001.jsonl"),
+    `${events.map((event) => canonicalJson(event)).join("\n")}\n`,
+    "utf8"
+  );
+  await writeFile(
+    join(ledgerDirectory, "head.json"),
+    `${canonicalJson(head)}\n`,
+    "utf8"
+  );
 }
 
 async function mutationFixture(options: {

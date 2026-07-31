@@ -85,6 +85,8 @@ interface BoundDecisionTerminal {
 
 interface ParsedErasure {
   event: LedgerEvent;
+  proposal_event: LedgerEvent;
+  proposal: MutationProposal;
   payload: ErasurePayload;
   decision_terminals: BoundDecisionTerminal[];
 }
@@ -104,7 +106,10 @@ export async function reduceKernelState(
   events: readonly LedgerEvent[],
   loadPayload: (hash: string) => Promise<unknown>
 ): Promise<KernelState> {
-  const erasures: ParsedErasure[] = [];
+  const parsedErasurePayloads: Array<{
+    event: LedgerEvent;
+    payload: ErasurePayload;
+  }> = [];
   const tombstonePayloadHashes = new Set(
     events
       .filter((event) => event.event_type === "mutation_erased")
@@ -115,7 +120,6 @@ export async function reduceKernelState(
   for (const event of events) {
     if (event.event_type !== "mutation_erased") continue;
     let payload: ErasurePayload;
-    let decisionTerminals: BoundDecisionTerminal[];
     try {
       payload = parseErasurePayload(await loadPayload(event.payload_hash));
       if (payload.erased_payload_hashes.includes(event.payload_hash)) {
@@ -127,15 +131,32 @@ export async function reduceKernelState(
         }
         erasedPayloadHashes.add(hash);
       }
-      decisionTerminals = bindDecisionTerminals(events, event, payload);
     } catch (error) {
       throw invalidPayload(event, error);
     }
-    erasures.push({
-      event,
-      payload,
-      decision_terminals: decisionTerminals
-    });
+    parsedErasurePayloads.push({ event, payload });
+  }
+
+  const erasures: ParsedErasure[] = [];
+  for (const { event, payload } of parsedErasurePayloads) {
+    try {
+      const boundProposal = await bindErasureProposal(
+        events,
+        event,
+        payload,
+        erasedPayloadHashes,
+        loadPayload
+      );
+      erasures.push({
+        event,
+        proposal_event: boundProposal.event,
+        proposal: boundProposal.proposal,
+        payload,
+        decision_terminals: bindDecisionTerminals(events, event, payload)
+      });
+    } catch (error) {
+      throw invalidPayload(event, error);
+    }
   }
 
   const state = emptyKernelState();
@@ -149,7 +170,7 @@ export async function reduceKernelState(
     } catch (error) {
       throw invalidPayload(event, error);
     }
-    applyEvent(state, event, payload);
+    applyEvent(state, event, payload, erasures);
   }
 
   for (const erasure of erasures) applyErasure(state, erasure, events);
@@ -172,7 +193,12 @@ function emptyKernelState(): KernelState {
   };
 }
 
-function applyEvent(state: KernelState, event: LedgerEvent, payload: unknown): void {
+function applyEvent(
+  state: KernelState,
+  event: LedgerEvent,
+  payload: unknown,
+  futureErasures: readonly ParsedErasure[]
+): void {
   try {
     switch (event.event_type) {
       case "project_initialized":
@@ -194,7 +220,7 @@ function applyEvent(state: KernelState, event: LedgerEvent, payload: unknown): v
         rejectProposal(state, event, payload);
         return;
       case "mutation_superseded":
-        supersedeProposal(state, event, payload);
+        supersedeProposal(state, event, payload, futureErasures);
         return;
       case "mutation_revoked":
         revokeProposal(state, event, payload);
@@ -308,15 +334,29 @@ function rejectProposal(state: KernelState, event: LedgerEvent, payload: unknown
   decideProposal(state, proposalState, "rejected", event);
 }
 
-function supersedeProposal(state: KernelState, event: LedgerEvent, payload: unknown): void {
+function supersedeProposal(
+  state: KernelState,
+  event: LedgerEvent,
+  payload: unknown,
+  futureErasures: readonly ParsedErasure[]
+): void {
   const value = asRecord(payload, "supersession payload");
   const proposalState = pendingProposal(state, value, "supersede");
   const targetGeneId = requiredString(value.target_gene_id, "supersession target_gene_id");
   if (targetGeneId !== proposalState.proposal.target_gene_id) {
     throw new Error(`PROPOSAL_TARGET_MISMATCH:${proposalState.proposal.proposal_id}`);
   }
-  const target = state.genotype.genes.get(targetGeneId);
-  if (!target) throw new Error(`GENE_NOT_FOUND:${targetGeneId}`);
+  let target = state.genotype.genes.get(targetGeneId);
+  if (!target) {
+    target = futureErasedAncestor(
+      futureErasures,
+      targetGeneId,
+      proposalState.proposal.semantic_key,
+      event.sequence
+    );
+    if (!target) throw new Error(`GENE_NOT_FOUND:${targetGeneId}`);
+    state.genotype.genes.set(targetGeneId, target);
+  }
   if (target.status === "revoked" || target.status === "erased") {
     throw new Error(`GENE_TERMINAL:${targetGeneId}:${target.status}`);
   }
@@ -332,6 +372,52 @@ function supersedeProposal(state: KernelState, event: LedgerEvent, payload: unkn
   }
   state.genotype.genes.set(accepted.gene_id, accepted);
   decideProposal(state, proposalState, "superseded", event);
+}
+
+function futureErasedAncestor(
+  erasures: readonly ParsedErasure[],
+  geneId: string,
+  semanticKey: string,
+  beforeSequence: number
+): ProjectGene | undefined {
+  const matching = erasures.filter(({ event, payload, proposal_event }) => (
+    event.sequence > beforeSequence
+    && proposal_event.sequence > beforeSequence
+    && payload.gene_id === geneId
+    && payload.semantic_key === semanticKey
+  )).filter(({ proposal, payload }) => (
+    proposal.action === "erase"
+    && proposal.target_gene_id === payload.gene_id
+    && proposal.semantic_key === payload.semantic_key
+  ));
+  if (matching.length === 0) return undefined;
+  if (matching.length > 1) {
+    throw new Error(`ERASURE_TOMBSTONE_AMBIGUOUS:${geneId}`);
+  }
+  const erasure = matching[0];
+  return {
+    gene_id: geneId,
+    semantic_key: semanticKey,
+    kind: erasure.payload.tombstone.prior_kind ?? "preference",
+    statement: "",
+    scope: erasure.payload.tombstone.prior_scope,
+    expression_predicates: { task_kinds: [], operations: [] },
+    regulates: [],
+    authority: {
+      type: "project_policy",
+      actor_ref: "erasure_tombstone",
+      confirmation_ref: erasure.event.event_id
+    },
+    status: "superseded",
+    lineage: {
+      parent_gene_ids: [...erasure.payload.tombstone.superseded_gene_ids],
+      relationships: [],
+      payload_hashes: [...erasure.payload.erased_payload_hashes]
+    },
+    evidence_refs: [],
+    git_anchor: erasure.event.git_anchor,
+    created_event_id: erasure.event.event_id
+  };
 }
 
 function revokeProposal(state: KernelState, event: LedgerEvent, payload: unknown): void {
@@ -715,6 +801,34 @@ function parseDecisionTerminals(value: unknown): DecisionTerminal[] {
     decisionEventIds.add(parsed.decision_event_id);
     return parsed;
   });
+}
+
+async function bindErasureProposal(
+  events: readonly LedgerEvent[],
+  erasureEvent: LedgerEvent,
+  payload: ErasurePayload,
+  erasedPayloadHashes: ReadonlySet<string>,
+  loadPayload: (hash: string) => Promise<unknown>
+): Promise<{ event: LedgerEvent; proposal: MutationProposal }> {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (
+      event.event_type !== "mutation_proposed"
+      || event.project_id !== erasureEvent.project_id
+      || event.sequence >= erasureEvent.sequence
+      || erasedPayloadHashes.has(event.payload_hash)
+    ) {
+      continue;
+    }
+    const value = asRecord(await loadPayload(event.payload_hash), "proposal payload");
+    const proposal = parseMutationProposal(value.proposal ?? value);
+    if (proposal.proposal_id !== payload.proposal_id) continue;
+    if (proposal.proposal_hash !== payload.proposal_hash) {
+      throw new Error(`PROPOSAL_HASH_MISMATCH:${proposal.proposal_id}`);
+    }
+    return { event, proposal };
+  }
+  throw new Error(`PROPOSAL_NOT_FOUND:${payload.proposal_id}`);
 }
 
 function bindDecisionTerminals(
