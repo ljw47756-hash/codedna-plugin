@@ -18,14 +18,17 @@ import {
   type AppendEventResult,
   type LedgerFailpoint
 } from "../../src/kernel/ledger.js";
+import { MutationService } from "../../src/kernel/mutationService.js";
 import {
   initializeProjectIdentity,
   projectStorageRoot,
   type ProjectIdentityDependencies
 } from "../../src/kernel/projectIdentity.js";
+import { reduceKernelState } from "../../src/kernel/reducers.js";
 import type {
   ExpressionIndex,
   KernelIndexPaths,
+  KernelState,
   PayloadEnvelope,
   PhenotypeIndex,
   ProjectMarker
@@ -58,6 +61,13 @@ export interface InitializedKernelFixture extends KernelFixture {
   paths: () => KernelIndexPaths;
   write_expression_index: (index: ExpressionIndex) => Promise<void>;
   write_phenotype_index: (index: PhenotypeIndex) => Promise<void>;
+}
+
+export interface InitializedGenomeFixture extends InitializedKernelFixture {
+  mutations: () => MutationService;
+  head_hash: () => Promise<string>;
+  state: () => Promise<KernelState>;
+  all_storage_text: () => Promise<string>;
 }
 
 export async function createKernelFixture(): Promise<KernelFixture> {
@@ -203,6 +213,46 @@ export async function initializedKernelFixture(options: {
           `${canonicalJson(index)}\n`,
           "utf8"
         );
+      }
+    };
+  } catch (error) {
+    await fixture.cleanup();
+    throw error;
+  }
+}
+
+export async function initializedGenomeFixture(options: {
+  continuous_inheritance?: boolean;
+  agents_content?: string | null;
+  project_id?: string;
+  now?: string;
+  fail_once?: LedgerFailpoint;
+  index_rename_fail_once?: 1 | 2;
+} = {}): Promise<InitializedGenomeFixture> {
+  const fixture = await initializedKernelFixture(options);
+  try {
+    await fixture.seed_one_event();
+    return {
+      ...fixture,
+      mutations: () => new MutationService({
+        ledger: fixture.ledger(),
+        project_id: fixture.marker.project_id
+      }),
+      head_hash: async () => {
+        const head = await fixture.ledger().readHead();
+        if (!head) throw new Error("Fixture ledger head is missing.");
+        return head.event_hash;
+      },
+      state: async () => {
+        const ledger = fixture.ledger();
+        const events = await ledger.readCommittedEvents();
+        return reduceKernelState(events, async (hash) => (await ledger.readPayload(hash)).value);
+      },
+      all_storage_text: async () => {
+        const contents = await Promise.all(
+          (await recursiveFiles(fixture.storage_root)).map((path) => readFile(path, "utf8"))
+        );
+        return contents.join("\n");
       }
     };
   } catch (error) {

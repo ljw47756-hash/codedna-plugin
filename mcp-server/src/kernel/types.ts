@@ -5,6 +5,12 @@ export type MutationDecision = "accept" | "reject" | "supersede" | "revoke" | "e
 export type GeneRelationshipType = "extends" | "compatible_with" | "conflicts_with" | "supersedes";
 export type DecisionLifecycleOutcome = "accepted" | "rejected" | "superseded" | "revoked";
 
+export interface MutationAuthority {
+  type: "explicit_user" | "project_policy";
+  actor_ref: string;
+  confirmation_ref: string;
+}
+
 export interface DecisionLifecycleBinding {
   proposal_id: string;
   proposal_hash: string;
@@ -57,7 +63,7 @@ export interface ProjectGene {
   scope: GeneScope;
   expression_predicates: ExpressionPredicates;
   regulates: string[];
-  authority: { type: "explicit_user" | "project_policy"; actor_ref: string; confirmation_ref: string };
+  authority: MutationAuthority;
   status: GeneStatus;
   lineage: { parent_gene_ids: string[]; relationships: GeneRelationship[]; payload_hashes: string[] };
   evidence_refs: string[];
@@ -118,6 +124,19 @@ export interface MutationProposal {
   proposal_id: string;
   proposal_hash: string;
   project_id: string;
+  expected_head: string | null;
+  action: ProposalAction;
+  semantic_key: string;
+  candidate_gene: GeneDraft | null;
+  target_gene_id: string | null;
+  relationships: GeneRelationship[];
+  evidence_refs: string[];
+  git_anchor: string | null;
+  authority?: MutationAuthority;
+  created_event_id: string;
+}
+
+export interface ProposeMutationInput {
   expected_head: string;
   action: ProposalAction;
   semantic_key: string;
@@ -126,7 +145,15 @@ export interface MutationProposal {
   relationships: GeneRelationship[];
   evidence_refs: string[];
   git_anchor: string | null;
-  created_event_id: string;
+  authority: MutationAuthority;
+}
+
+export interface DecideMutationInput {
+  proposal_id: string;
+  proposal_hash: string;
+  expected_head: string;
+  decision: MutationDecision;
+  authority: MutationAuthority;
 }
 
 export type ProposalLifecycleStatus =
