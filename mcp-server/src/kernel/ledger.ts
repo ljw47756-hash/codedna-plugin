@@ -493,9 +493,13 @@ export class LedgerStore implements RecoveryStore {
 
     const identity = decisionProposalIdentity(payload);
     const events = await this.readCommittedEvents();
+    const erasedPayloadHashes = new Set(
+      (await collectCommittedErasureState(this, events)).erased_payload_hashes
+    );
     for (let index = events.length - 1; index >= 0; index -= 1) {
       const event = events[index];
       if (event.event_type !== "mutation_proposed") continue;
+      if (erasedPayloadHashes.has(event.payload_hash)) continue;
       const proposal = mutationProposalRecord((await this.readPayload(event.payload_hash)).value);
       if (
         proposal.proposal_id !== identity.proposal_id
