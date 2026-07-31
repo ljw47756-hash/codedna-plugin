@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sha256Canonical } from "../src/kernel/canonicalJson.js";
 import { MAX_ARRAY_ITEMS } from "../src/kernel/constants.js";
+import { LedgerWriteError, type LedgerFailpoint } from "../src/kernel/ledger.js";
 import { MutationService } from "../src/kernel/mutationService.js";
 import type {
   DecideMutationInput,
@@ -132,6 +133,29 @@ test("sensitive proposals persist only a sanitized rejection", async () => {
     const storage = await fixture.allStorageText();
     assert.doesNotMatch(storage, /ghp_1234567890/);
     assert.match(storage, /SENSITIVE_PAYLOAD_REJECTED/);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("sensitive expected_head validation never echoes the rejected secret", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const secret = "ghp_1234567890abcdefghijklmnop";
+    const input = validIntroduceInput(secret);
+    let rejection: unknown;
+
+    try {
+      await fixture.mutations.propose(input);
+      assert.fail("Expected the sensitive proposal to be rejected.");
+    } catch (error) {
+      rejection = error;
+    }
+
+    assert.ok(rejection instanceof Error);
+    assert.match(rejection.message, /EXPECTED_HEAD_INVALID/);
+    assert.doesNotMatch(rejection.message, new RegExp(secret));
+    assert.doesNotMatch(await fixture.allStorageText(), new RegExp(secret));
   } finally {
     await fixture.cleanup();
   }
@@ -336,6 +360,49 @@ test("erase removes the complete target payload lineage and retains bound termin
   }
 });
 
+test("rejected target-only proposals cannot make a gene impossible to erase", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const privateMarker = "erase-target-after-many-rejected-proposals";
+    const introduced = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash(), privateMarker)
+    );
+    let currentHead = (await fixture.mutations.decide(
+      decisionInput(introduced, "accept")
+    )).ledger_head;
+
+    for (let index = 0; index < 32; index += 1) {
+      const proposal = await fixture.mutations.propose(
+        validTargetInput(currentHead, "revoke", GENE_V1)
+      );
+      currentHead = (await fixture.mutations.decide(
+        decisionInput(proposal, "reject")
+      )).ledger_head;
+    }
+
+    const erase = await fixture.mutations.propose(
+      validTargetInput(currentHead, "erase", GENE_V1)
+    );
+    const erased = await fixture.mutations.decide(decisionInput(erase, "erase"));
+    const state = await fixture.state();
+
+    assert.equal(erased.status, "erased");
+    assert.equal(state.genotype.genes.get(GENE_V1)?.status, "erased");
+    assert.doesNotMatch(await fixture.allStorageText(), new RegExp(privateMarker));
+    const rejectedEvents = (await fixture.base.ledger().readCommittedEvents())
+      .filter(({ event_type }) => event_type === "mutation_rejected");
+    assert.equal(rejectedEvents.length, 32);
+    for (const event of rejectedEvents) {
+      assert.equal(
+        typeof (await fixture.base.ledger().readPayload(event.payload_hash)).payload_id,
+        "string"
+      );
+    }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("committed erasure degradation is returned and the next write completes recovery", async () => {
   const fixture = await mutationFixture({ fail_once: "after_erasure_commit" });
   try {
@@ -390,6 +457,39 @@ test("pending proposals survive service recreation and ledger-tail recovery", as
         .filter((event) => event.event_type === "ledger_recovered").length,
       1
     );
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a committed recovery event is never reported as the requested mutation decision", async () => {
+  const fixture = await mutationFixture({ fail_once: "after_recovery_head_commit" });
+  try {
+    const proposal = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash())
+    );
+    await fixture.base.append_raw_ledger_text("damaged-uncommitted-tail");
+
+    let rejection: unknown;
+    try {
+      await fixture.mutations.decide(decisionInput(proposal, "accept"));
+      assert.fail("Expected the mutation to require a safe retry.");
+    } catch (error) {
+      rejection = error;
+    }
+
+    assert.ok(rejection instanceof LedgerWriteError);
+    assert.equal(rejection.code, "LEDGER_RETRY_REQUIRED");
+    assert.equal(rejection.committed, false);
+    const state = await fixture.state();
+    assert.equal(state.genotype.genes.has(GENE_V1), false);
+    assert.equal(
+      state.genotype.proposals.get(requiredProposalId(proposal))?.status,
+      "proposed"
+    );
+    const events = await fixture.base.ledger().readCommittedEvents();
+    assert.equal(events.at(-1)?.event_type, "ledger_recovered");
+    assert.equal(events.some(({ event_type }) => event_type === "mutation_accepted"), false);
   } finally {
     await fixture.cleanup();
   }
@@ -563,7 +663,7 @@ function requiredProposalHash(result: ProposeMutationResult): string {
 }
 
 async function mutationFixture(options: {
-  fail_once?: "after_erasure_commit";
+  fail_once?: LedgerFailpoint;
 } = {}): Promise<{
   base: InitializedGenomeFixture;
   mutations: MutationService;

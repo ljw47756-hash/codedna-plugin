@@ -17,6 +17,8 @@ export interface DecisionLifecycleBinding {
   action: ProposalAction;
   outcome: DecisionLifecycleOutcome;
   decision_event_id: string;
+  gene_id?: string;
+  semantic_key?: string;
 }
 
 export interface LedgerHead {

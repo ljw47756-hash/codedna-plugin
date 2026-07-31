@@ -767,6 +767,18 @@ function bindDecisionTerminals(
         `ERASURE_DECISION_BINDING_MISMATCH:${terminal.decision_event_id}`
       );
     }
+    if (
+      decisionBinding.gene_id !== payload.gene_id
+      || decisionBinding.semantic_key !== payload.semantic_key
+      || (
+        terminal.gene_id !== null
+        && terminal.gene_id !== decisionBinding.gene_id
+      )
+    ) {
+      throw new Error(
+        `ERASURE_DECISION_BINDING_TARGET_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
     let proposalEvent: LedgerEvent | null = null;
     if (terminal.proposal_event_id !== null && terminal.proposal_payload_hash !== null) {
       proposalEvent = events.find(

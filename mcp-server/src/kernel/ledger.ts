@@ -508,6 +508,7 @@ export class LedgerStore implements RecoveryStore {
         continue;
       }
       const action = requiredProposalAction(proposal.action);
+      const target = decisionProposalTarget(proposal, action);
       const requiredAction = outcomeAction(outcome);
       if (requiredAction !== null && action !== requiredAction) {
         throw new Error(
@@ -518,7 +519,9 @@ export class LedgerStore implements RecoveryStore {
         ...identity,
         action,
         outcome,
-        decision_event_id: eventId
+        decision_event_id: eventId,
+        gene_id: target.gene_id,
+        semantic_key: target.semantic_key
       };
     }
     throw new Error(`DECISION_BINDING_PROPOSAL_NOT_FOUND:${identity.proposal_id}`);
@@ -1495,12 +1498,20 @@ function validateDecisionBinding(
   eventType: unknown,
   eventId: unknown
 ): DecisionLifecycleBinding {
+  const hasTargetBinding = !!value
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && (
+      Object.hasOwn(value, "gene_id")
+      || Object.hasOwn(value, "semantic_key")
+    );
   assertExactObjectKeys(value, [
     "action",
     "decision_event_id",
     "outcome",
     "proposal_hash",
-    "proposal_id"
+    "proposal_id",
+    ...(hasTargetBinding ? ["gene_id", "semantic_key"] : [])
   ], "decision binding");
   const binding = value as Record<string, unknown>;
   const proposalId = requiredDecisionBindingString(binding.proposal_id, "proposal_id");
@@ -1523,12 +1534,20 @@ function validateDecisionBinding(
   if (requiredAction !== null && action !== requiredAction) {
     throw new Error("decision binding action must match outcome");
   }
+  const geneId = hasTargetBinding
+    ? requiredDecisionBindingString(binding.gene_id, "gene_id")
+    : undefined;
+  const semanticKey = hasTargetBinding
+    ? requiredDecisionBindingString(binding.semantic_key, "semantic_key")
+    : undefined;
   return {
     proposal_id: proposalId,
     proposal_hash: proposalHash,
     action,
     outcome,
-    decision_event_id: binding.decision_event_id
+    decision_event_id: binding.decision_event_id,
+    ...(geneId === undefined ? {} : { gene_id: geneId }),
+    ...(semanticKey === undefined ? {} : { semantic_key: semanticKey })
   };
 }
 
@@ -1545,6 +1564,31 @@ function decisionProposalIdentity(
 function mutationProposalRecord(value: unknown): Record<string, unknown> {
   const payload = asRecord(value, "mutation proposal payload");
   return asRecord(payload.proposal ?? value, "mutation proposal");
+}
+
+function decisionProposalTarget(
+  proposal: Record<string, unknown>,
+  action: ProposalAction
+): { gene_id: string; semantic_key: string } {
+  const semanticKey = requiredDecisionBindingString(proposal.semantic_key, "semantic_key");
+  if (action === "introduce" || action === "supersede") {
+    const candidate = asRecord(proposal.candidate_gene, "mutation proposal candidate_gene");
+    const candidateSemanticKey = requiredDecisionBindingString(
+      candidate.semantic_key,
+      "candidate semantic_key"
+    );
+    if (candidateSemanticKey !== semanticKey) {
+      throw new Error("decision binding candidate semantic_key must match proposal");
+    }
+    return {
+      gene_id: requiredDecisionBindingString(candidate.gene_id, "gene_id"),
+      semantic_key: semanticKey
+    };
+  }
+  return {
+    gene_id: requiredDecisionBindingString(proposal.target_gene_id, "gene_id"),
+    semantic_key: semanticKey
+  };
 }
 
 function requiredDecisionBindingString(value: unknown, label: string): string {

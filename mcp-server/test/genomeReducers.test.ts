@@ -556,7 +556,9 @@ test("an erased decision cannot terminalize another same-action same-target prop
         proposal_hash: first.proposal_hash,
         action: first.action,
         outcome: "accepted",
-        decision_event_id: decidedFirst.event.event_id
+        decision_event_id: decidedFirst.event.event_id,
+        gene_id: sharedGeneId,
+        semantic_key: first.semantic_key
       }
     );
     const { event_hash: decisionEventHash, ...decisionEventWithoutHash } = decidedFirst.event;
@@ -608,6 +610,96 @@ test("an erased decision cannot terminalize another same-action same-target prop
         await ledger.readPayload(payloadHash)
       ).value),
       new RegExp(`ERASURE_DECISION_BINDING_MISMATCH:${decidedFirst.event.event_id}`)
+    );
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("an erasure tombstone cannot use another gene's bound proposal and decision", async () => {
+  const fixture = await initializedKernelFixture();
+  const ledger = fixture.ledger();
+  try {
+    const geneA = "gene-cross-bound-a";
+    const geneB = "gene-cross-bound-b";
+    const proposalA = proposal("proposal-cross-bound-a", "introduce", geneDraft(geneA));
+    const proposedA = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: proposalA },
+      expected_head: null,
+      git_anchor: null
+    });
+    const decidedA = await ledger.append({
+      event_type: "mutation_accepted",
+      payload: {
+        proposal_id: proposalA.proposal_id,
+        proposal_hash: proposalA.proposal_hash,
+        gene: projectGene(geneA)
+      },
+      expected_head: proposedA.head.event_hash,
+      git_anchor: null
+    });
+
+    const proposalB = proposal("proposal-cross-bound-b", "introduce", geneDraft(geneB));
+    const proposedB = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: proposalB },
+      expected_head: decidedA.head.event_hash,
+      git_anchor: null
+    });
+    const decidedB = await ledger.append({
+      event_type: "mutation_accepted",
+      payload: {
+        proposal_id: proposalB.proposal_id,
+        proposal_hash: proposalB.proposal_hash,
+        gene: projectGene(geneB)
+      },
+      expected_head: proposedB.head.event_hash,
+      git_anchor: null
+    });
+
+    const eraseA = proposal("proposal-erase-cross-bound-a", "erase", null, geneA);
+    const proposedEraseA = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: eraseA },
+      expected_head: decidedB.head.event_hash,
+      git_anchor: null
+    });
+    await ledger.append({
+      event_type: "mutation_erased",
+      payload: {
+        proposal_id: eraseA.proposal_id,
+        proposal_hash: eraseA.proposal_hash,
+        gene_id: geneA,
+        semantic_key: `testing.${geneA}`,
+        erased_payload_hashes: [proposedB.payload_hash, decidedB.payload_hash],
+        tombstone: {
+          prior_kind: "hard_constraint",
+          prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+          superseded_gene_ids: [],
+          decision_terminals: [{
+            proposal_id: proposalB.proposal_id,
+            proposal_hash: proposalB.proposal_hash,
+            action: proposalB.action,
+            outcome: "accepted",
+            decision_event_id: decidedB.event.event_id,
+            decision_payload_hash: decidedB.payload_hash,
+            proposal_event_id: proposedB.event.event_id,
+            proposal_payload_hash: proposedB.payload_hash,
+            gene_id: geneA
+          }]
+        }
+      },
+      expected_head: proposedEraseA.head.event_hash,
+      git_anchor: null
+    });
+
+    const events = await ledger.readCommittedEvents();
+    await assert.rejects(
+      () => reduceKernelState(events, async (payloadHash) => (
+        await ledger.readPayload(payloadHash)
+      ).value),
+      /ERASURE_DECISION_BINDING_TARGET_MISMATCH/
     );
   } finally {
     await fixture.cleanup();
@@ -690,7 +782,9 @@ test("decision binding skips unrelated erased proposals but never binds the eras
       proposal_hash: retained.proposal_hash,
       action: retained.action,
       outcome: "accepted",
-      decision_event_id: decidedRetained.event.event_id
+      decision_event_id: decidedRetained.event.event_id,
+      gene_id: "gene-binding-retained",
+      semantic_key: retained.semantic_key
     });
 
     await assert.rejects(
@@ -769,7 +863,7 @@ test("a legacy un-erased decision keeps its historical event hash without a bind
   }
 });
 
-test("a physically erased legacy decision without a chain binding fails closed", async () => {
+test("a physically erased legacy decision without a target binding fails closed", async () => {
   const fixture = new ReducerFixture();
   const item = proposal(
     "proposal-erased-legacy-unbound",
@@ -781,6 +875,13 @@ test("a physically erased legacy decision without a chain binding fails closed",
     proposal_id: item.proposal_id,
     proposal_hash: item.proposal_hash
   });
+  decision.decision_binding = {
+    proposal_id: item.proposal_id,
+    proposal_hash: item.proposal_hash,
+    action: item.action,
+    outcome: "rejected",
+    decision_event_id: decision.event_id
+  };
   const erase = proposal(
     "proposal-erase-legacy-unbound",
     "erase",
@@ -812,7 +913,7 @@ test("a physically erased legacy decision without a chain binding fails closed",
 
   await assert.rejects(
     () => fixture.reduce(),
-    new RegExp(`ERASURE_DECISION_BINDING_MISMATCH:${decision.event_id}`)
+    new RegExp(`ERASURE_DECISION_BINDING_TARGET_MISMATCH:${decision.event_id}`)
   );
 });
 
@@ -1340,12 +1441,18 @@ function bindDecisionEvent(
   item: MutationProposal,
   outcome: DecisionLifecycleBinding["outcome"]
 ): LedgerEvent {
+  const geneId = item.action === "introduce" || item.action === "supersede"
+    ? item.candidate_gene?.gene_id ?? null
+    : item.target_gene_id;
+  assert.ok(geneId);
   event.decision_binding = {
     proposal_id: item.proposal_id,
     proposal_hash: item.proposal_hash,
     action: item.action,
     outcome,
-    decision_event_id: event.event_id
+    decision_event_id: event.event_id,
+    gene_id: geneId,
+    semantic_key: item.semantic_key
   };
   return event;
 }

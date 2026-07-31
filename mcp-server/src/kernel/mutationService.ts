@@ -247,13 +247,39 @@ export class MutationService {
       const event = (await this.ledger.readCommittedEvents()).find(
         ({ event_id }) => event_id === error.current_head?.event_id
       );
-      if (!event) throw error;
+      if (!event || !(await this.committedEventMatchesInput(event, input))) {
+        throw new LedgerWriteError(
+          "LEDGER_RETRY_REQUIRED",
+          `LEDGER_RETRY_REQUIRED:current_head=${error.current_head.event_hash}`,
+          error.current_head,
+          false,
+          { cause: error }
+        );
+      }
       return {
         event,
         head: error.current_head,
         payload_hash: event.payload_hash,
         post_commit_degraded: true
       };
+    }
+  }
+
+  private async committedEventMatchesInput(
+    event: LedgerEvent,
+    input: AppendEventInput
+  ): Promise<boolean> {
+    if (event.event_type !== input.event_type || event.git_anchor !== input.git_anchor) {
+      return false;
+    }
+    try {
+      const expectedPayload = typeof input.payload === "function"
+        ? input.payload(event.event_id)
+        : input.payload;
+      const actualPayload = (await this.ledger.readPayload(event.payload_hash)).value;
+      return canonicalJson(actualPayload) === canonicalJson(expectedPayload);
+    } catch {
+      return false;
     }
   }
 }
@@ -627,14 +653,22 @@ function erasurePayload(
   const relatedStates: MutationProposalState[] = [];
   for (const state of snapshot.state.genotype.proposals.values()) {
     if (state.proposal.proposal_id === proposal.proposal_id) continue;
-    if (proposalGeneId(state.proposal) !== geneId) continue;
-    relatedStates.push(state);
-    state.payload_hashes.forEach((hash) => hashes.add(hash));
+    const proposalTouchesLineage = state.payload_hashes.some((hash) => hashes.has(hash));
+    let decisionEvent: LedgerEvent | undefined;
     if (state.decision_event_id) {
-      const event = snapshot.events.find(({ event_id }) => event_id === state.decision_event_id);
-      if (!event) throw new Error(`DECISION_EVENT_NOT_FOUND:${state.decision_event_id}`);
-      hashes.add(event.payload_hash);
+      decisionEvent = snapshot.events.find(({ event_id }) => event_id === state.decision_event_id);
+      if (!decisionEvent) throw new Error(`DECISION_EVENT_NOT_FOUND:${state.decision_event_id}`);
     }
+    const decisionTouchesLineage = !!decisionEvent && hashes.has(decisionEvent.payload_hash);
+    const appliedRevokeTargetsGene = state.proposal.action === "revoke"
+      && state.proposal.target_gene_id === geneId
+      && decisionEvent?.decision_binding?.outcome === "revoked";
+    if (!proposalTouchesLineage && !decisionTouchesLineage && !appliedRevokeTargetsGene) continue;
+    if (appliedRevokeTargetsGene && decisionEvent) {
+      state.payload_hashes.forEach((hash) => hashes.add(hash));
+      hashes.add(decisionEvent.payload_hash);
+    }
+    relatedStates.push(state);
   }
   if (hashes.size === 0 || hashes.size > MAX_ARRAY_ITEMS) {
     throw new Error(`ERASURE_LINEAGE_BOUNDS:${hashes.size}`);
@@ -684,12 +718,6 @@ function erasurePayload(
     max_items: MAX_ARRAY_ITEMS
   });
   return payload;
-}
-
-function proposalGeneId(proposal: MutationProposal): string | null {
-  return proposal.action === "introduce" || proposal.action === "supersede"
-    ? proposal.candidate_gene?.gene_id ?? null
-    : proposal.target_gene_id;
 }
 
 function affectedGeneIds(
@@ -757,7 +785,7 @@ function assertUuid(value: string, code: string): void {
 
 function requiredHash(value: unknown, code: string): string {
   const text = boundedString(value, 64, code);
-  if (!HASH_PATTERN.test(text)) throw new Error(`${code}:${text}`);
+  if (!HASH_PATTERN.test(text)) throw new Error(code);
   return text;
 }
 
