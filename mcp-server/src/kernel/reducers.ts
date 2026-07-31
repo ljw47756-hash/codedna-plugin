@@ -15,6 +15,7 @@ import type {
   ProposalLifecycleStatus
 } from "./types.js";
 import { canonicalJson } from "./canonicalJson.js";
+import { MAX_ARRAY_ITEMS } from "./constants.js";
 import { validateErasedPayloadHashes } from "./recovery.js";
 
 const GENE_KINDS = new Set<GeneKind>([
@@ -43,6 +44,21 @@ const RELATIONSHIP_TYPES = new Set<GeneRelationship["type"]>([
   "conflicts_with",
   "supersedes"
 ]);
+const DECISION_OUTCOMES = new Set<DecisionTerminal["outcome"]>([
+  "accepted",
+  "rejected",
+  "superseded",
+  "revoked"
+]);
+
+interface DecisionTerminal {
+  proposal_id: string;
+  proposal_hash: string;
+  action: MutationProposal["action"];
+  outcome: Exclude<ProposalLifecycleStatus, "proposed" | "erased">;
+  decision_event_id: string;
+  decision_payload_hash: string;
+}
 
 interface ErasurePayload {
   proposal_id: string;
@@ -54,12 +70,19 @@ interface ErasurePayload {
     prior_kind: GeneKind | null;
     prior_scope: GeneScope;
     superseded_gene_ids: string[];
+    decision_terminals: DecisionTerminal[];
   };
+}
+
+interface BoundDecisionTerminal {
+  terminal: DecisionTerminal;
+  decision_event: LedgerEvent;
 }
 
 interface ParsedErasure {
   event: LedgerEvent;
   payload: ErasurePayload;
+  decision_terminals: BoundDecisionTerminal[];
 }
 
 export class KernelReductionError extends Error {
@@ -88,6 +111,7 @@ export async function reduceKernelState(
   for (const event of events) {
     if (event.event_type !== "mutation_erased") continue;
     let payload: ErasurePayload;
+    let decisionTerminals: BoundDecisionTerminal[];
     try {
       payload = parseErasurePayload(await loadPayload(event.payload_hash));
       if (payload.erased_payload_hashes.includes(event.payload_hash)) {
@@ -99,10 +123,15 @@ export async function reduceKernelState(
         }
         erasedPayloadHashes.add(hash);
       }
+      decisionTerminals = bindDecisionTerminals(events, event, payload);
     } catch (error) {
       throw invalidPayload(event, error);
     }
-    erasures.push({ event, payload });
+    erasures.push({
+      event,
+      payload,
+      decision_terminals: decisionTerminals
+    });
   }
 
   const state = emptyKernelState();
@@ -119,7 +148,7 @@ export async function reduceKernelState(
     applyEvent(state, event, payload);
   }
 
-  for (const erasure of erasures) applyErasure(state, erasure);
+  for (const erasure of erasures) applyErasure(state, erasure, events);
   return state;
 }
 
@@ -317,7 +346,11 @@ function revokeProposal(state: KernelState, event: LedgerEvent, payload: unknown
   decideProposal(state, proposalState, "revoked", event);
 }
 
-function applyErasure(state: KernelState, erasure: ParsedErasure): void {
+function applyErasure(
+  state: KernelState,
+  erasure: ParsedErasure,
+  events: readonly LedgerEvent[]
+): void {
   const { event, payload } = erasure;
   const proposalState = pendingProposal(state, {
     proposal_id: payload.proposal_id,
@@ -335,6 +368,33 @@ function applyErasure(state: KernelState, erasure: ParsedErasure): void {
     throw new Error(`ERASURE_TOMBSTONE_TARGET_MISMATCH:${payload.gene_id}`);
   }
   assertProjectFromEvent(state, event);
+  const terminalStates = erasure.decision_terminals.map(({ terminal, decision_event }) => {
+    if (terminal.proposal_id === payload.proposal_id) {
+      throw new Error(`PROPOSAL_ALREADY_DECIDED:${terminal.proposal_id}:${terminal.outcome}`);
+    }
+    const terminalState = pendingProposal(state, {
+      proposal_id: terminal.proposal_id,
+      proposal_hash: terminal.proposal_hash
+    });
+    if (terminalState.proposal.action !== terminal.action) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_ACTION_MISMATCH:${terminal.proposal_id}`
+      );
+    }
+    assertTerminalTargetsErasure(terminalState.proposal, payload);
+    const proposalPrecedesDecision = events.some((candidate) => (
+      candidate.event_type === "mutation_proposed"
+      && candidate.project_id === decision_event.project_id
+      && candidate.payload_hash === terminalState.payload_hashes[0]
+      && candidate.sequence < decision_event.sequence
+    ));
+    if (!proposalPrecedesDecision) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_EVENT_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    return { terminalState, terminal, decision_event };
+  });
 
   for (const hash of payload.erased_payload_hashes) state.erased_payload_hashes.add(hash);
   for (const geneId of payload.tombstone.superseded_gene_ids) {
@@ -376,8 +436,26 @@ function applyErasure(state: KernelState, erasure: ParsedErasure): void {
       created_event_id: event.event_id
     });
   }
+  for (const { terminalState, terminal, decision_event } of terminalStates) {
+    decideProposal(state, terminalState, terminal.outcome, decision_event);
+  }
   decideProposal(state, proposalState, "erased", event);
   setProjectFromEvent(state, event);
+}
+
+function assertTerminalTargetsErasure(
+  proposal: MutationProposal,
+  erasure: ErasurePayload
+): void {
+  const proposalGeneId = proposal.action === "introduce" || proposal.action === "supersede"
+    ? proposal.candidate_gene?.gene_id ?? null
+    : proposal.target_gene_id;
+  if (proposalGeneId !== erasure.gene_id) {
+    throw new Error(`ERASURE_DECISION_TERMINAL_TARGET_MISMATCH:${proposal.proposal_id}`);
+  }
+  if (proposal.semantic_key !== erasure.semantic_key) {
+    throw new Error(`ERASURE_DECISION_TERMINAL_SEMANTIC_KEY_MISMATCH:${proposal.proposal_id}`);
+  }
 }
 
 function acceptedGene(
@@ -478,9 +556,156 @@ function parseErasurePayload(value: unknown): ErasurePayload {
       superseded_gene_ids: optionalStringArray(
         tombstone.superseded_gene_ids,
         "erasure superseded_gene_ids"
-      ) ?? []
+      ) ?? [],
+      decision_terminals: parseDecisionTerminals(tombstone.decision_terminals)
     }
   };
+}
+
+function parseDecisionTerminals(value: unknown): DecisionTerminal[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_ARRAY_ITEMS) {
+    throw new Error(
+      `ERASURE_TOMBSTONE_INVALID:decision_terminals must contain 0-${MAX_ARRAY_ITEMS} entries`
+    );
+  }
+  const proposalIds = new Set<string>();
+  const decisionEventIds = new Set<string>();
+  return value.map((item) => {
+    const terminal = asRecord(item, "erasure decision terminal");
+    assertOnlyKeys(terminal, [
+      "proposal_id",
+      "proposal_hash",
+      "action",
+      "outcome",
+      "decision_event_id",
+      "decision_payload_hash"
+    ], "erasure decision terminal");
+    const action = requiredString(terminal.action, "erasure decision terminal action");
+    if (!PROPOSAL_ACTIONS.has(action as MutationProposal["action"])) {
+      throw new Error(`Invalid erasure decision terminal action: ${action}`);
+    }
+    const outcome = requiredString(terminal.outcome, "erasure decision terminal outcome");
+    if (!DECISION_OUTCOMES.has(outcome as DecisionTerminal["outcome"])) {
+      throw new Error(`Invalid erasure decision terminal outcome: ${outcome}`);
+    }
+    const parsed: DecisionTerminal = {
+      proposal_id: requiredString(
+        terminal.proposal_id,
+        "erasure decision terminal proposal_id"
+      ),
+      proposal_hash: requiredString(
+        terminal.proposal_hash,
+        "erasure decision terminal proposal_hash"
+      ),
+      action: action as MutationProposal["action"],
+      outcome: outcome as DecisionTerminal["outcome"],
+      decision_event_id: requiredString(
+        terminal.decision_event_id,
+        "erasure decision terminal decision_event_id"
+      ),
+      decision_payload_hash: requiredString(
+        terminal.decision_payload_hash,
+        "erasure decision terminal decision_payload_hash"
+      )
+    };
+    if (proposalIds.has(parsed.proposal_id)) {
+      throw new Error(
+        `ERASURE_TOMBSTONE_INVALID:duplicate decision terminal proposal ${parsed.proposal_id}`
+      );
+    }
+    if (decisionEventIds.has(parsed.decision_event_id)) {
+      throw new Error(
+        `ERASURE_TOMBSTONE_INVALID:duplicate decision terminal event ${parsed.decision_event_id}`
+      );
+    }
+    proposalIds.add(parsed.proposal_id);
+    decisionEventIds.add(parsed.decision_event_id);
+    return parsed;
+  });
+}
+
+function bindDecisionTerminals(
+  events: readonly LedgerEvent[],
+  erasureEvent: LedgerEvent,
+  payload: ErasurePayload
+): BoundDecisionTerminal[] {
+  const erasedHashes = new Set(payload.erased_payload_hashes);
+  const bound = payload.tombstone.decision_terminals.map((terminal) => {
+    const decisionEvent = events.find((event) => event.event_id === terminal.decision_event_id);
+    if (
+      !decisionEvent
+      || decisionEvent.project_id !== erasureEvent.project_id
+      || decisionEvent.sequence >= erasureEvent.sequence
+    ) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_EVENT_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    if (
+      decisionEvent.payload_hash !== terminal.decision_payload_hash
+      || !erasedHashes.has(terminal.decision_payload_hash)
+    ) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_PAYLOAD_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    const eventOutcome = decisionOutcome(decisionEvent.event_type);
+    if (eventOutcome !== terminal.outcome) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_OUTCOME_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    const requiredAction = outcomeAction(terminal.outcome);
+    if (requiredAction !== null && terminal.action !== requiredAction) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_ACTION_MISMATCH:${terminal.proposal_id}`
+      );
+    }
+    return { terminal, decision_event: decisionEvent };
+  });
+
+  const boundEventIds = new Set(bound.map(({ decision_event }) => decision_event.event_id));
+  for (const event of events) {
+    if (
+      erasedHashes.has(event.payload_hash)
+      && decisionOutcome(event.event_type) !== null
+      && !boundEventIds.has(event.event_id)
+    ) {
+      throw new Error(`ERASURE_DECISION_TERMINAL_EVENT_MISMATCH:${event.event_id}`);
+    }
+  }
+  return bound;
+}
+
+function decisionOutcome(eventType: string): DecisionTerminal["outcome"] | null {
+  switch (eventType) {
+    case "mutation_accepted":
+      return "accepted";
+    case "mutation_rejected":
+      return "rejected";
+    case "mutation_superseded":
+      return "superseded";
+    case "mutation_revoked":
+      return "revoked";
+    default:
+      return null;
+  }
+}
+
+function outcomeAction(
+  outcome: DecisionTerminal["outcome"]
+): MutationProposal["action"] | null {
+  switch (outcome) {
+    case "accepted":
+      return "introduce";
+    case "superseded":
+      return "supersede";
+    case "revoked":
+      return "revoke";
+    case "rejected":
+      return null;
+  }
 }
 
 function parsePriorScope(value: unknown): GeneScope {
@@ -668,6 +893,17 @@ function asRecord(value: unknown, label: string): Record<string, unknown> {
     throw new Error(`${label} must be an object`);
   }
   return value as Record<string, unknown>;
+}
+
+function assertOnlyKeys(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+  label: string
+): void {
+  const allowedKeys = new Set(allowed);
+  for (const key of Object.keys(value)) {
+    if (!allowedKeys.has(key)) throw new Error(`${label} contains unsupported field: ${key}`);
+  }
 }
 
 function appendUnique(values: string[], ...items: string[]): void {

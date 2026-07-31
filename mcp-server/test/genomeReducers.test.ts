@@ -317,7 +317,15 @@ test("two-pass erasure retains causal gene state and never reads removed payload
     tombstone: {
       prior_kind: "hard_constraint",
       prior_scope: { paths: ["src/**"], modules: ["kernel"] },
-      superseded_gene_ids: ["gene-v1"]
+      superseded_gene_ids: ["gene-v1"],
+      decision_terminals: [{
+        proposal_id: second.proposal_id,
+        proposal_hash: second.proposal_hash,
+        action: second.action,
+        outcome: "superseded",
+        decision_event_id: removed.event_id,
+        decision_payload_hash: removed.payload_hash
+      }]
     }
   });
   fixture.removePayload(removed.payload_hash);
@@ -327,8 +335,219 @@ test("two-pass erasure retains causal gene state and never reads removed payload
   assert.equal(fixture.loads.get(removed.payload_hash) ?? 0, 0);
   assert.equal(state.genotype.genes.get("gene-v1")?.status, "superseded");
   assert.equal(state.genotype.genes.get("gene-v2")?.status, "erased");
+  assert.equal(state.genotype.proposals.get(second.proposal_id)?.status, "superseded");
+  assert.equal(state.genotype.proposals.get(second.proposal_id)?.decision_event_id, removed.event_id);
   assert.equal(state.genotype.proposals.get(erase.proposal_id)?.status, "erased");
   assert.ok(state.erased_payload_hashes.has(removed.payload_hash));
+});
+
+for (const lifecycle of [
+  {
+    event_type: "mutation_accepted",
+    action: "introduce",
+    outcome: "accepted"
+  },
+  {
+    event_type: "mutation_rejected",
+    action: "introduce",
+    outcome: "rejected"
+  },
+  {
+    event_type: "mutation_superseded",
+    action: "supersede",
+    outcome: "superseded"
+  },
+  {
+    event_type: "mutation_revoked",
+    action: "revoke",
+    outcome: "revoked"
+  }
+] as const) {
+  test(`an erased ${lifecycle.outcome} decision remains terminal without restoring private gene content`, async () => {
+    const fixture = new ReducerFixture();
+    const geneId = `gene-erased-${lifecycle.outcome}`;
+    const privateMarker = `private-${lifecycle.outcome}-decision-content`;
+    let targetGeneId: string | null = null;
+    let supersededGeneIds: string[] = [];
+
+    if (lifecycle.action === "supersede" || lifecycle.action === "revoke") {
+      const baseGeneId = `gene-base-${lifecycle.outcome}`;
+      addAcceptedGene(fixture, baseGeneId);
+      targetGeneId = baseGeneId;
+      if (lifecycle.action === "supersede") supersededGeneIds = [baseGeneId];
+    }
+
+    const candidate = lifecycle.action === "introduce" || lifecycle.action === "supersede"
+      ? geneDraft(geneId)
+      : null;
+    const item = proposal(
+      `proposal-erased-${lifecycle.outcome}`,
+      lifecycle.action,
+      candidate,
+      targetGeneId
+    );
+    fixture.add("mutation_proposed", { proposal: item });
+
+    const decisionGene = lifecycle.action === "introduce" || lifecycle.action === "supersede"
+      ? projectGene(geneId)
+      : null;
+    if (decisionGene) decisionGene.authority.actor_ref = privateMarker;
+    const decisionPayload = {
+      proposal_id: item.proposal_id,
+      proposal_hash: item.proposal_hash,
+      ...(lifecycle.action === "supersede" || lifecycle.action === "revoke"
+        ? { target_gene_id: targetGeneId }
+        : {}),
+      ...(decisionGene ? { gene: decisionGene } : {}),
+      private_note: privateMarker
+    };
+    const decision = fixture.add(lifecycle.event_type, decisionPayload);
+
+    const erasedGeneId = lifecycle.action === "supersede" ? geneId : (targetGeneId ?? geneId);
+    const erase = proposal(
+      `proposal-erase-${lifecycle.outcome}`,
+      "erase",
+      null,
+      erasedGeneId
+    );
+    fixture.add("mutation_proposed", { proposal: erase });
+    fixture.add("mutation_erased", {
+      proposal_id: erase.proposal_id,
+      proposal_hash: erase.proposal_hash,
+      gene_id: erasedGeneId,
+      semantic_key: `testing.${erasedGeneId}`,
+      erased_payload_hashes: [decision.payload_hash],
+      tombstone: {
+        prior_kind: "hard_constraint",
+        prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+        superseded_gene_ids: supersededGeneIds,
+        decision_terminals: [{
+          proposal_id: item.proposal_id,
+          proposal_hash: item.proposal_hash,
+          action: lifecycle.action,
+          outcome: lifecycle.outcome,
+          decision_event_id: decision.event_id,
+          decision_payload_hash: decision.payload_hash
+        }]
+      }
+    });
+    fixture.removePayload(decision.payload_hash);
+
+    const state = await fixture.reduce();
+    const terminal = state.genotype.proposals.get(item.proposal_id);
+    const erasedGene = state.genotype.genes.get(erasedGeneId);
+
+    assert.equal(fixture.loads.get(decision.payload_hash) ?? 0, 0);
+    assert.equal(terminal?.proposal.proposal_hash, item.proposal_hash);
+    assert.equal(terminal?.status, lifecycle.outcome);
+    assert.equal(terminal?.decision_event_id, decision.event_id);
+    assert.ok(state.genotype.decided_proposal_ids.has(item.proposal_id));
+    assert.equal(erasedGene?.status, "erased");
+    assert.equal(erasedGene?.statement, "");
+    assert.deepEqual(erasedGene?.evidence_refs, []);
+    assert.equal(canonicalJson(normalizeState(state)).includes(privateMarker), false);
+
+    fixture.add(lifecycle.event_type, decisionPayload);
+    await assert.rejects(
+      () => fixture.reduce(),
+      new RegExp(`PROPOSAL_ALREADY_DECIDED:${item.proposal_id}`)
+    );
+  });
+}
+
+test("erased decision terminal metadata cannot contradict the authoritative event graph", async () => {
+  for (const terminalOverride of [
+    { decision_event_id: eventId(999) },
+    { decision_payload_hash: hash("forged-decision-payload") },
+    { action: "supersede" },
+    { outcome: "rejected" }
+  ]) {
+    const fixture = new ReducerFixture();
+    const item = proposal("proposal-terminal-graph", "introduce", geneDraft("gene-terminal-graph"));
+    fixture.add("mutation_proposed", { proposal: item });
+    const decision = fixture.add("mutation_accepted", {
+      proposal_id: item.proposal_id,
+      proposal_hash: item.proposal_hash,
+      gene: projectGene("gene-terminal-graph")
+    });
+    const erase = proposal(
+      "proposal-erase-terminal-graph",
+      "erase",
+      null,
+      "gene-terminal-graph"
+    );
+    fixture.add("mutation_proposed", { proposal: erase });
+    fixture.add("mutation_erased", {
+      proposal_id: erase.proposal_id,
+      proposal_hash: erase.proposal_hash,
+      gene_id: "gene-terminal-graph",
+      semantic_key: "testing.gene-terminal-graph",
+      erased_payload_hashes: [decision.payload_hash],
+      tombstone: {
+        prior_kind: "hard_constraint",
+        prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+        superseded_gene_ids: [],
+        decision_terminals: [{
+          proposal_id: item.proposal_id,
+          proposal_hash: item.proposal_hash,
+          action: item.action,
+          outcome: "accepted",
+          decision_event_id: decision.event_id,
+          decision_payload_hash: decision.payload_hash,
+          ...terminalOverride
+        }]
+      }
+    });
+    fixture.removePayload(decision.payload_hash);
+
+    await assert.rejects(
+      () => fixture.reduce(),
+      /ERASURE_DECISION_TERMINAL_(?:EVENT|PAYLOAD|ACTION|OUTCOME)_MISMATCH/
+    );
+  }
+});
+
+test("erased decision terminal metadata is bounded", async () => {
+  const fixture = new ReducerFixture();
+  const item = proposal("proposal-terminal-bounds", "introduce", geneDraft("gene-terminal-bounds"));
+  fixture.add("mutation_proposed", { proposal: item });
+  const decision = fixture.add("mutation_rejected", {
+    proposal_id: item.proposal_id,
+    proposal_hash: item.proposal_hash
+  });
+  const erase = proposal(
+    "proposal-erase-terminal-bounds",
+    "erase",
+    null,
+    "gene-terminal-bounds"
+  );
+  fixture.add("mutation_proposed", { proposal: erase });
+  fixture.add("mutation_erased", {
+    proposal_id: erase.proposal_id,
+    proposal_hash: erase.proposal_hash,
+    gene_id: "gene-terminal-bounds",
+    semantic_key: "testing.gene-terminal-bounds",
+    erased_payload_hashes: [decision.payload_hash],
+    tombstone: {
+      prior_kind: "hard_constraint",
+      prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+      superseded_gene_ids: [],
+      decision_terminals: Array.from({ length: MAX_ARRAY_ITEMS + 1 }, () => ({
+        proposal_id: item.proposal_id,
+        proposal_hash: item.proposal_hash,
+        action: item.action,
+        outcome: "rejected",
+        decision_event_id: decision.event_id,
+        decision_payload_hash: decision.payload_hash
+      }))
+    }
+  });
+  fixture.removePayload(decision.payload_hash);
+
+  await assert.rejects(
+    () => fixture.reduce(),
+    new RegExp(`decision_terminals must contain 0-${MAX_ARRAY_ITEMS} entries`)
+  );
 });
 
 test("mutation_erased always parses its own retained payload instead of tombstoning itself", async () => {
@@ -808,6 +1027,13 @@ function proposal(
 }
 
 function addEraseProposal(fixture: ReducerFixture, geneId: string): MutationProposal {
+  addAcceptedGene(fixture, geneId);
+  const erase = proposal(`proposal-erase-${geneId}`, "erase", null, geneId);
+  fixture.add("mutation_proposed", { proposal: erase });
+  return erase;
+}
+
+function addAcceptedGene(fixture: ReducerFixture, geneId: string): MutationProposal {
   const introduce = proposal(`proposal-introduce-${geneId}`, "introduce", geneDraft(geneId));
   fixture.add("mutation_proposed", { proposal: introduce });
   fixture.add("mutation_accepted", {
@@ -815,9 +1041,7 @@ function addEraseProposal(fixture: ReducerFixture, geneId: string): MutationProp
     proposal_hash: introduce.proposal_hash,
     gene: projectGene(geneId)
   });
-  const erase = proposal(`proposal-erase-${geneId}`, "erase", null, geneId);
-  fixture.add("mutation_proposed", { proposal: erase });
-  return erase;
+  return introduce;
 }
 
 function erasurePayload(
