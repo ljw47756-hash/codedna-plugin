@@ -126,21 +126,25 @@ export class ExpressionEngine {
       .filter((value): value is MatchedRecord => value !== null);
 
     const applicable: MatchedRecord[] = [];
+    const ancestryByAnchor = new Map<string, boolean>();
     for (const matched of contextMatches) {
       if (matched.record.git_anchor === null) {
         applicable.push({ ...matched, reasons: [...matched.reasons, "project_lineage"] });
         continue;
       }
       if (realGitHead === null) continue;
-      let isAncestor: boolean;
-      try {
-        isAncestor = await this.git_lineage.isAncestor(
-          input.project_root,
-          matched.record.git_anchor,
-          realGitHead
-        );
-      } catch {
-        return degraded(marker.project_id, head.event_hash, "git_lineage_unavailable");
+      let isAncestor = ancestryByAnchor.get(matched.record.git_anchor);
+      if (isAncestor === undefined) {
+        try {
+          isAncestor = await this.git_lineage.isAncestor(
+            input.project_root,
+            matched.record.git_anchor,
+            realGitHead
+          );
+        } catch {
+          return degraded(marker.project_id, head.event_hash, "git_lineage_unavailable");
+        }
+        ancestryByAnchor.set(matched.record.git_anchor, isAncestor);
       }
       if (isAncestor) {
         applicable.push({ ...matched, reasons: [...matched.reasons, "git_ancestor"] });

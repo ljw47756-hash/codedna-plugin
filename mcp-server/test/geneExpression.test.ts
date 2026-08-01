@@ -47,6 +47,7 @@ test("expression matches exact context and stable ordering", async () => {
 test("Git ancestry runs only for structured-context survivors", async () => {
   const fixture = await expressionFixture([
     gene("branch-only", "api.branch", "decision", {}, { git_anchor: "feature-a" }),
+    gene("branch-only-two", "api.branch.two", "decision", {}, { git_anchor: "feature-a" }),
     gene("wrong-path", "ui.branch", "decision", { paths: ["src/ui/**"] }, {
       git_anchor: "feature-b"
     })
