@@ -15,6 +15,7 @@ import type { GeneIndexRecord, PayloadEnvelope, ProjectGene } from "../src/kerne
 
 const PROJECT_ID = "77777777-7777-4777-8777-777777777777";
 const GENE_COUNT = 10_000;
+const SELECTED_GENE_COUNT = 12;
 const ITERATIONS = 30;
 
 const workspace = await mkdtemp(join(tmpdir(), "codedna-expression-benchmark-"));
@@ -40,11 +41,12 @@ try {
 
   const records: GeneIndexRecord[] = [];
   for (let index = 0; index < GENE_COUNT; index += 1) {
-    const selected = index < 12;
+    const selected = index < SELECTED_GENE_COUNT;
     const gene = benchmarkGene(index, selected);
+    // Missing nonmatching payloads make the benchmark fail if expression reads past its selection bound.
     const payloadHash = selected
       ? await writeGenePayload(storageRoot, gene)
-      : "f".repeat(64);
+      : sha256Canonical({ benchmark_unselected_gene_id: gene.gene_id });
     records.push({
       gene_id: gene.gene_id,
       semantic_key: gene.semantic_key,
@@ -59,6 +61,7 @@ try {
       constraint_hash: constraintHash(gene)
     });
   }
+  assert.equal(new Set(records.map(({ payload_hash }) => payload_hash)).size, GENE_COUNT);
   await writeFile(
     join(storageRoot, "indexes", "expression-v1.json"),
     `${canonicalJson({
