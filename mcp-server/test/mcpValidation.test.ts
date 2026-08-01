@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,112 +9,187 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const serverRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-test("MCP schemas expose strict nested research, analysis, and capability contracts", async () => {
+test("MCP schemas expose four strict genetic contracts", async () => {
   await withClient(async (client) => {
     const listed = await client.listTools();
     const byName = new Map(listed.tools.map((tool) => [tool.name, tool.inputSchema as Record<string, any>]));
-    const normalize = requiredSchema(byName, "codedna_normalize_research_intent");
-    assert.deepEqual(normalize.required, ["request", "authorization_mode"]);
-    assert.equal(normalize.properties.request.minLength, 1);
-
-    const route = requiredSchema(byName, "codedna_route_capabilities");
-    assert.equal(route.properties.objective.minLength, 1);
-    assertStrictObject(route.properties.research_intent, [
-      "original_request",
-      "authorization_mode",
-      "repeated_authorization_required",
-      "normalized_objective",
-      "intent_categories",
-      "target_artifacts",
-      "requested_actions",
-      "expected_outputs",
-      "technical_unknowns",
-      "disposition",
-      "host_boundary_note"
+    assert.deepEqual([...byName.keys()], [
+      "codedna_express_genes",
+      "codedna_observe_project",
+      "codedna_propose_mutation",
+      "codedna_decide_mutation"
     ]);
-    assertStrictObject(route.properties.analysis_strand, [
-      "technical_goal",
-      "suggested_architecture",
-      "required_modules",
-      "affected_files",
-      "implementation_steps",
-      "risks",
-      "dependencies",
-      "test_plan",
-      "rollback_plan",
-      "assumptions",
-      "created_at"
-    ]);
-    assertStrictObject(route.properties.available_capabilities.items, ["id", "name", "kind", "description"]);
 
-    const workflow = requiredSchema(byName, "codedna_run_full_workflow");
-    assertStrictObject(workflow.properties.available_capabilities.items, ["id", "name", "kind", "description"]);
-    const taskPack = requiredSchema(byName, "codedna_generate_task_pack");
-    assertStrictObject(taskPack.properties.research_intent, route.properties.research_intent.required);
+    const express = requiredSchema(byName, "codedna_express_genes");
+    assertStrictObject(express, ["project_root", "git_head", "task_context"]);
+    assertStrictObject(express.properties.task_context, [
+      "task_kind", "operations", "paths", "modules", "regulates"
+    ]);
+
+    const observe = requiredSchema(byName, "codedna_observe_project");
+    assertStrictObject(observe, ["project_root", "mode"]);
+    assert.deepEqual(observe.properties.mode.enum, ["initialize", "milestone", "post_task", "recover"]);
+    assertStrictObject(observe.properties.host_evidence.items, [
+      "evidence_id", "kind", "summary", "paths", "sha256", "git_anchor"
+    ]);
+
+    const propose = requiredSchema(byName, "codedna_propose_mutation");
+    assertStrictObject(propose, [
+      "project_root", "expected_head", "action", "semantic_key", "candidate_gene",
+      "target_gene_id", "relationships", "evidence_refs", "git_anchor", "authority"
+    ]);
+    const candidate = propose.properties.candidate_gene.anyOf[0];
+    assertStrictObject(candidate, [
+      "gene_id", "semantic_key", "kind", "statement", "scope", "expression_predicates",
+      "regulates", "relationships", "evidence_refs", "git_anchor"
+    ]);
+    assertStrictObject(candidate.properties.scope, ["paths", "modules"]);
+    assertStrictObject(candidate.properties.expression_predicates, ["task_kinds", "operations"]);
+    assertStrictObject(propose.properties.authority, ["type", "actor_ref", "confirmation_ref"]);
+
+    const decide = requiredSchema(byName, "codedna_decide_mutation");
+    assertStrictObject(decide, [
+      "project_root", "proposal_id", "proposal_hash", "expected_head", "decision", "authority"
+    ]);
   });
 });
 
-test("real MCP calls return clear errors for missing authorization and malformed nested values", async () => {
+test("real MCP calls reject unknown fields and malformed nested values", async () => {
   await withClient(async (client) => {
     await assertMcpError(
       client,
-      "codedna_normalize_research_intent",
-      { request: "Inspect C:\\lab\\sample.exe" },
-      /authorization_mode.*required/i
+      "codedna_express_genes",
+      { project_root: "C:\\project", git_head: null },
+      /EXPRESS_INPUT_INVALID:MISSING_TASK_CONTEXT/
     );
     await assertMcpError(
       client,
-      "codedna_route_capabilities",
-      { objective: "Inspect C:\\lab\\sample.exe", available_capabilities: [{ id: "shell", name: "Shell", kind: "builtin" }] },
-      /available_capabilities\[0\]\.description.*required/i
+      "codedna_observe_project",
+      { project_root: "C:\\project", mode: "initialize", unexpected: true },
+      /OBSERVE_INPUT_INVALID:UNKNOWN_FIELD/
     );
     await assertMcpError(
       client,
-      "codedna_route_capabilities",
-      { objective: "Inspect C:\\lab\\sample.exe", research_intent: {} },
-      /research_intent\.original_request.*required/i
-    );
-    await assertMcpError(
-      client,
-      "codedna_route_capabilities",
-      { objective: "Inspect C:\\lab\\sample.exe", analysis_strand: { test_plan: "npm test" } },
-      /analysis_strand\.technical_goal.*required/i
-    );
-    await assertMcpError(
-      client,
-      "codedna_run_full_workflow",
+      "codedna_propose_mutation",
       {
-        user_request: "Add one focused unit test.",
-        mode: "plan_only",
-        use_memory: false,
-        use_project_genome: false,
-        available_capabilities: [{ id: "shell", name: "Shell", kind: "builtin", description: " " }]
+        project_root: "C:\\project",
+        expected_head: "0".repeat(64),
+        action: "introduce",
+        semantic_key: "api.contract",
+        candidate_gene: { gene_id: "not-a-uuid" },
+        target_gene_id: null,
+        relationships: [],
+        evidence_refs: [],
+        git_anchor: null,
+        authority: { type: "explicit_user", actor_ref: "user", confirmation_ref: "turn" }
       },
-      /available_capabilities\[0\]\.description.*non-empty string/i
+      /CANDIDATE_GENE_INVALID:MISSING_SEMANTIC_KEY/
+    );
+    await assertMcpError(
+      client,
+      "codedna_decide_mutation",
+      {
+        project_root: "C:\\project",
+        proposal_id: "99999999-9999-4999-8999-999999999999",
+        proposal_hash: "0".repeat(64),
+        expected_head: "0".repeat(64),
+        decision: "accept",
+        authority: {
+          type: "explicit_user", actor_ref: "user", confirmation_ref: "turn", unexpected: true
+        }
+      },
+      /AUTHORITY_INVALID:UNKNOWN_FIELD/
+    );
+    await assertMcpError(client, "codedna_run_full_workflow", {}, /UNKNOWN_CODEDNA_TOOL/);
+  });
+});
+
+test("recover performs ledger repair without recording phenotype observations", async () => {
+  await withClient(async (client, workspace) => {
+    const projectRoot = join(workspace, "project");
+    await mkdir(projectRoot, { recursive: true });
+    const initialized = await callTool(client, "codedna_observe_project", {
+      project_root: projectRoot,
+      mode: "initialize"
+    });
+    const recovered = await callTool(client, "codedna_observe_project", {
+      project_root: projectRoot,
+      mode: "recover"
+    });
+    assert.equal(recovered.status, "recovered");
+    assert.equal(recovered.ledger_head, initialized.ledger_head);
+    assert.deepEqual(recovered.observations, []);
+    assert.deepEqual(recovered.mutation_candidates, []);
+    assert.deepEqual(recovered.scan, {
+      scanned_files: 0,
+      skipped_files: 0,
+      truncated: false,
+      elapsed_ms: 0
+    });
+    await assertMcpError(
+      client,
+      "codedna_observe_project",
+      { project_root: projectRoot, mode: "recover", max_files: 1 },
+      /RECOVER_INPUT_FIELDS_INVALID/
     );
   });
 });
 
-async function withClient(fn: (client: Client) => Promise<void>): Promise<void> {
+test("unexpected MCP failures do not expose local filesystem paths", async () => {
+  await withClient(async (client, workspace) => {
+    const projectRoot = join(workspace, "private-project-name");
+    await mkdir(join(projectRoot, ".codedna"), { recursive: true });
+    await writeFile(join(projectRoot, ".codedna", "project.json"), "not-json\n");
+    const response = await client.callTool({
+      name: "codedna_decide_mutation",
+      arguments: {
+        project_root: projectRoot,
+        proposal_id: "99999999-9999-4999-8999-999999999999",
+        proposal_hash: "0".repeat(64),
+        expected_head: "0".repeat(64),
+        decision: "accept",
+        authority: { type: "explicit_user", actor_ref: "user", confirmation_ref: "turn" }
+      }
+    });
+    assert.equal(response.isError, true);
+    const text = response.content.find((item) => item.type === "text")?.text ?? "";
+    assert.match(text, /CODEDNA_TOOL_FAILED/);
+    assert.doesNotMatch(text, /private-project-name|project\.json/i);
+  });
+});
+
+async function withClient(
+  fn: (client: Client, workspace: string) => Promise<void>
+): Promise<void> {
   const workspace = await mkdtemp(join(tmpdir(), "codedna-mcp-validation-"));
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: ["--import", "tsx", join(serverRoot, "src", "server.ts")],
     cwd: serverRoot,
-    env: {
-      ...stringEnvironment(),
-      CODEDNA_DATA_DIR: join(workspace, "data")
-    },
+    env: { ...stringEnvironment(), CODEDNA_DATA_DIR: join(workspace, "data") },
     stderr: "pipe"
   });
-  const client = new Client({ name: "codedna-validation-test", version: "0.1.0" }, { capabilities: {} });
+  const client = new Client({ name: "codedna-validation", version: "0.2.0" }, { capabilities: {} });
   try {
     await client.connect(transport);
-    await fn(client);
+    await fn(client, workspace);
   } finally {
-    await client.close();
+    await client.close().catch(() => undefined);
     await rm(workspace, { recursive: true, force: true });
   }
+}
+
+async function callTool(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>
+): Promise<Record<string, any>> {
+  const response = await client.callTool({ name, arguments: args });
+  assert.notEqual(response.isError, true, JSON.stringify(response));
+  if (response.structuredContent) return response.structuredContent;
+  const text = response.content.find((item) => item.type === "text")?.text;
+  assert.ok(text);
+  return JSON.parse(text);
 }
 
 async function assertMcpError(
@@ -148,5 +223,7 @@ function assertStrictObject(schema: Record<string, any>, required: string[]): vo
 }
 
 function stringEnvironment(): Record<string, string> {
-  return Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  return Object.fromEntries(Object.entries(process.env).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string"
+  ));
 }

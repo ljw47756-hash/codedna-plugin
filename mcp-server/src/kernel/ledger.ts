@@ -342,6 +342,12 @@ export class LedgerStore implements RecoveryStore {
     });
   }
 
+  async recover(): Promise<RecoveryResult> {
+    return this.lock.withLock(async () => (
+      await this.completeRecoveryUnderLock()
+    ).recovery);
+  }
+
   private async completeRecoveryUnderLock(): Promise<{
     recovery: RecoveryResult;
     write_head: LedgerHead | null;

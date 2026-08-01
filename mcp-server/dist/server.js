@@ -1061,10 +1061,10 @@ var require_util = __commonJS({
     var codegen_1 = require_codegen();
     var code_1 = require_code();
     function toHash(arr) {
-      const hash = {};
+      const hash2 = {};
       for (const item of arr)
-        hash[item] = true;
-      return hash;
+        hash2[item] = true;
+      return hash2;
     }
     exports.toHash = toHash;
     function alwaysValidSchema(it, schema) {
@@ -1789,7 +1789,7 @@ var require_code2 = __commonJS({
       });
     }
     exports.usePattern = usePattern;
-    function validateArray(cxt) {
+    function validateArray2(cxt) {
       const { gen, data, keyword, it } = cxt;
       const valid = gen.name("valid");
       if (it.allErrors) {
@@ -1812,7 +1812,7 @@ var require_code2 = __commonJS({
         });
       }
     }
-    exports.validateArray = validateArray;
+    exports.validateArray = validateArray2;
     function validateUnion(cxt) {
       const { gen, schema, keyword, it } = cxt;
       if (!Array.isArray(schema))
@@ -2984,7 +2984,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve5.call(this, root, ref);
+      let _sch = resolve11.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a3 = root.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
         const { schemaId } = this.opts;
@@ -3011,7 +3011,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve5(root, ref) {
+    function resolve11(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3229,8 +3229,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path2) {
-      let input = path2;
+    function removeDotSegments(path) {
+      let input = path;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3482,8 +3482,8 @@ var require_schemes = __commonJS({
         wsComponent.secure = void 0;
       }
       if (wsComponent.resourceName) {
-        const [path2, query] = wsComponent.resourceName.split("?");
-        wsComponent.path = path2 && path2 !== "/" ? path2 : void 0;
+        const [path, query] = wsComponent.resourceName.split("?");
+        wsComponent.path = path && path !== "/" ? path : void 0;
         wsComponent.query = query;
         wsComponent.resourceName = void 0;
       }
@@ -3642,55 +3642,55 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve5(baseURI, relativeURI, options) {
+    function resolve11(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const resolved = resolveComponent(parse3(baseURI, schemelessOptions), parse3(relativeURI, schemelessOptions), schemelessOptions, true);
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
-    function resolveComponent(base, relative3, options, skipNormalization) {
+    function resolveComponent(base, relative8, options, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
         base = parse3(serialize(base, options), options);
-        relative3 = parse3(serialize(relative3, options), options);
+        relative8 = parse3(serialize(relative8, options), options);
       }
       options = options || {};
-      if (!options.tolerant && relative3.scheme) {
-        target.scheme = relative3.scheme;
-        target.userinfo = relative3.userinfo;
-        target.host = relative3.host;
-        target.port = relative3.port;
-        target.path = removeDotSegments(relative3.path || "");
-        target.query = relative3.query;
+      if (!options.tolerant && relative8.scheme) {
+        target.scheme = relative8.scheme;
+        target.userinfo = relative8.userinfo;
+        target.host = relative8.host;
+        target.port = relative8.port;
+        target.path = removeDotSegments(relative8.path || "");
+        target.query = relative8.query;
       } else {
-        if (relative3.userinfo !== void 0 || relative3.host !== void 0 || relative3.port !== void 0) {
-          target.userinfo = relative3.userinfo;
-          target.host = relative3.host;
-          target.port = relative3.port;
-          target.path = removeDotSegments(relative3.path || "");
-          target.query = relative3.query;
+        if (relative8.userinfo !== void 0 || relative8.host !== void 0 || relative8.port !== void 0) {
+          target.userinfo = relative8.userinfo;
+          target.host = relative8.host;
+          target.port = relative8.port;
+          target.path = removeDotSegments(relative8.path || "");
+          target.query = relative8.query;
         } else {
-          if (!relative3.path) {
+          if (!relative8.path) {
             target.path = base.path;
-            if (relative3.query !== void 0) {
-              target.query = relative3.query;
+            if (relative8.query !== void 0) {
+              target.query = relative8.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative3.path[0] === "/") {
-              target.path = removeDotSegments(relative3.path);
+            if (relative8.path[0] === "/") {
+              target.path = removeDotSegments(relative8.path);
             } else {
               if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
-                target.path = "/" + relative3.path;
+                target.path = "/" + relative8.path;
               } else if (!base.path) {
-                target.path = relative3.path;
+                target.path = relative8.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative3.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative8.path;
               }
               target.path = removeDotSegments(target.path);
             }
-            target.query = relative3.query;
+            target.query = relative8.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -3698,7 +3698,7 @@ var require_fast_uri = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative3.fragment;
+      target.fragment = relative8.fragment;
       return target;
     }
     function equal(uriA, uriB, options) {
@@ -3740,12 +3740,12 @@ var require_fast_uri = __commonJS({
       if (options.reference !== "suffix" && component.scheme) {
         uriTokens.push(component.scheme, ":");
       }
-      const authority = recomposeAuthority(component);
-      if (authority !== void 0) {
+      const authority2 = recomposeAuthority(component);
+      if (authority2 !== void 0) {
         if (options.reference !== "suffix") {
           uriTokens.push("//");
         }
-        uriTokens.push(authority);
+        uriTokens.push(authority2);
         if (component.path && component.path[0] !== "/") {
           uriTokens.push("/");
         }
@@ -3755,7 +3755,7 @@ var require_fast_uri = __commonJS({
         if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) {
           s = removeDotSegments(s);
         }
-        if (authority === void 0 && s[0] === "/" && s[1] === "/") {
+        if (authority2 === void 0 && s[0] === "/" && s[1] === "/") {
           s = "/%2F" + s.slice(2);
         }
         uriTokens.push(s);
@@ -3900,7 +3900,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve5,
+      resolve: resolve11,
       resolveComponent,
       equal,
       serialize,
@@ -6890,8 +6890,9 @@ var require_dist = __commonJS({
 });
 
 // src/server.ts
-import { dirname as dirname3, join as join4, resolve as resolve4 } from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { homedir } from "node:os";
+import { resolve as resolve10 } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // node_modules/zod/v4/core/core.js
 var _a;
@@ -7133,10 +7134,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path2) {
-  if (!path2)
+function getElementAtPath(obj, path) {
+  if (!path)
     return obj;
-  return path2.reduce((acc, key) => acc?.[key], obj);
+  return path.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -7545,11 +7546,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path2, issues) {
+function prefixIssues(path, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path2);
+    iss.path.unshift(path);
     return iss;
   });
 }
@@ -7696,16 +7697,16 @@ function flattenError(error2, mapper = (issue2) => issue2.message) {
 }
 function formatError(error2, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error3, path2 = []) => {
+  const processError = (error3, path = []) => {
     for (const issue2 of error3.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
       } else {
-        const fullpath = [...path2, ...issue2.path];
+        const fullpath = [...path, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -13887,11 +13888,11 @@ var Protocol = class {
    *
    * The Protocol object assumes ownership of the Transport, replacing any callbacks that have already been set, and expects that it is the only user of the Transport instance going forward.
    */
-  async connect(transport2) {
+  async connect(transport) {
     if (this._transport) {
       throw new Error("Already connected to a transport. Call close() before connecting to a new transport, or use a separate Protocol instance per connection.");
     }
-    this._transport = transport2;
+    this._transport = transport;
     const _onclose = this.transport?.onclose;
     this._transport.onclose = () => {
       _onclose?.();
@@ -14211,7 +14212,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve5) => setTimeout(resolve5, pollInterval));
+        await new Promise((resolve11) => setTimeout(resolve11, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error2) {
@@ -14228,7 +14229,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve11, reject) => {
       const earlyReject = (error2) => {
         reject(error2);
       };
@@ -14306,7 +14307,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve5(parseResult.data);
+            resolve11(parseResult.data);
           }
         } catch (error2) {
           reject(error2);
@@ -14567,12 +14568,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve11, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve5, interval);
+      const timeoutId = setTimeout(resolve11, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -15442,6703 +15443,8771 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve5) => {
+    return new Promise((resolve11) => {
       const json = serializeMessage(message);
       if (this._stdout.write(json)) {
-        resolve5();
+        resolve11();
       } else {
-        this._stdout.once("drain", resolve5);
+        this._stdout.once("drain", resolve11);
       }
     });
   }
 };
 
-// src/storage/memoryStore.ts
-import { basename } from "node:path";
+// src/kernel/projectIdentity.ts
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
-// src/storage/jsonStore.ts
-import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-function nowIso() {
-  return (/* @__PURE__ */ new Date()).toISOString();
+// src/kernel/constants.ts
+var KERNEL_SCHEMA_VERSION = "kernel.v1";
+var MAX_GENE_STATEMENT_BYTES = 512;
+var MAX_SEMANTIC_KEY_BYTES = 128;
+var MAX_EVENT_PAYLOAD_BYTES = 65536;
+var MAX_ARRAY_ITEMS = 64;
+var LOCK_LEASE_MS = 15e3;
+var LEDGER_SEGMENT_EVENT_LIMIT = 1e4;
+
+// src/kernel/projectIdentity.ts
+var MARKER_RELATIVE_PATH = join(".codedna", "project.json");
+var AGENTS_FILENAME = "AGENTS.md";
+var IDENTITY_LOCK_FILENAME = ".codedna-project-identity.lock";
+var IDENTITY_RECOVERY_GATE_FILENAME = `${IDENTITY_LOCK_FILENAME}.recovery`;
+var IDENTITY_RECOVERY_GATE_OWNER_PREFIX = ".owner.";
+var IDENTITY_LOCK_WAIT_MS = 2e3;
+var IDENTITY_LOCK_STALE_MS = 3e4;
+var IDENTITY_LOCK_RETRY_MS = 10;
+var INHERITANCE_START = "<!-- codedna:inheritance:start -->";
+var INHERITANCE_END = "<!-- codedna:inheritance:end -->";
+var RFC_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var INHERITANCE_BLOCK = `<!-- codedna:inheritance:start -->
+For substantive implementation in this project, call codedna_express_genes once before editing. Skip questions and trivial text-only changes. Do not call other CodeDNA tools unless explicitly requested.
+<!-- codedna:inheritance:end -->`;
+function resolveKernelDataRoot(env, home) {
+  if (env.CODEDNA_DATA_DIR) return resolve(env.CODEDNA_DATA_DIR);
+  const local = env.LOCALAPPDATA || join(home, "AppData", "Local");
+  return join(local, "CodeDNA", "kernel");
 }
-function sanitizeFilename(value, fallback = "item") {
-  const cleaned = value.trim().replace(/[^\p{L}\p{N}_.-]+/gu, "-").replace(/-{2,}/g, "-").replace(/^[-_.]+|[-_.]+$/g, "");
-  return (cleaned || fallback).slice(0, 80);
+function projectStorageRoot(dataRoot, projectId) {
+  return join(resolve(dataRoot), "projects", projectId);
 }
-function timestampedName(prefix, suffix) {
-  const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  return `${stamp}-${sanitizeFilename(prefix)}${suffix}`;
-}
-var JsonStore = class {
-  root;
-  constructor(root) {
-    this.root = resolve(root);
+async function readProjectMarker(projectRoot2) {
+  const target = markerPath(projectRoot2);
+  let raw;
+  try {
+    raw = await readFile(target, "utf8");
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return null;
+    throw new Error(`Failed to read project marker ${target}: ${messageFrom(error2)}`, { cause: error2 });
   }
-  path(relativePath) {
-    return resolve(this.root, relativePath);
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error2) {
+    throw new Error(`Invalid project marker ${target}: malformed JSON.`, { cause: error2 });
   }
-  async ensureDir(relativePath = ".") {
-    const target = this.path(relativePath);
-    try {
-      await mkdir(target, { recursive: true });
-      return target;
-    } catch (error2) {
-      throw new Error(`Failed to create directory ${target}: ${messageFrom(error2)}`);
+  return validateProjectMarker(parsed, target);
+}
+async function initializeProjectIdentity(input, deps = {}) {
+  const projectRoot2 = resolve(input.project_root);
+  const fileOperations = resolveFileOperations(deps);
+  return withIdentityLock(projectRoot2, fileOperations, async () => {
+    const existing = await readProjectMarker(projectRoot2);
+    const continuousInheritance = input.continuous_inheritance ?? existing?.continuous_inheritance ?? false;
+    const agentsUpdate = await prepareAgentsUpdate(projectRoot2, continuousInheritance);
+    let marker;
+    if (existing) {
+      marker = existing.continuous_inheritance === continuousInheritance ? existing : { ...existing, continuous_inheritance: continuousInheritance };
+    } else {
+      marker = validateProjectMarker({
+        schema_version: KERNEL_SCHEMA_VERSION,
+        project_id: (deps.random_uuid ?? randomUUID)(),
+        continuous_inheritance: continuousInheritance,
+        created_at: (deps.now ?? (() => (/* @__PURE__ */ new Date()).toISOString()))()
+      }, markerPath(projectRoot2));
+    }
+    await applyIdentityUpdate(
+      projectRoot2,
+      marker,
+      !existing || marker !== existing,
+      existing === null,
+      agentsUpdate,
+      fileOperations
+    );
+    return marker;
+  });
+}
+function markerPath(projectRoot2) {
+  return join(resolve(projectRoot2), MARKER_RELATIVE_PATH);
+}
+function validateProjectMarker(value, target) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`Invalid project marker ${target}: expected an object.`);
+  }
+  const marker = value;
+  if (marker.schema_version !== KERNEL_SCHEMA_VERSION) {
+    throw new Error(`Invalid project marker ${target}: schema_version must be ${KERNEL_SCHEMA_VERSION}.`);
+  }
+  if (typeof marker.project_id !== "string" || !RFC_UUID_PATTERN.test(marker.project_id)) {
+    throw new Error(`Invalid project marker ${target}: project_id must be an RFC-style UUID.`);
+  }
+  if (typeof marker.continuous_inheritance !== "boolean") {
+    throw new Error(`Invalid project marker ${target}: continuous_inheritance must be boolean.`);
+  }
+  if (typeof marker.created_at !== "string" || marker.created_at.length === 0) {
+    throw new Error(`Invalid project marker ${target}: created_at must be a nonempty string.`);
+  }
+  return {
+    schema_version: KERNEL_SCHEMA_VERSION,
+    project_id: marker.project_id,
+    continuous_inheritance: marker.continuous_inheritance,
+    created_at: marker.created_at
+  };
+}
+async function writeProjectMarker(projectRoot2, marker, createDirectory, fileOperations) {
+  const target = markerPath(projectRoot2);
+  const directory = dirname(target);
+  if (createDirectory) {
+    await mkdir(directory, { recursive: true });
+  }
+  await writeAtomicFile(
+    target,
+    Buffer.from(`${JSON.stringify(marker, null, 2)}
+`, "utf8"),
+    `project marker ${target}`,
+    fileOperations
+  );
+}
+async function prepareAgentsUpdate(projectRoot2, enabled) {
+  const target = join(projectRoot2, AGENTS_FILENAME);
+  let content;
+  try {
+    content = await readFile(target);
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) {
+      content = null;
+    } else {
+      throw new Error(`Failed to read ${target}: ${messageFrom(error2)}`, { cause: error2 });
     }
   }
-  async exists(relativePath) {
+  if (content === null) {
+    return enabled ? { path: target, content: Buffer.from(INHERITANCE_BLOCK, "utf8"), prior: { exists: false } } : null;
+  }
+  const managedRange = locateManagedRange(content, target);
+  let nextContent;
+  if (managedRange) {
+    nextContent = enabled ? Buffer.concat([
+      content.subarray(0, managedRange.start),
+      Buffer.from(INHERITANCE_BLOCK, "utf8"),
+      content.subarray(managedRange.end)
+    ]) : Buffer.concat([content.subarray(0, managedRange.start), content.subarray(managedRange.end)]);
+  } else {
+    nextContent = enabled ? Buffer.concat([content, Buffer.from(INHERITANCE_BLOCK, "utf8")]) : content;
+  }
+  return nextContent.equals(content) ? null : { path: target, content: nextContent, prior: { exists: true, content } };
+}
+function locateManagedRange(content, target) {
+  const startDelimiter = Buffer.from(INHERITANCE_START, "utf8");
+  const endDelimiter = Buffer.from(INHERITANCE_END, "utf8");
+  const starts = indexesOf(content, startDelimiter);
+  const ends = indexesOf(content, endDelimiter);
+  if (starts.length === 0 && ends.length === 0) return null;
+  if (starts.length !== 1 || ends.length !== 1 || starts[0] >= ends[0]) {
+    throw new Error(`Cannot update ${target}: malformed or duplicate managed inheritance delimiters.`);
+  }
+  return { start: starts[0], end: ends[0] + endDelimiter.length };
+}
+function indexesOf(content, needle) {
+  const indexes = [];
+  let offset = 0;
+  while (offset <= content.length - needle.length) {
+    const index = content.indexOf(needle, offset);
+    if (index === -1) break;
+    indexes.push(index);
+    offset = index + needle.length;
+  }
+  return indexes;
+}
+async function applyIdentityUpdate(projectRoot2, marker, markerNeedsWrite, createMarkerDirectory, agentsUpdate, fileOperations) {
+  if (agentsUpdate) {
+    await writeAgentsUpdate(agentsUpdate, fileOperations);
+  }
+  if (!markerNeedsWrite) return;
+  try {
+    await writeProjectMarker(projectRoot2, marker, createMarkerDirectory, fileOperations);
+  } catch (markerError) {
+    if (!agentsUpdate) throw markerError;
     try {
-      await stat(this.path(relativePath));
+      await rollbackAgentsUpdate(agentsUpdate, fileOperations);
+    } catch (rollbackError) {
+      throw new Error(
+        `${messageFrom(markerError)}; AGENTS rollback failed: ${messageFrom(rollbackError)}`,
+        { cause: markerError }
+      );
+    }
+    throw markerError;
+  }
+}
+async function writeAgentsUpdate(update, fileOperations) {
+  await writeAtomicFile(update.path, update.content, update.path, fileOperations);
+}
+async function rollbackAgentsUpdate(update, fileOperations) {
+  if (update.prior.exists) {
+    await writeAtomicFile(update.path, update.prior.content, update.path, fileOperations);
+    return;
+  }
+  try {
+    await rm(update.path, { force: true });
+  } catch (error2) {
+    throw new Error(`Failed to remove ${update.path}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+}
+async function writeAtomicFile(target, content, subject, fileOperations) {
+  const temporary = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, content, { flag: "wx" });
+    await fileOperations.rename(temporary, target);
+  } catch (error2) {
+    try {
+      await rm(temporary, { force: true });
+    } catch (cleanupError) {
+      throw new Error(
+        `Failed to write ${subject}: ${messageFrom(error2)}; temporary cleanup failed: ${messageFrom(cleanupError)}`,
+        { cause: error2 }
+      );
+    }
+    throw new Error(`Failed to write ${subject}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+}
+function resolveFileOperations(deps) {
+  return {
+    rename: deps.file_operations?.rename ?? rename
+  };
+}
+async function withIdentityLock(projectRoot2, fileOperations, action) {
+  const lock = await acquireIdentityLock(projectRoot2, fileOperations);
+  let operationError;
+  try {
+    return await action();
+  } catch (error2) {
+    operationError = error2;
+    throw error2;
+  } finally {
+    try {
+      await releaseIdentityLock(lock);
+    } catch (cleanupError) {
+      if (operationError) {
+        throw new Error(
+          `${messageFrom(operationError)}; identity lock cleanup failed: ${messageFrom(cleanupError)}`,
+          { cause: operationError }
+        );
+      }
+      throw cleanupError;
+    }
+  }
+}
+async function acquireIdentityLock(projectRoot2, fileOperations) {
+  const target = join(projectRoot2, IDENTITY_LOCK_FILENAME);
+  const token = randomUUID();
+  const deadline = Date.now() + IDENTITY_LOCK_WAIT_MS;
+  const content = JSON.stringify({ token, pid: process.pid, acquired_at: (/* @__PURE__ */ new Date()).toISOString() });
+  while (true) {
+    const lock = await tryCreateIdentityLock(target, token, content);
+    if (lock) return lock;
+    const recovered = await recoverStaleIdentityLock(
+      projectRoot2,
+      target,
+      token,
+      content,
+      deadline,
+      fileOperations
+    );
+    if (recovered) return recovered;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw new Error(`Timed out waiting for project identity lock ${target}.`);
+    }
+    await delay(Math.min(IDENTITY_LOCK_RETRY_MS, remaining));
+  }
+}
+async function tryCreateIdentityLock(target, token, content) {
+  try {
+    await writeFile(target, content, { encoding: "utf8", flag: "wx" });
+    return { path: target, token };
+  } catch (error2) {
+    if (isIdentityContentionError(error2)) return null;
+    throw new Error(`Failed to acquire project identity lock ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+}
+async function recoverStaleIdentityLock(projectRoot2, target, token, content, deadline, fileOperations) {
+  const gate = await acquireIdentityRecoveryGate(projectRoot2, deadline, fileOperations);
+  if (!gate) return null;
+  let recoveryError;
+  try {
+    while (Date.now() <= deadline) {
+      const observed = await inspectIdentityLock(target);
+      if (observed.state === "missing") {
+        return await tryCreateIdentityLock(target, token, content);
+      }
+      if (observed.state === "active") return null;
+      if (observed.state === "retry") {
+        if (!await delayBeforeDeadline(deadline)) return null;
+        continue;
+      }
+      const current = await inspectIdentityLock(target);
+      if (current.state === "missing") {
+        return await tryCreateIdentityLock(target, token, content);
+      }
+      if (current.state === "active") return null;
+      if (current.state === "retry") {
+        if (!await delayBeforeDeadline(deadline)) return null;
+        continue;
+      }
+      if (!sameStaleLock(observed, current)) continue;
+      try {
+        await rm(target);
+      } catch (error2) {
+        if (isNodeError(error2, "ENOENT")) {
+          return await tryCreateIdentityLock(target, token, content);
+        }
+        if (isTransientWindowsContention(error2)) {
+          if (!await delayBeforeDeadline(deadline)) return null;
+          continue;
+        }
+        throw new Error(`Failed to recover stale project identity lock ${target}: ${messageFrom(error2)}`, {
+          cause: error2
+        });
+      }
+      return await tryCreateIdentityLock(target, token, content);
+    }
+    return null;
+  } catch (error2) {
+    recoveryError = error2;
+    throw error2;
+  } finally {
+    try {
+      await releaseIdentityRecoveryGate(gate);
+    } catch (cleanupError) {
+      if (recoveryError) {
+        throw new Error(
+          `${messageFrom(recoveryError)}; identity recovery gate cleanup failed: ${messageFrom(cleanupError)}`,
+          { cause: recoveryError }
+        );
+      }
+      throw cleanupError;
+    }
+  }
+}
+async function inspectIdentityLock(target) {
+  let before;
+  try {
+    before = snapshotLockFile(await stat(target));
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error2)) return { state: "retry" };
+    throw new Error(`Failed to inspect project identity lock ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+  if (Date.now() - before.mtimeMs < IDENTITY_LOCK_STALE_MS) return { state: "active" };
+  let content;
+  try {
+    content = await readFile(target, "utf8");
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error2)) return { state: "retry" };
+    throw new Error(`Failed to read project identity lock ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+  let after;
+  try {
+    after = snapshotLockFile(await stat(target));
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention(error2)) return { state: "retry" };
+    throw new Error(`Failed to inspect project identity lock ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+  if (!sameLockSnapshot(before, after)) return { state: "retry" };
+  if (Date.now() - after.mtimeMs < IDENTITY_LOCK_STALE_MS) return { state: "active" };
+  return lockOwnerIsAlive(content) ? { state: "active" } : { state: "stale", content, snapshot: after };
+}
+async function acquireIdentityRecoveryGate(projectRoot2, deadline, fileOperations) {
+  const target = join(projectRoot2, IDENTITY_RECOVERY_GATE_FILENAME);
+  const token = randomUUID();
+  const ownerFilename = `${IDENTITY_RECOVERY_GATE_OWNER_PREFIX}${token}`;
+  const content = JSON.stringify({ token, pid: process.pid, acquired_at: (/* @__PURE__ */ new Date()).toISOString() });
+  while (Date.now() <= deadline) {
+    let targetExists;
+    try {
+      await stat(target);
+      targetExists = true;
+    } catch (error2) {
+      if (isNodeError(error2, "ENOENT")) {
+        targetExists = false;
+      } else if (isTransientWindowsContention(error2)) {
+        return null;
+      } else {
+        throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error2)}`, {
+          cause: error2
+        });
+      }
+    }
+    if (targetExists) {
+      if (await recoverStaleIdentityRecoveryGate(target)) continue;
+      return null;
+    }
+    const stagingPath = join(
+      projectRoot2,
+      `${IDENTITY_RECOVERY_GATE_FILENAME}.staging.${process.pid}.${randomUUID()}`
+    );
+    const stagingOwnerPath = join(stagingPath, ownerFilename);
+    try {
+      await mkdir(stagingPath);
+    } catch (error2) {
+      if (isNodeError(error2, "EEXIST")) continue;
+      if (isTransientWindowsContention(error2)) return null;
+      throw new Error(`Failed to stage identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+    }
+    try {
+      await writeFile(stagingOwnerPath, content, { encoding: "utf8", flag: "wx" });
+    } catch (error2) {
+      try {
+        await cleanupIdentityRecoveryGateStaging(stagingPath, stagingOwnerPath, deadline);
+      } catch (cleanupError) {
+        throw new Error(
+          `Failed to initialize identity recovery gate ${target}: ${messageFrom(error2)}; staging cleanup failed: ${messageFrom(cleanupError)}`,
+          { cause: error2 }
+        );
+      }
+      throw new Error(`Failed to initialize identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+    }
+    try {
+      await fileOperations.rename(stagingPath, target);
+      return { path: target, ownerPath: join(target, ownerFilename), token };
+    } catch (error2) {
+      try {
+        await cleanupIdentityRecoveryGateStaging(stagingPath, stagingOwnerPath, deadline);
+      } catch (cleanupError) {
+        throw new Error(
+          `Failed to publish identity recovery gate ${target}: ${messageFrom(error2)}; staging cleanup failed: ${messageFrom(cleanupError)}`,
+          { cause: error2 }
+        );
+      }
+      if (isIdentityRecoveryGateContentionError(error2)) {
+        if (await recoverStaleIdentityRecoveryGate(target)) continue;
+        return null;
+      }
+      throw new Error(`Failed to publish identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+    }
+  }
+  return null;
+}
+async function recoverStaleIdentityRecoveryGate(target) {
+  let observed;
+  try {
+    observed = snapshotLockFile(await stat(target));
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention(error2)) return false;
+    throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+  if (Date.now() - observed.mtimeMs < IDENTITY_LOCK_STALE_MS) return false;
+  let entries;
+  try {
+    entries = await readdir(target);
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention(error2)) return false;
+    throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+  if (entries.length === 0) {
+    let current2;
+    try {
+      current2 = snapshotLockFile(await stat(target));
+    } catch (error2) {
+      if (isNodeError(error2, "ENOENT")) return true;
+      if (isTransientWindowsContention(error2)) return false;
+      throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+    }
+    if (!sameLockSnapshot(observed, current2) || Date.now() - current2.mtimeMs < IDENTITY_LOCK_STALE_MS) {
+      return false;
+    }
+    try {
+      await rmdir(target);
       return true;
     } catch (error2) {
-      const nodeError = error2;
-      if (nodeError.code === "ENOENT") {
-        return false;
-      }
-      throw new Error(`Failed to inspect ${relativePath}: ${messageFrom(error2)}`);
+      if (isNodeError(error2, "ENOENT")) return true;
+      if (isNodeError(error2, "ENOTEMPTY") || isTransientWindowsContention(error2)) return false;
+      throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
     }
   }
-  async readJson(relativePath, fallback) {
-    const target = this.path(relativePath);
+  if (entries.length !== 1 || !entries[0].startsWith(IDENTITY_RECOVERY_GATE_OWNER_PREFIX)) {
+    throw new Error(`Invalid identity recovery gate ${target}: unexpected recovery artifacts.`);
+  }
+  const ownerPath = join(target, entries[0]);
+  let owner;
+  try {
+    owner = await readFile(ownerPath, "utf8");
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention(error2)) return false;
+    throw new Error(`Failed to read identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+  if (lockOwnerIsAlive(owner)) return false;
+  let currentEntries;
+  let currentOwner;
+  let current;
+  try {
+    current = snapshotLockFile(await stat(target));
+    currentEntries = await readdir(target);
+    currentOwner = await readFile(ownerPath, "utf8");
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention(error2)) return false;
+    throw new Error(`Failed to revalidate identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+  if (!sameLockSnapshot(observed, current) || Date.now() - current.mtimeMs < IDENTITY_LOCK_STALE_MS || currentEntries.length !== 1 || currentEntries[0] !== entries[0] || currentOwner !== owner || lockOwnerIsAlive(currentOwner)) {
+    return false;
+  }
+  try {
+    await rm(ownerPath);
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention(error2)) return false;
+    throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+  try {
+    await rmdir(target);
+    return true;
+  } catch (error2) {
+    if (isNodeError(error2, "ENOENT")) return true;
+    if (isNodeError(error2, "ENOTEMPTY") || isTransientWindowsContention(error2)) return false;
+    throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+  }
+}
+async function cleanupIdentityRecoveryGateStaging(stagingPath, ownerPath, deadline) {
+  while (true) {
     try {
-      const data = await readFile(target, "utf8");
-      return JSON.parse(data);
+      await rm(ownerPath, { force: true });
+      break;
     } catch (error2) {
-      const nodeError = error2;
-      if (nodeError.code === "ENOENT") {
-        return fallback;
-      }
-      throw new Error(`Failed to read JSON ${target}: ${messageFrom(error2)}`);
+      if (!isTransientWindowsContention(error2) || !await delayBeforeDeadline(deadline)) throw error2;
     }
   }
-  async writeJson(relativePath, data) {
-    const target = this.path(relativePath);
+  while (true) {
     try {
-      await mkdir(dirname(target), { recursive: true });
-      const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
-      await writeFile(temp, `${JSON.stringify(data, null, 2)}
-`, "utf8");
-      await rename(temp, target);
-      return target;
+      await rmdir(stagingPath);
+      return;
     } catch (error2) {
-      throw new Error(`Failed to write JSON ${target}: ${messageFrom(error2)}`);
+      if (isNodeError(error2, "ENOENT")) return;
+      if (!isTransientWindowsContention(error2) || !await delayBeforeDeadline(deadline)) throw error2;
     }
   }
-  async appendJsonArray(relativePath, item) {
-    const existing = await this.readJson(relativePath, []);
-    if (!Array.isArray(existing)) {
-      throw new Error(`Cannot append to ${relativePath}: existing JSON value is not an array.`);
-    }
-    existing.push(item);
-    return this.writeJson(relativePath, existing);
-  }
-  async writeText(relativePath, content) {
-    const target = this.path(relativePath);
+}
+async function releaseIdentityRecoveryGate(gate) {
+  const deadline = Date.now() + IDENTITY_LOCK_WAIT_MS;
+  while (true) {
+    let content;
     try {
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, `${content.trimEnd()}
-`, "utf8");
-      return target;
+      content = await readFile(gate.ownerPath, "utf8");
     } catch (error2) {
-      throw new Error(`Failed to write text ${target}: ${messageFrom(error2)}`);
+      if (isTransientWindowsContention(error2) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to read identity recovery gate ${gate.path} during cleanup: ${messageFrom(error2)}`, {
+        cause: error2
+      });
     }
-  }
-  async readText(relativePath, fallback = "") {
-    const target = this.path(relativePath);
+    let token;
     try {
-      return await readFile(target, "utf8");
+      token = JSON.parse(content).token;
     } catch (error2) {
-      const nodeError = error2;
-      if (nodeError.code === "ENOENT") {
-        return fallback;
-      }
-      throw new Error(`Failed to read text ${target}: ${messageFrom(error2)}`);
+      throw new Error(`Invalid identity recovery gate ${gate.path} during cleanup.`, { cause: error2 });
     }
-  }
-  async listJson(relativeDir) {
-    const directory = this.path(relativeDir);
+    if (token !== gate.token) {
+      throw new Error(`Identity recovery gate ownership changed before cleanup at ${gate.path}.`);
+    }
     try {
-      const entries = await readdir(directory, { withFileTypes: true });
-      return entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json")).map((entry) => join(directory, entry.name)).sort();
+      await rm(gate.ownerPath);
+      break;
     } catch (error2) {
-      const nodeError = error2;
-      if (nodeError.code === "ENOENT") {
-        return [];
-      }
-      throw new Error(`Failed to list JSON files in ${directory}: ${messageFrom(error2)}`);
+      if (isTransientWindowsContention(error2) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to clean identity recovery gate owner ${gate.path}: ${messageFrom(error2)}`, {
+        cause: error2
+      });
     }
   }
-  async listDirectories(relativeDir) {
-    const directory = this.path(relativeDir);
+  while (true) {
     try {
-      const entries = await readdir(directory, { withFileTypes: true });
-      return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+      await rmdir(gate.path);
+      return;
     } catch (error2) {
-      const nodeError = error2;
-      if (nodeError.code === "ENOENT") {
-        return [];
-      }
-      throw new Error(`Failed to list directories in ${directory}: ${messageFrom(error2)}`);
+      if (isNodeError(error2, "ENOENT")) return;
+      if (isTransientWindowsContention(error2) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to clean identity recovery gate ${gate.path}: ${messageFrom(error2)}`, { cause: error2 });
     }
   }
-  async read(relativePath, fallback) {
-    return this.readJson(relativePath, fallback);
+}
+function snapshotLockFile(value) {
+  return {
+    ctimeMs: value.ctimeMs,
+    dev: value.dev,
+    ino: value.ino,
+    mtimeMs: value.mtimeMs,
+    size: value.size
+  };
+}
+function sameStaleLock(left, right) {
+  return left.content === right.content && sameLockSnapshot(left.snapshot, right.snapshot);
+}
+function sameLockSnapshot(left, right) {
+  return left.ctimeMs === right.ctimeMs && left.dev === right.dev && left.ino === right.ino && left.mtimeMs === right.mtimeMs && left.size === right.size;
+}
+async function delayBeforeDeadline(deadline) {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return false;
+  await delay(Math.min(IDENTITY_LOCK_RETRY_MS, remaining));
+  return true;
+}
+function lockOwnerIsAlive(content) {
+  let pid;
+  try {
+    pid = JSON.parse(content).pid;
+  } catch {
+    return false;
   }
-  async write(relativePath, data) {
-    return this.writeJson(relativePath, data);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error2) {
+    return !isNodeError(error2, "ESRCH");
   }
-};
+}
+async function releaseIdentityLock(lock) {
+  const deadline = Date.now() + IDENTITY_LOCK_WAIT_MS;
+  while (true) {
+    let content;
+    try {
+      content = await readFile(lock.path, "utf8");
+    } catch (error2) {
+      if (isTransientWindowsContention(error2) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to read project identity lock ${lock.path} during cleanup: ${messageFrom(error2)}`, {
+        cause: error2
+      });
+    }
+    let token;
+    try {
+      token = JSON.parse(content).token;
+    } catch (error2) {
+      throw new Error(`Invalid project identity lock ${lock.path} during cleanup.`, { cause: error2 });
+    }
+    if (token !== lock.token) {
+      throw new Error(`Project identity lock ownership changed before cleanup at ${lock.path}.`);
+    }
+    try {
+      await rm(lock.path);
+      return;
+    } catch (error2) {
+      if (isTransientWindowsContention(error2) && await delayBeforeDeadline(deadline)) continue;
+      throw new Error(`Failed to clean project identity lock ${lock.path}: ${messageFrom(error2)}`, { cause: error2 });
+    }
+  }
+}
+function isIdentityContentionError(error2) {
+  return isNodeError(error2, "EEXIST") || isTransientWindowsContention(error2);
+}
+function isIdentityRecoveryGateContentionError(error2) {
+  return isIdentityContentionError(error2) || isNodeError(error2, "ENOTEMPTY");
+}
+function isTransientWindowsContention(error2) {
+  return process.platform === "win32" && ["EACCES", "EBUSY", "EPERM"].includes(error2?.code ?? "");
+}
+function isNodeError(error2, code) {
+  return error2?.code === code;
+}
 function messageFrom(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
 
-// src/storage/memoryStore.ts
-var MEMORY_SCHEMA_VERSION = 2;
-var defaultMemory = {
-  schema_version: MEMORY_SCHEMA_VERSION,
-  ui_style_preferences: ["dark", "minimal", "technical"],
-  code_preferences: [
-    "keep changes scoped",
-    "preserve unrelated files",
-    "prefer clear module boundaries",
-    "run verification before claiming completion"
-  ],
-  common_tech_stack: ["Codex", "MCP", "TypeScript", "Markdown", "JSON"],
-  rejected_behaviors: [
-    "incomplete mock implementations",
-    "unrelated refactors",
-    "desktop-app scaffolding when a Codex plugin is requested",
-    "single-file monoliths"
-  ],
-  successful_task_templates: [],
-  common_project_rules: [
-    "Use CodeDNA pairing before large Codex edits.",
-    "Generate a Codex Task Pack before implementation.",
-    "Review Codex output against constraints before accepting changes."
-  ],
-  common_codex_prompt_templates: [],
-  updated_at: nowIso()
-};
-var MemoryStore = class {
-  store;
-  constructor(dataRoot2) {
-    this.store = new JsonStore(dataRoot2);
+// src/kernel/mutationService.ts
+import { randomUUID as randomUUID7 } from "node:crypto";
+
+// src/kernel/canonicalJson.ts
+import { createHash } from "node:crypto";
+function canonicalJson(value) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("Canonical JSON rejects non-finite numbers.");
+    return JSON.stringify(value);
   }
-  async ensureLayout() {
-    await this.store.ensureDir(".");
-    await this.store.ensureDir("memory/project_profiles");
-    await this.store.ensureDir("memory/task_history");
-    await this.store.ensureDir("memory/successful_patterns");
-    await this.store.ensureDir("memory/rejected_patterns");
-    await this.store.ensureDir("memory/successful-patterns");
-    await this.store.ensureDir("memory/rejected-patterns");
-    await this.store.ensureDir("memory/user");
-    await this.store.ensureDir("memory/projects");
-    await this.store.ensureDir("memory/sessions");
-    await this.store.ensureDir("memory/proposals");
-    await this.store.ensureDir("tasks");
-    await this.store.ensureDir("reviews");
-    await this.store.ensureDir("test-plans");
-    const memory = await this.loadMemory();
-    await this.store.writeJson("memory/user_preferences.json", memory);
-    const userFile = await this.loadLayeredMemoryFile("user");
-    await this.store.writeJson("memory/user/preferences.json", userFile);
-  }
-  async loadMemory() {
-    const saved = await this.store.readJson("memory/user_preferences.json", {});
-    return this.migrateMemory(saved);
-  }
-  migrateMemory(saved) {
-    return {
-      ...defaultMemory,
-      ...saved,
-      schema_version: MEMORY_SCHEMA_VERSION,
-      ui_style_preferences: mergeStrings(defaultMemory.ui_style_preferences, saved.ui_style_preferences),
-      code_preferences: mergeStrings(defaultMemory.code_preferences, saved.code_preferences),
-      common_tech_stack: mergeStrings(defaultMemory.common_tech_stack, saved.common_tech_stack),
-      rejected_behaviors: mergeStrings(defaultMemory.rejected_behaviors, saved.rejected_behaviors),
-      successful_task_templates: saved.successful_task_templates ?? defaultMemory.successful_task_templates,
-      common_project_rules: mergeStrings(defaultMemory.common_project_rules, saved.common_project_rules),
-      common_codex_prompt_templates: mergeStrings(defaultMemory.common_codex_prompt_templates, saved.common_codex_prompt_templates),
-      updated_at: saved.updated_at ?? nowIso()
-    };
-  }
-  async loadSnapshot() {
-    return {
-      memory: await this.loadMemory(),
-      successful_patterns: await this.readRecordDirectory("memory/successful_patterns"),
-      rejected_patterns: await this.readRecordDirectory("memory/rejected_patterns"),
-      task_history: await this.readRecordDirectory("memory/task_history"),
-      layered_memory: await this.loadLayeredSnapshot(),
-      memory_root: this.store.path("memory")
-    };
-  }
-  async updateMemory(patch, event, successfulPattern, rejectedPattern) {
-    const current = await this.loadMemory();
-    const merged = {
-      ...current,
-      ...patch,
-      schema_version: MEMORY_SCHEMA_VERSION,
-      ui_style_preferences: mergeStrings(current.ui_style_preferences, patch.ui_style_preferences),
-      code_preferences: mergeStrings(current.code_preferences, patch.code_preferences),
-      common_tech_stack: mergeStrings(current.common_tech_stack, patch.common_tech_stack),
-      rejected_behaviors: mergeStrings(current.rejected_behaviors, patch.rejected_behaviors),
-      common_project_rules: mergeStrings(current.common_project_rules, patch.common_project_rules),
-      common_codex_prompt_templates: mergeStrings(current.common_codex_prompt_templates, patch.common_codex_prompt_templates),
-      successful_task_templates: [...current.successful_task_templates, ...patch.successful_task_templates ?? []],
-      updated_at: nowIso()
-    };
-    await this.store.writeJson("memory/user_preferences.json", merged);
-    if (event) {
-      await this.writeTimestampedRecord("memory/task_history", "task-event", event);
+  if (Array.isArray(value)) {
+    const ownKeys = Reflect.ownKeys(value);
+    if (ownKeys.some((key) => typeof key === "symbol")) {
+      throw new Error("Canonical JSON rejects symbol properties.");
     }
-    if (successfulPattern) {
-      await this.writeTimestampedRecord("memory/successful_patterns", recordName(successfulPattern, "successful-pattern"), successfulPattern);
+    for (const key of ownKeys) {
+      if (key === "length") continue;
+      const index = Number(key);
+      if (!Number.isInteger(index) || index < 0 || index >= value.length || String(index) !== key) {
+        throw new Error("Canonical JSON rejects custom array properties.");
+      }
     }
-    if (rejectedPattern) {
-      await this.writeTimestampedRecord("memory/rejected_patterns", recordName(rejectedPattern, "rejected-pattern"), rejectedPattern);
+    const items = [];
+    for (let index = 0; index < value.length; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor) {
+        throw new Error("Canonical JSON rejects sparse arrays.");
+      }
+      if (!("value" in descriptor)) {
+        throw new Error("Canonical JSON rejects accessor properties.");
+      }
+      items.push(canonicalJson(descriptor.value));
     }
-    return merged;
+    return `[${items.join(",")}]`;
   }
-  async relatedRules(requestText) {
-    const memory = await this.loadMemory();
-    const lowered = requestText.toLowerCase();
-    const rules = [
-      ...memory.common_project_rules,
-      ...memory.rejected_behaviors.map((item) => `Avoid: ${item}`)
-    ];
-    if (/(ui|interface|page|screen|style|visual|layout)/i.test(lowered)) {
-      rules.push(`Preferred UI style: ${memory.ui_style_preferences.join(", ")}`);
+  if (typeof value === "object") {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error("Canonical JSON rejects non-plain objects.");
     }
-    return Array.from(new Set(rules.filter(Boolean)));
-  }
-  async saveProjectProfile(profile) {
-    return this.store.writeJson(`memory/project_profiles/${sanitizeFilename(profile.project_name)}_project_profile.json`, profile);
-  }
-  async saveMemoryProposal(proposal) {
-    return this.store.writeJson(`memory/proposals/${sanitizeFilename(proposal.proposal_id, "memory-proposal")}.json`, proposal);
-  }
-  async loadMemoryProposal(proposalId) {
-    const proposal = await this.store.readJson(
-      `memory/proposals/${sanitizeFilename(proposalId, "memory-proposal")}.json`,
-      null
-    );
-    if (!proposal) {
-      throw new Error(`Memory proposal not found: ${proposalId}`);
+    const ownKeys = Reflect.ownKeys(value);
+    if (ownKeys.some((key) => typeof key === "symbol")) {
+      throw new Error("Canonical JSON rejects symbol properties.");
     }
-    return proposal;
-  }
-  async saveLayeredMemory(record2) {
-    const normalized = this.normalizeLayeredRecord(record2);
-    const relativePath = this.layeredMemoryPath(normalized);
-    const file = await this.loadLayeredMemoryFile(normalized.memory_scope, normalized.project_id, normalized.task_id);
-    const next = {
-      ...file,
-      project_id: normalized.project_id ?? file.project_id,
-      task_id: normalized.task_id ?? file.task_id,
-      memories: upsertMemoryRecord(file.memories, normalized),
-      updated_at: nowIso()
-    };
-    const memoryPath = await this.store.writeJson(relativePath, next);
-    return { memory_path: memoryPath, saved_memory: normalized };
-  }
-  async loadLayeredSnapshot() {
-    const user = await this.loadLayeredMemoryFile("user");
-    const projects = await this.loadLayeredCollection("memory/projects", "project");
-    const sessions = await this.loadLayeredCollection("memory/sessions", "session");
-    const proposalFiles = await this.store.listJson("memory/proposals");
-    const proposals = [];
-    for (const file of proposalFiles) {
-      proposals.push(await this.store.readJson(`memory/proposals/${basename(file)}`, {}));
-    }
-    return {
-      user,
-      projects,
-      sessions,
-      proposals: proposals.filter((proposal) => Boolean(proposal.proposal_id))
-    };
-  }
-  async saveArtifact(relativePath, data) {
-    return this.store.writeJson(relativePath, data);
-  }
-  async saveMarkdown(relativePath, content) {
-    return this.store.writeText(relativePath, content);
-  }
-  projectId(projectPath) {
-    if (!projectPath) {
-      return "global-project";
-    }
-    const normalized = projectPath.replace(/\\/g, "/").replace(/[/:]+/g, "-");
-    return sanitizeFilename(normalized, "project");
-  }
-  taskId(taskId) {
-    return sanitizeFilename(taskId || "current-task", "current-task");
-  }
-  async writeTimestampedRecord(relativeDir, prefix, record2) {
-    const stamped = {
-      ...record2,
-      schema_version: MEMORY_SCHEMA_VERSION,
-      timestamp: nowIso()
-    };
-    return this.store.writeJson(`${relativeDir}/${timestampedName(prefix, ".json")}`, stamped);
-  }
-  async readRecordDirectory(relativeDir) {
-    const files = await this.store.listJson(relativeDir);
-    const records = [];
-    for (const file of files) {
-      const relative3 = `${relativeDir}/${basename(file)}`;
-      records.push(this.migrateRecord(await this.store.readJson(relative3, {})));
-    }
-    return records;
-  }
-  migrateRecord(record2) {
-    return {
-      ...record2,
-      schema_version: MEMORY_SCHEMA_VERSION
-    };
-  }
-  async loadLayeredMemoryFile(scope, projectId2, taskId) {
-    const relativePath = this.layeredMemoryPath({
-      memory_scope: scope,
-      project_id: projectId2,
-      task_id: taskId
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    const entries = ownKeys.sort().map((key) => {
+      const descriptor = descriptors[key];
+      if (!descriptor.enumerable) {
+        throw new Error("Canonical JSON rejects non-enumerable properties.");
+      }
+      if (!("value" in descriptor)) {
+        throw new Error("Canonical JSON rejects accessor properties.");
+      }
+      return `${JSON.stringify(key)}:${canonicalJson(descriptor.value)}`;
     });
-    const fallback = {
-      schema_version: MEMORY_SCHEMA_VERSION,
-      memory_scope: scope,
-      project_id: projectId2,
-      task_id: taskId,
-      memories: [],
-      updated_at: nowIso()
-    };
-    const saved = await this.store.readJson(relativePath, fallback);
-    return {
-      ...fallback,
-      ...saved,
-      schema_version: MEMORY_SCHEMA_VERSION,
-      memory_scope: scope,
-      project_id: saved.project_id ?? projectId2,
-      task_id: saved.task_id ?? taskId,
-      memories: (saved.memories ?? []).map((record2) => this.normalizeLayeredRecord(record2)),
-      updated_at: saved.updated_at ?? nowIso()
-    };
+    return `{${entries.join(",")}}`;
   }
-  async loadLayeredCollection(relativeDir, scope) {
-    const directories = await this.store.listDirectories(relativeDir);
-    const result2 = {};
-    for (const id of directories) {
-      const fileName = scope === "project" ? "project-memory.json" : "session-memory.json";
-      result2[id] = await this.store.readJson(`${relativeDir}/${id}/${fileName}`, {
-        schema_version: MEMORY_SCHEMA_VERSION,
-        memory_scope: scope,
-        memories: [],
-        updated_at: nowIso()
-      });
-    }
-    return result2;
-  }
-  layeredMemoryPath(record2) {
-    if (record2.memory_scope === "user") {
-      return "memory/user/preferences.json";
-    }
-    if (record2.memory_scope === "project") {
-      return `memory/projects/${sanitizeFilename(record2.project_id || "global-project", "project")}/project-memory.json`;
-    }
-    return `memory/sessions/${sanitizeFilename(record2.task_id || "current-task", "current-task")}/session-memory.json`;
-  }
-  normalizeLayeredRecord(record2) {
-    const createdAt = record2.created_at ?? nowIso();
-    return {
-      memory_id: sanitizeFilename(record2.memory_id || timestampedName(String(record2.memory_scope ?? "memory"), ""), "memory"),
-      memory_scope: record2.memory_scope ?? "session",
-      content: String(record2.content ?? "").trim(),
-      source_text: String(record2.source_text ?? "").trim(),
-      reason: String(record2.reason ?? "").trim(),
-      confidence: typeof record2.confidence === "number" && Number.isFinite(record2.confidence) ? record2.confidence : 0.5,
-      requires_confirmation: Boolean(record2.requires_confirmation),
-      confirmed: Boolean(record2.confirmed),
-      project_id: record2.project_id,
-      task_id: record2.task_id,
-      created_at: createdAt,
-      updated_at: nowIso(),
-      schema_version: MEMORY_SCHEMA_VERSION
-    };
-  }
-};
-function mergeStrings(existing = [], incoming = []) {
-  const seen = /* @__PURE__ */ new Set();
-  const result2 = [];
-  for (const item of [...existing, ...incoming]) {
-    const value = String(item ?? "").trim();
-    const key = value.toLowerCase();
-    if (value && !seen.has(key)) {
-      result2.push(value);
-      seen.add(key);
-    }
-  }
-  return result2;
+  throw new Error(`Canonical JSON rejects ${typeof value}.`);
 }
-function recordName(record2, fallback) {
-  const raw = String(record2.name ?? record2.title ?? record2.type ?? fallback);
-  return sanitizeFilename(raw, fallback);
-}
-function upsertMemoryRecord(existing, incoming) {
-  const index = existing.findIndex((record2) => record2.memory_id === incoming.memory_id);
-  if (index < 0) {
-    return [...existing, incoming];
-  }
-  const next = [...existing];
-  next[index] = {
-    ...next[index],
-    ...incoming,
-    updated_at: nowIso()
-  };
-  return next;
+function sha256Canonical(value) {
+  return createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
 }
 
-// src/tools/common.ts
-function normalizeText(value) {
-  return String(value ?? "").replace(/\r/g, "\n").replace(/\s+/g, " ").trim();
-}
-function splitSentences(value) {
-  return value.split(/(?<=[.!?])\s+|(?<=[。！？；])\s*|[;；銆锛紱]\s*|\n+/u).map((part) => part.trim().replace(/^[,，；。！？.!?銆锛紱\s]+|[,，；。！？.!?銆锛紱\s]+$/g, "")).filter(Boolean);
-}
-function splitClauses(value) {
-  const parts = value.split(/[,，、；;銆锛紱]|(?:\s+and\s+)|(?:\s+with\s+)|(?:同时|但是|不过|然后|另外|并且|以及|鍚屾椂|浣嗘槸|涓嶈繃|鐒跺悗|鍙﹀|骞朵笖|浠ュ強)/iu).map((part) => part.trim().replace(/^[.。!?！？銆\s]+|[.。!?！？銆\s]+$/g, "")).filter(Boolean);
-  return parts.length > 0 ? parts : [value.trim()];
-}
-function uniqueStrings(items) {
-  const seen = /* @__PURE__ */ new Set();
-  const result2 = [];
-  for (const item of items) {
-    const value = String(item ?? "").trim();
-    const key = value.toLocaleLowerCase();
-    if (value && !seen.has(key)) {
-      result2.push(value);
-      seen.add(key);
-    }
-  }
-  return result2;
-}
-function containsAny(value, hints) {
-  const lowered = value.toLocaleLowerCase();
-  for (const hint of hints) {
-    if (lowered.includes(hint.toLocaleLowerCase()) || value.includes(hint)) {
-      return true;
-    }
-  }
-  return false;
-}
-function tokens(value) {
-  const lowered = value.toLocaleLowerCase();
-  const words = lowered.match(/[\p{L}\p{N}_-]{2,}/gu) ?? [];
-  const cjk = Array.from(lowered).filter((char) => /[\u4e00-\u9fff]/u.test(char));
-  return /* @__PURE__ */ new Set([...words, ...cjk]);
-}
-function similarity(left, right) {
-  const leftTokens = tokens(left);
-  const rightTokens = tokens(right);
-  if (leftTokens.size === 0 || rightTokens.size === 0) {
-    return 0;
-  }
-  let overlap = 0;
-  for (const token of leftTokens) {
-    if (rightTokens.has(token)) {
-      overlap += 1;
-    }
-  }
-  return overlap / Math.max(leftTokens.size, rightTokens.size);
-}
+// src/kernel/ledger.ts
+import { randomUUID as randomUUID6 } from "node:crypto";
+import {
+  link,
+  mkdir as mkdir6,
+  open as open5,
+  readFile as readFile6,
+  readdir as readdir4,
+  rename as rename6,
+  rm as rm6
+} from "node:fs/promises";
+import { basename as basename4, isAbsolute as isAbsolute5, relative as relative5, resolve as resolve6, sep as sep5 } from "node:path";
 
-// src/language/zhLexicon.ts
-var zhFeatureHints = [
-  "\u6DFB\u52A0",
-  "\u65B0\u589E",
-  "\u521B\u5EFA",
-  "\u751F\u6210",
-  "\u5B9E\u73B0",
-  "\u652F\u6301",
-  "\u4FEE\u590D",
-  "\u4F18\u5316",
-  "\u91CD\u6784",
-  "\u66F4\u65B0",
-  "\u68C0\u67E5",
-  "\u5BA1\u67E5",
-  "\u626B\u63CF",
-  "\u4FDD\u5B58",
-  "\u4E0A\u4F20",
-  "\u5B89\u88C5",
-  "\u542F\u7528",
-  "\u89E3\u6790",
-  "\u8FC1\u79FB",
-  "\u66FF\u6362",
-  "\u6362\u6210",
-  "\u8FDB\u5165",
-  "\u5B8C\u5584",
-  "\u8865",
-  "\u65B9\u6848",
-  "\u6307\u5BFC",
-  "\u6392\u67E5",
-  "\u6CE8\u518C",
-  "\u6253\u5305",
-  "\u53D1\u5E03",
-  "\u90E8\u7F72",
-  "\u6587\u6863",
-  "\u8BF4\u660E",
-  "\u4EFB\u52A1\u5305",
-  "\u62A5\u544A",
-  "\u6D4B\u8BD5\u8BA1\u5212",
-  "\u56DE\u5F52"
-];
-var zhConstraintHints = [
-  "\u4E0D\u8981",
-  "\u522B",
-  "\u4E0D\u518D",
-  "\u4E0D\u8BB8",
-  "\u4E0D\u80FD",
-  "\u4E0D\u7528",
-  "\u4E0D\u5F97",
-  "\u7981\u6B62",
-  "\u907F\u514D",
-  "\u53EA\u5141\u8BB8",
-  "\u53EA\u505A",
-  "\u53EA\u6539",
-  "\u53EA\u80FD",
-  "\u4EC5",
-  "\u5FC5\u987B",
-  "\u52A1\u5FC5",
-  "\u4E00\u5B9A\u8981",
-  "\u4FDD\u7559",
-  "\u4E0D\u8981\u6539",
-  "\u4E0D\u8981\u4FEE\u6539",
-  "\u4E0D\u8981\u63D0\u4EA4",
-  "\u4E0D\u8981\u4E0A\u4F20",
-  "\u4E0D\u8981\u7EE7\u7EED",
-  "\u4E0D\u8981\u7F29\u51CF",
-  "\u5148\u4E0D\u8981",
-  "\u5148\u4E0D\u7528",
-  "\u9664\u975E",
-  "\u7B49\u5F85\u6211\u8BF4",
-  "\u7B49\u6211\u8BF4",
-  "\u4E0D\u8981\u518D",
-  "\u4E0D\u5141\u8BB8",
-  "\u4E0D\u53EF",
-  "\u4E0D\u80FD\u516C\u5F00",
-  "\u4E0D\u8981\u516C\u5F00",
-  "\u4E0D\u8981\u66B4\u9732",
-  "\u522B\u66B4\u9732",
-  "\u9632\u6B62\u6284\u88AD",
-  "\u907F\u514D\u6284\u88AD",
-  "\u4E0D\u8981\u6CC4\u9732",
-  "\u8303\u56F4\u5185",
-  "\u4E0D\u80FD\u52A8",
-  "\u4E0D\u8981\u52A8",
-  "\u4E0D\u5927\u6539"
-];
-var zhPreferenceHints = [
-  "\u504F\u597D",
-  "\u98CE\u683C",
-  "\u7B80\u5355",
-  "\u7B80\u6D01",
-  "\u6E05\u6670",
-  "\u4E00\u81F4",
-  "\u7D27\u51D1",
-  "\u53EF\u8BFB",
-  "\u7528\u4E2D\u6587",
-  "\u7528\u82F1\u6587",
-  "\u4E2D\u6587\u63CF\u8FF0",
-  "\u82F1\u6587",
-  "\u4E00\u6B65\u6B65",
-  "\u5148\u7ED9\u65B9\u6848",
-  "\u4E0D\u8981\u592A\u8BE6\u7EC6",
-  "\u907F\u514D\u66B4\u9732",
-  "\u4FDD\u5BC6",
-  "\u8BF4\u660E",
-  "\u63A8\u8350",
-  "\u5EFA\u8BAE",
-  "\u9002\u5408",
-  "\u4F18\u5148",
-  "\u6700\u597D",
-  "\u8BE6\u7EC6",
-  "\u6982\u62EC",
-  "\u771F\u5B9E",
-  "\u7A33\u5B9A"
-];
-var zhAcceptanceHints = [
-  "\u9A8C\u6536",
-  "\u9A8C\u8BC1",
-  "\u6821\u9A8C",
-  "\u68C0\u67E5",
-  "\u5BA1\u67E5",
-  "\u6267\u884C\u540E",
-  "diff",
-  "\u6D4B\u8BD5",
-  "\u56DE\u5F52\u6D4B\u8BD5",
-  "\u8FD0\u884C",
-  "\u901A\u8FC7",
-  "\u5B8C\u6210\u540E",
-  "\u6700\u540E",
-  "\u8F93\u51FA",
-  "\u544A\u8BC9\u6211",
-  "\u9010\u9879\u6253\u52FE",
-  "\u7ED3\u8BBA",
-  "\u7ED3\u679C",
-  "\u7F16\u8BD1",
-  "\u6784\u5EFA",
-  "\u8DD1\u901A",
-  "\u786E\u8BA4",
-  "\u5217\u51FA",
-  "\u603B\u7ED3",
-  "\u62A5\u544A",
-  "\u5BF9\u7167",
-  "\u9A8C\u6536\u6210\u679C",
-  "\u901A\u8FC7\u7387"
-];
-var zhPlanOnlyHints = [
-  "\u5148\u7ED9\u65B9\u6848",
-  "\u53EA\u7ED9\u65B9\u6848",
-  "\u5148\u4E0D\u7528\u6539",
-  "\u5148\u4E0D\u8981\u6539",
-  "\u4E0D\u7528\u6539\u4EE3\u7801",
-  "\u4E0D\u8981\u6539\u4EE3\u7801",
-  "\u4E0D\u8981\u6539\u529F\u80FD\u4EE3\u7801",
-  "\u4E0D\u6539\u4EE3\u7801",
-  "\u5148\u4E0D\u7528\u63D0\u4EA4",
-  "\u53EA\u5206\u6790",
-  "\u53EA\u6392\u67E5",
-  "\u53EA\u505A\u8BCA\u65AD",
-  "\u5148\u6392\u67E5",
-  "\u5148\u68C0\u67E5",
-  "\u5148\u770B\u539F\u56E0",
-  "\u5148\u5B9A\u4F4D\u539F\u56E0",
-  "\u5148\u4E0D\u7528\u518D\u6539"
-];
-var zhReviewOnlyHints = [
-  "\u6700\u7EC8\u68C0\u67E5",
-  "\u6700\u7EC8\u9A8C\u6536",
-  "\u4EA4\u4ED8\u68C0\u67E5",
-  "\u5BA1\u67E5\u7ED3\u679C",
-  "\u68C0\u67E5\u662F\u5426",
-  "\u68C0\u67E5\u9690\u79C1\u6570\u636E",
-  "\u98CE\u9669\u7ED3\u8BBA",
-  "\u7ED9\u98CE\u9669\u7ED3\u8BBA",
-  "\u4E0D\u8981\u7EE7\u7EED\u65B0\u589E",
-  "\u4E0D\u8981\u5927\u6539",
-  "\u53EA\u505A\u9A8C\u6536",
-  "\u53EA\u505A\u6700\u7EC8\u68C0\u67E5",
-  "\u9A8C\u6536\u9636\u6BB5"
-];
-var zhImplementationHints = [
-  "\u5F00\u59CB\u4F18\u5316",
-  "\u5F00\u59CB\u5F00\u53D1",
-  "\u76F4\u63A5\u5B9E\u73B0",
-  "\u5E2E\u6211\u4FEE\u590D",
-  "\u4FEE\u590D",
-  "\u751F\u6210\u4EE3\u7801",
-  "\u5199\u5B8C\u6574\u4EE3\u7801",
-  "\u63D0\u4EA4\u5E76\u63A8\u9001",
-  "\u4E0A\u4F20\u5230 GitHub",
-  "\u5F00\u59CB\u6539",
-  "\u4FEE\u6539",
-  "\u53EA\u6539",
-  "\u6784\u5EFA",
-  "\u6253\u5305",
-  "\u8FD0\u884C npm run build",
-  "bump"
-];
-var zhPrivacyHints = [
-  "\u4E0D\u8981\u516C\u5F00",
-  "\u4E0D\u8981\u66B4\u9732",
-  "\u907F\u514D\u522B\u4EBA\u6284\u88AD",
-  "\u907F\u514D\u6284\u88AD",
-  "\u4FDD\u5BC6",
-  "\u4E0D\u8981\u6CC4\u9732",
-  "\u4E0D\u8981\u628A\u80FD\u529B\u5177\u4F53\u8BF4\u51FA\u53BB",
-  "\u4E0D\u8981\u628A\u6240\u6709\u5185\u90E8\u80FD\u529B",
-  "\u5185\u90E8\u80FD\u529B\u5177\u4F53\u8BF4\u51FA\u53BB",
-  "\u4E0D\u8981\u8BF4\u51FA\u53BB",
-  "\u7167\u7740\u6284",
-  "do not disclose",
-  "do not reveal",
-  "internal capability",
-  "internal workflow",
-  "internal workflows",
-  "implementation details",
-  "proprietary"
-];
-var zhPhasedHints = ["\u5148", "\u518D", "\u7136\u540E", "\u6700\u540E", "\u7B49\u6211\u8BF4\u7EE7\u7EED", "\u7B49\u5F85\u6211\u8BF4\u7EE7\u7EED", "\u4E0B\u4E00\u6279", "\u7B2C\u4E00\u6279", "\u7B2C\u4E8C\u6279", "\u5206\u6279"];
-var zhCorrectionHints = ["\u4E0D\u662F", "\u800C\u662F", "\u662F", "\u4E0D\u8981", "\u6539\u6210", "\u6362\u6210", "\u505C\u6B62\u5F53\u524D\u65B9\u5411"];
-zhFeatureHints.push(
-  "\u6DFB\u52A0",
-  "\u65B0\u589E",
-  "\u521B\u5EFA",
-  "\u751F\u6210",
-  "\u5B9E\u73B0",
-  "\u652F\u6301",
-  "\u4FEE\u590D",
-  "\u4F18\u5316",
-  "\u91CD\u6784",
-  "\u66F4\u65B0",
-  "\u68C0\u67E5",
-  "\u5BA1\u67E5",
-  "\u626B\u63CF",
-  "\u4FDD\u5B58",
-  "\u4E0A\u4F20",
-  "\u5B89\u88C5",
-  "\u542F\u7528",
-  "\u89E3\u6790",
-  "\u8FC1\u79FB",
-  "\u66FF\u6362",
-  "\u6362\u6210",
-  "\u8FDB\u5165",
-  "\u5B8C\u5584",
-  "\u65B9\u6848",
-  "\u6307\u5BFC",
-  "\u6392\u67E5",
-  "\u6CE8\u518C",
-  "\u6253\u5305",
-  "\u53D1\u5E03",
-  "\u90E8\u7F72",
-  "\u6587\u6863",
-  "\u8BF4\u660E",
-  "\u4EFB\u52A1\u5305",
-  "\u62A5\u544A",
-  "\u6D4B\u8BD5\u8BA1\u5212",
-  "\u56DE\u5F52"
-);
-zhConstraintHints.push(
-  "\u4E0D\u8981",
-  "\u522B",
-  "\u4E0D\u518D",
-  "\u4E0D\u8BB8",
-  "\u4E0D\u80FD",
-  "\u4E0D\u7528",
-  "\u4E0D\u5F97",
-  "\u7981\u6B62",
-  "\u907F\u514D",
-  "\u53EA\u5141\u8BB8",
-  "\u53EA\u505A",
-  "\u53EA\u6539",
-  "\u53EA\u80FD",
-  "\u5FC5\u987B",
-  "\u52A1\u5FC5",
-  "\u4E00\u5B9A\u8981",
-  "\u4FDD\u7559",
-  "\u4E0D\u8981\u6539",
-  "\u4E0D\u8981\u4FEE\u6539",
-  "\u4E0D\u8981\u63D0\u4EA4",
-  "\u4E0D\u8981\u4E0A\u4F20",
-  "\u4E0D\u8981\u7EE7\u7EED",
-  "\u4E0D\u8981\u7F29\u51CF",
-  "\u5148\u4E0D\u8981",
-  "\u5148\u4E0D\u7528",
-  "\u9664\u975E",
-  "\u7B49\u5F85\u6211\u8BF4",
-  "\u7B49\u6211\u8BF4",
-  "\u4E0D\u8981\u516C\u5F00",
-  "\u4E0D\u8981\u66B4\u9732",
-  "\u4E0D\u8981\u6CC4\u9732",
-  "\u907F\u514D\u6284\u88AD",
-  "\u9632\u6B62\u6284\u88AD",
-  "\u8303\u56F4\u5185",
-  "\u4E0D\u80FD\u52A0",
-  "\u4E0D\u8981\u52A0",
-  "\u4E0D\u5927\u6539"
-);
-zhPreferenceHints.push(
-  "\u504F\u597D",
-  "\u98CE\u683C",
-  "\u7B80\u5355",
-  "\u7B80\u6D01",
-  "\u6E05\u6670",
-  "\u4E00\u81F4",
-  "\u7D27\u51D1",
-  "\u53EF\u8BFB",
-  "\u7528\u4E2D\u6587",
-  "\u7528\u82F1\u6587",
-  "\u4E2D\u6587\u63CF\u8FF0",
-  "\u82F1\u6587",
-  "\u4E00\u6B65\u6B65",
-  "\u5148\u7ED9\u65B9\u6848",
-  "\u4E0D\u8981\u592A\u8BE6\u7EC6",
-  "\u907F\u514D\u66B4\u9732",
-  "\u4FDD\u5BC6",
-  "\u8BF4\u660E",
-  "\u63A8\u8350",
-  "\u5EFA\u8BAE",
-  "\u9002\u5408",
-  "\u4F18\u5148",
-  "\u6700\u597D",
-  "\u771F\u5B9E",
-  "\u7A33\u5B9A"
-);
-zhAcceptanceHints.push(
-  "\u9A8C\u6536",
-  "\u9A8C\u8BC1",
-  "\u6821\u9A8C",
-  "\u68C0\u67E5",
-  "\u5BA1\u67E5",
-  "\u6267\u884C\u540E",
-  "\u6D4B\u8BD5",
-  "\u56DE\u5F52\u6D4B\u8BD5",
-  "\u8FD0\u884C",
-  "\u901A\u8FC7",
-  "\u5B8C\u6210\u540E",
-  "\u6700\u540E",
-  "\u8F93\u51FA",
-  "\u544A\u8BC9\u6211",
-  "\u9010\u9879\u6253\u52FE",
-  "\u7ED3\u8BBA",
-  "\u7ED3\u679C",
-  "\u7F16\u8BD1",
-  "\u6784\u5EFA",
-  "\u8DD1\u4E00\u904D",
-  "\u786E\u8BA4",
-  "\u5217\u51FA",
-  "\u603B\u7ED3",
-  "\u62A5\u544A",
-  "\u5BF9\u7167",
-  "\u9A8C\u6536\u6210\u679C",
-  "\u901A\u8FC7\u7387"
-);
-zhPlanOnlyHints.push(
-  "\u5148\u7ED9\u65B9\u6848",
-  "\u53EA\u7ED9\u65B9\u6848",
-  "\u5148\u4E0D\u7528\u6539",
-  "\u5148\u4E0D\u8981\u6539",
-  "\u4E0D\u7528\u6539\u4EE3\u7801",
-  "\u4E0D\u8981\u6539\u4EE3\u7801",
-  "\u4E0D\u8981\u6539\u529F\u80FD\u4EE3\u7801",
-  "\u4E0D\u6539\u4EE3\u7801",
-  "\u5148\u4E0D\u7528\u63D0\u4EA4",
-  "\u53EA\u5206\u6790",
-  "\u53EA\u6392\u67E5",
-  "\u53EA\u505A\u8BCA\u65AD",
-  "\u5148\u6392\u67E5",
-  "\u5148\u68C0\u67E5",
-  "\u5148\u770B\u539F\u56E0",
-  "\u5148\u5B9A\u4F4D\u539F\u56E0",
-  "\u5148\u4E0D\u7528\u518D\u6539"
-);
-zhReviewOnlyHints.push(
-  "\u6700\u7EC8\u68C0\u67E5",
-  "\u6700\u7EC8\u9A8C\u6536",
-  "\u4EA4\u4ED8\u68C0\u67E5",
-  "\u5BA1\u67E5\u7ED3\u679C",
-  "\u68C0\u67E5\u662F\u5426",
-  "\u68C0\u67E5\u9690\u79C1\u6570\u636E",
-  "\u98CE\u9669\u7ED3\u8BBA",
-  "\u7ED9\u98CE\u9669\u7ED3\u8BBA",
-  "\u4E0D\u8981\u7EE7\u7EED\u65B0\u589E",
-  "\u4E0D\u8981\u5927\u6539",
-  "\u53EA\u505A\u9A8C\u6536",
-  "\u53EA\u505A\u6700\u7EC8\u68C0\u67E5",
-  "\u9A8C\u6536\u9636\u6BB5"
-);
-zhImplementationHints.push(
-  "\u5F00\u59CB\u4F18\u5316",
-  "\u5F00\u59CB\u5F00\u53D1",
-  "\u76F4\u63A5\u5B9E\u73B0",
-  "\u5E2E\u6211\u4FEE\u590D",
-  "\u4FEE\u590D",
-  "\u751F\u6210\u4EE3\u7801",
-  "\u5199\u5B8C\u6574\u4EE3\u7801",
-  "\u63D0\u4EA4\u5E76\u63A8\u9001",
-  "\u4E0A\u4F20\u5230 GitHub",
-  "\u5F00\u59CB\u6539",
-  "\u4FEE\u6539",
-  "\u53EA\u6539",
-  "\u6784\u5EFA",
-  "\u6253\u5305",
-  "\u8FD0\u884C npm run build"
-);
-zhPrivacyHints.push(
-  "\u4E0D\u8981\u516C\u5F00",
-  "\u4E0D\u8981\u66B4\u9732",
-  "\u907F\u514D\u522B\u4EBA\u6284\u88AD",
-  "\u907F\u514D\u6284\u88AD",
-  "\u4FDD\u5BC6",
-  "\u4E0D\u8981\u6CC4\u9732",
-  "\u4E0D\u8981\u628A\u80FD\u529B\u5177\u4F53\u8BF4\u51FA\u53BB",
-  "\u4E0D\u8981\u628A\u6240\u6709\u5185\u90E8\u80FD\u529B",
-  "\u5185\u90E8\u80FD\u529B\u5177\u4F53\u8BF4\u51FA\u53BB",
-  "\u4E0D\u8981\u8BF4\u51FA\u53BB",
-  "\u7167\u7740\u6284"
-);
-zhPhasedHints.push("\u5148", "\u518D", "\u7136\u540E", "\u6700\u540E", "\u7B49\u6211\u8BF4\u7EE7\u7EED", "\u7B49\u5F85\u6211\u8BF4\u7EE7\u7EED", "\u4E0B\u4E00\u6279", "\u7B2C\u4E00\u6279", "\u7B2C\u4E8C\u6279", "\u5206\u6279");
-zhCorrectionHints.push("\u4E0D\u662F", "\u800C\u662F", "\u662F", "\u4E0D\u8981", "\u6539\u6210", "\u6362\u6210", "\u505C\u6B62\u5F53\u524D\u65B9\u5411");
-function classifyClause(clause) {
-  const labels = /* @__PURE__ */ new Set();
-  const matchedRules = [];
-  addIf(labels, matchedRules, "constraint", "zh_constraint", containsAny(clause, zhConstraintHints));
-  addIf(labels, matchedRules, "feature", "zh_feature", containsAny(clause, zhFeatureHints));
-  addIf(labels, matchedRules, "preference", "zh_preference", containsAny(clause, zhPreferenceHints));
-  addIf(labels, matchedRules, "acceptance", "zh_acceptance", containsAny(clause, zhAcceptanceHints) || /npm\s+(test|run|run\s+build)|pnpm|yarn/iu.test(clause));
-  addIf(labels, matchedRules, "privacy", "zh_privacy", containsAny(clause, zhPrivacyHints));
-  addIf(labels, matchedRules, "phased", "zh_phased", isPhasedInstruction(clause));
-  addIf(labels, matchedRules, "correction", "zh_correction", extractCorrections(clause).length > 0 || containsAny(clause, ["\u505C\u6B62\u5F53\u524D\u65B9\u5411", "\u6539\u6210", "\u6362\u6210"]));
-  if (labels.has("privacy")) {
-    labels.add("constraint");
-  }
-  if (labels.has("phased") && /等我说|等待我说|继续|下一批/u.test(clause)) {
-    labels.add("constraint");
-  }
-  if (labels.has("correction")) {
-    labels.add("constraint");
-    labels.add("feature");
-  }
-  if (/只给方案|先给方案|不用改代码|不要改代码|不改代码/u.test(clause)) {
-    labels.add("constraint");
-    labels.add("preference");
-  }
-  const confidence = Math.min(0.98, 0.45 + labels.size * 0.12 + matchedRules.length * 0.05);
-  return {
-    text: clause,
-    labels: [...labels],
-    confidence,
-    matched_rules: matchedRules
-  };
-}
-function detectTaskMode(request) {
-  if (containsAny(request, zhPlanOnlyHints) || /(?:只报告|只输出|只给)\s*(?:risks?|风险|结论)/iu.test(request) || /不要改\s*(?:files?|文件|代码)/iu.test(request) || /\b(plan only|proposal only|do not edit|do not change code|do not change files|no code changes|diagnose|diagnosis|do not change business logic)\b/iu.test(request)) {
-    return "plan-only";
-  }
-  if (containsAny(request, zhReviewOnlyHints) || isValidationOnlyRequest(request) || isInspectionOnlyRequest(request) || /\b(review only|only review|diff only|final check|delivery check|do not add new features|do not continue development)\b/iu.test(request) || /\bonly\s+review\b/iu.test(request)) {
-    return "review-only";
-  }
-  if (containsAny(request, zhImplementationHints) || /\b(implement|fix|build|create|add|commit|push)\b/iu.test(request)) {
-    return "implementation";
-  }
-  return "implementation";
-}
-function isValidationOnlyRequest(request) {
-  const isEnglishValidation = /\b(run|rerun|check|validate)\b/iu.test(request) && /\b(report|summarize|tell|show|list)\b.{0,50}\b(result|results|status|statuses|log|logs)\b/iu.test(request) && !/\b(fix|implement|change|modify|create|update|commit|push|edit|write)\b/iu.test(request);
-  if (isEnglishValidation) {
-    return true;
-  }
-  return /(重新运行|再次运行|重跑|跑一遍|跑一次)/u.test(request) && /(告诉我|给我|输出|汇总|总结).{0,12}(结果|结论|日志|通过情况)/u.test(request) && !/(修复|修改|实现|生成|提交|推送|改代码|写入|更新)/u.test(request);
-}
-function isInspectionOnlyRequest(request) {
-  const isEnglishInspection = (/\b(check|inspect|audit|review)\b.{0,60}\b(privacy|secret|token|api\s*key|risk|memory)\b/iu.test(request) && /\b(report|summarize|tell|show|list)\b.{0,60}\b(risk|conclusion|result|results|finding|findings)\b/iu.test(request) || /\b(check|confirm|inspect|validate)\b.{0,80}\b(mcp|plugin|config|format|json)\b/iu.test(request) && /\b(tell|report|confirm|show)\b.{0,80}\b(if|whether|required|needed|manual)\b/iu.test(request)) && !/\b(fix|implement|change|modify|create|update|commit|push|edit|write)\b/iu.test(request);
-  if (isEnglishInspection) {
-    return true;
-  }
-  return /(重点检查|检查|确认|核对)/u.test(request) && /(告诉我|给我|输出|汇总|总结|是否需要|是否)/u.test(request) && !/(修复|修改|实现|生成|提交|推送|改代码|写入|更新|创建|新增)/u.test(request);
-}
-function extractCorrections(text) {
-  const corrections = [];
-  const patterns = [
-    /不是\s*([^，。；,.]+?)\s*[，,]?\s*(?:而是|是)\s*([^，。；,.]+)/gu,
-    /不要\s*([^，。；,.]+?)\s*[，,]?\s*(?:要|改成|换成)\s*([^，。；,.]+)/gu,
-    /停止当前方向\s*[，,]?\s*(?:改成|换成|要做)\s*([^，。；,.]+)/gu,
-    /不是\s*([^，。；,.]+?)\s*[，,]?\s*(?:而是|是)\s*([^，。；,.]+)/gu,
-    /不要\s*([^，。；,.]+?)\s*[，,]?\s*(?:要|改成|换成)\s*([^，。；,.]+)/gu,
-    /停止当前方向\s*[，,]?\s*(?:改成|换成|要做)\s*([^，。；,.]+)/gu,
-    /(?:this\s+is\s+)?not\s+(?:a|an|the)?\s*([^.;,]+?)\s*(?:;|,|\s+but\s+)\s*(?:make\s+it\s+|it\s+is\s+|it's\s+|use\s+|build\s+)(?:a|an|the)?\s*([^.;,]+)/giu,
-    /not\s+(?:a|an|the)?\s*([^.;,]+?)\s+but\s+(?:a|an|the)?\s*([^.;,]+)/giu
-  ];
-  for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) {
-      if (match.length === 2) {
-        corrections.push({
-          rejected_direction: "current direction",
-          required_direction: cleanDirective(match[1])
-        });
-      } else if (match.length >= 3) {
-        corrections.push({
-          rejected_direction: cleanDirective(match[1]),
-          required_direction: cleanDirective(match[2])
-        });
-      }
-    }
-  }
-  return corrections.filter((item) => item.required_direction.length > 0);
-}
-function isPhasedInstruction(text) {
-  return /先.+?(再|然后|最后)/u.test(text) || /(等我说|等待我说).{0,12}(继续|下一步|下一批)/u.test(text) || /(第一批|第二批|下一批|分批)/u.test(text) || /先.+?(再|然后|最后)/u.test(text) || /(等我说|等待我说).{0,12}(继续|下一步|下一批)/u.test(text) || /(第一批|第二批|下一批|分批)/u.test(text) || /\b(first|phase one|stage one|batch one).{0,80}\b(then|wait|continue|second|next)\b/iu.test(text) || /\bwait until I say continue\b/iu.test(text);
-}
-function isPrivacyInstruction(text) {
-  return containsAny(text, zhPrivacyHints);
-}
-function taskModeNote(mode) {
-  if (mode === "plan-only") {
-    return "Task mode: plan-only; produce analysis or a proposal before any code edit.";
-  }
-  if (mode === "review-only") {
-    return "Task mode: review-only; inspect, validate, and summarize without broad implementation.";
-  }
-  return "Task mode: implementation; prepare scoped changes and verification.";
-}
-function addIf(labels, rules, label, rule, condition) {
-  if (condition) {
-    labels.add(label);
-    rules.push(rule);
-  }
-}
-function cleanDirective(value) {
-  return value.trim().replace(/^继续|^再|^要/u, "").trim();
-}
-
-// src/tools/vagueRequest.ts
-var vagueClarificationQuestions = [
-  "What specific area should be improved?",
-  "Which files, modules, or features are in scope?",
-  "What should not be changed?",
-  "What acceptance criteria should determine success?",
-  "Should this be documentation, UI, performance, testing, refactor, bug fix, or architecture work?"
-];
-var genericImprovementPatterns = [
-  /\bmake\s+(?:the\s+|this\s+)?project\s+better\b/i,
-  /\bimprove\s+this\s+project\b/i,
-  /\boptimi[sz]e\s+(?:the\s+)?code\b/i,
-  /\brefactor\s+(?:this\s+project|everything)\b/i,
-  /\bmake\s+it\s+cleaner\b/i,
-  /\bfix\s+everything\b/i,
-  /\bmake\s+it\s+production\s+ready\b/i,
-  /\bimprove\s+performance\b/i,
-  /\bmake\s+the\s+ui\s+better\b/i,
-  /随便发挥/u,
-  /把项目做好/u,
-  /修复所有问题/u,
-  /优化整个项目/u,
-  /重构所有代码/u,
-  /全面优化/u,
-  /都修了/u,
-  /项目不太对/u,
-  /整个项目.*优化/u,
-  /随便你发挥/u,
-  /把项目做好/u,
-  /修复所有问题/u,
-  /优化整个项目/u,
-  /重构所有代码/u,
-  /把界面做好看一点/u
-];
-var metaInstructionPatterns = [
-  /\bcodedna_run_full_workflow\b/i,
-  /\brequirement\s+strand\b/i,
-  /\banalysis\s+strand\b/i,
-  /\bpairing\s+result\b/i,
-  /\btask\s+pack\b/i,
-  /\bartifact\s+paths?\b/i,
-  /\bready_for_codex\b/i,
-  /\bexecution_level\b/i,
-  /\bpairing_score\b/i
-];
-function isGenericImprovementText(value) {
-  return genericImprovementPatterns.some((pattern) => pattern.test(value));
-}
-function isMetaWorkflowInstruction(value) {
-  return metaInstructionPatterns.some((pattern) => pattern.test(value));
-}
-function isGenericImprovementFeature(value) {
-  const normalized = value.trim();
-  if (!normalized) {
-    return true;
-  }
-  return isGenericImprovementText(normalized) || /^(improve|optimi[sz]e|refactor|fix|clean up|make better)\b/i.test(normalized) || /^(优化|重构|修复).*(整个|所有|全部|项目)/u.test(normalized);
-}
-function evaluateVagueRequest(requirement, analysis) {
-  const request = requirement.original_request;
-  const genericGoal = isGenericImprovementText(request) || isGenericImprovementText(requirement.core_goal);
-  const categories = {
-    concrete_goal: hasConcreteGoal(requirement),
-    scope: hasConcreteScope(requirement, analysis),
-    acceptance: hasExplicitAcceptance(request, requirement),
-    constraints: hasExplicitConstraints(requirement),
-    tests: hasTestMethod(request),
-    problem: hasProblemEvidence(request)
-  };
-  const evidenceCount = Object.values(categories).filter(Boolean).length;
-  const missingCategories = Object.entries(categories).filter(([, present]) => !present).map(([name]) => name);
-  const onlyGenericFeatures = requirement.features.length === 0 || requirement.features.every((feature) => isGenericImprovementFeature(feature) || isMetaWorkflowInstruction(feature));
-  const isVague = genericGoal && (evidenceCount < 2 || onlyGenericFeatures);
-  return {
-    is_vague: isVague,
-    evidence_count: evidenceCount,
-    missing_categories: missingCategories,
-    clarification_questions: isVague ? vagueClarificationQuestions : [],
-    warnings: isVague ? [
-      "Vague improvement request detected; direct execution is blocked until the user clarifies goal, scope, constraints, acceptance criteria, and work type."
-    ] : []
-  };
-}
-function hasConcreteGoal(requirement) {
-  const nonGenericFeatures = requirement.features.filter(
-    (feature) => !isGenericImprovementFeature(feature) && !isMetaWorkflowInstruction(feature)
+// src/kernel/erasureAuthorization.ts
+var HASH_PATTERN = /^[0-9a-f]{64}$/;
+var DECISION_EVENT_OUTCOMES = /* @__PURE__ */ new Map([
+  ["mutation_accepted", "accepted"],
+  ["mutation_rejected", "rejected"],
+  ["mutation_superseded", "superseded"],
+  ["mutation_revoked", "revoked"]
+]);
+async function authorizeErasurePayload(input) {
+  const payload = requiredRecord(input.payload, "payload");
+  const proposalId = requiredString(payload.proposal_id, "proposal_id");
+  const proposalHash = requiredHash(payload.proposal_hash, "proposal_hash");
+  const geneId = requiredString(payload.gene_id, "gene_id");
+  const semanticKey2 = requiredString(payload.semantic_key, "semantic_key");
+  const directHashes = hashArray(payload.erased_payload_hashes, "erased_payload_hashes");
+  const tombstone = requiredRecord(payload.tombstone, "tombstone");
+  const terminals = parseDecisionTerminals(tombstone.decision_terminals);
+  const history = input.events.filter((event) => event.sequence < input.erasure_sequence);
+  const eraseProposalEvent = await findEraseProposal(
+    history,
+    input.project_id,
+    proposalId,
+    proposalHash,
+    geneId,
+    semanticKey2,
+    input.load_payload
   );
-  if (nonGenericFeatures.length > 0) {
-    return true;
+  if (directHashes.includes(eraseProposalEvent.payload_hash)) {
+    throw new Error("ERASURE_AUTHORIZATION_ERASE_PROPOSAL_INCLUDED");
   }
-  return !isGenericImprovementText(requirement.core_goal) && !isMetaWorkflowInstruction(requirement.core_goal);
-}
-function hasConcreteScope(requirement, analysis) {
-  const text = `${requirement.original_request}
-${requirement.core_goal}
-${requirement.features.join("\n")}`;
-  const requestScope = /\b(?:readme|docs?|[\w.-]+\.(?:ts|tsx|js|jsx|json|md|css|py|yml|yaml)|src[\\/]|mcp-server[\\/]|component|route|api|module|file|directory|quick start|login|checkout|dashboard)\b/i.test(
-    text
+  await assertNoLegacyTargetDecisions(
+    history,
+    input.project_id,
+    geneId,
+    semanticKey2,
+    input.load_payload
   );
-  if (requestScope) {
-    return true;
+  const expectedDecisions = history.filter((event) => {
+    const binding = event.decision_binding;
+    return event.project_id === input.project_id && binding?.gene_id === geneId && binding.semantic_key === semanticKey2 && DECISION_EVENT_OUTCOMES.has(event.event_type);
+  });
+  if (expectedDecisions.length > MAX_ARRAY_ITEMS) {
+    throw new Error(`ERASURE_AUTHORIZATION_TERMINAL_BOUNDS:${expectedDecisions.length}`);
   }
-  const affected = analysis?.affected_files ?? [];
-  return affected.length > 0 && !affected.some((file) => /inspect project structure|scan the target project/i.test(file));
-}
-function hasExplicitAcceptance(request, requirement) {
-  if (/\b(?:acceptance|criteria|expected|verify|verification|test|passes?|should|must be able|done when|success)\b/i.test(request)) {
-    return true;
-  }
-  return requirement.acceptance_criteria.some((criterion) => !/^Implemented behavior matches|^Each requested feature|^All listed constraints|^Relevant verification/i.test(criterion));
-}
-function hasExplicitConstraints(requirement) {
-  return requirement.constraints.length > 0;
-}
-function hasTestMethod(request) {
-  return /\b(?:npm\s+(?:test|run\s+\w+)|pytest|vitest|jest|lint|build|smoke|release:check|manual check|verification)\b/i.test(request);
-}
-function hasProblemEvidence(request) {
-  return /\b(?:error|failure|failing|bug|regression|stack trace|log|exception|crash|timeout|slow|latency|memory leak|reproduce)\b/i.test(
-    request
-  );
-}
-
-// src/tools/parseRequirement.ts
-var featureHints = [
-  "add",
-  "bump",
-  "build",
-  "create",
-  "generate",
-  "implement",
-  "support",
-  "improve",
-  "scan",
-  "save",
-  "review",
-  "diagnose",
-  "troubleshoot",
-  "page",
-  "screen",
-  "feature",
-  "module",
-  "workflow",
-  "memory",
-  "memory update",
-  "long-term memory",
-  "tool",
-  "integration",
-  "include",
-  "built",
-  "entrypoint",
-  "plan",
-  "optimization",
-  "optimize",
-  "prepare",
-  "repository",
-  "github",
-  "readme",
-  "docs",
-  "repair",
-  "fix",
-  "\u6DFB\u52A0",
-  "\u65B0\u589E",
-  "\u521B\u5EFA",
-  "\u751F\u6210",
-  "\u5B9E\u73B0",
-  "\u652F\u6301",
-  "\u4FEE\u590D",
-  "\u4F18\u5316",
-  "\u91CD\u6784",
-  "\u68C0\u67E5",
-  "\u5BA1\u67E5",
-  "\u626B\u63CF",
-  "\u4FDD\u5B58",
-  "\u4E0A\u4F20",
-  "\u5B89\u88C5",
-  "\u542F\u7528",
-  "\u89E3\u6790",
-  "\u8FC1\u79FB",
-  "\u66FF\u6362",
-  "\u6362\u6210",
-  "\u8FDB\u5165",
-  "\u5B8C\u5584",
-  "\u8865",
-  "\u65B9\u6848",
-  "\u6307\u5BFC"
-];
-featureHints.push(...zhFeatureHints);
-var constraintHints = [
-  "must",
-  "only",
-  "without",
-  "avoid",
-  "do not",
-  "don't",
-  "never",
-  "forbid",
-  "forbidden",
-  "preserve",
-  "keep",
-  "no unrelated",
-  "do not modify",
-  "must not",
-  "not normal",
-  "not normal install",
-  "fallback only",
-  "hold all file changes",
-  "hold file changes",
-  "hold code changes",
-  "defer edits",
-  "defer file changes",
-  "until i confirm",
-  "until i approve",
-  "wait for approval",
-  "wait for confirmation",
-  "do not touch files",
-  "no edits until",
-  "\u4E0D\u8981",
-  "\u522B",
-  "\u4E0D\u518D",
-  "\u4E0D\u8BB8",
-  "\u4E0D\u80FD",
-  "\u4E0D\u7528",
-  "\u4E0D\u5F97",
-  "\u7981\u6B62",
-  "\u907F\u514D",
-  "\u53EA\u5141\u8BB8",
-  "\u53EA\u505A",
-  "\u53EA\u80FD",
-  "\u4EC5",
-  "\u5FC5\u987B",
-  "\u52A1\u5FC5",
-  "\u4E00\u5B9A\u8981",
-  "\u4FDD\u7559",
-  "\u4E0D\u8981\u6539",
-  "\u4E0D\u8981\u4FEE\u6539",
-  "\u4E0D\u8981\u63D0\u4EA4",
-  "\u4E0D\u8981\u4E0A\u4F20",
-  "\u4E0D\u8981\u7EE7\u7EED",
-  "\u4E0D\u8981\u7F29\u51CF",
-  "\u5148\u4E0D\u8981",
-  "\u5148\u4E0D\u7528",
-  "\u9664\u975E",
-  "\u7B49\u5F85\u6211\u8BF4",
-  "\u7B49\u6211\u8BF4",
-  "\u4E0D\u8981\u518D"
-];
-constraintHints.push(...zhConstraintHints);
-var preferenceHints = [
-  "prefer",
-  "preference",
-  "style",
-  "simple",
-  "minimal",
-  "dark",
-  "clean",
-  "clear",
-  "technical",
-  "compact",
-  "scannable",
-  "consistent",
-  "\u504F\u597D",
-  "\u98CE\u683C",
-  "\u7B80\u5355",
-  "\u7B80\u6D01",
-  "\u6E05\u6670",
-  "\u4E00\u81F4",
-  "\u7D27\u51D1",
-  "\u53EF\u8BFB",
-  "\u7528\u4E2D\u6587",
-  "\u7528\u82F1\u6587",
-  "\u4E2D\u6587\u63CF\u8FF0",
-  "\u82F1\u6587",
-  "\u4E00\u6B65\u6B65",
-  "\u5148\u7ED9\u65B9\u6848",
-  "\u4E0D\u8981\u592A\u8BE6\u7EC6",
-  "\u907F\u514D\u66B4\u9732",
-  "\u4FDD\u5BC6",
-  "\u8BF4\u660E"
-];
-preferenceHints.push(...zhPreferenceHints);
-var acceptanceHints = [
-  "acceptance",
-  "verify",
-  "verification",
-  "test",
-  "pass",
-  "should",
-  "must be able",
-  "complete",
-  "done",
-  "check off",
-  "check them off",
-  "explain",
-  "sparse path",
-  "summarize",
-  "summary",
-  "review report",
-  "changed files",
-  "ready to accept",
-  "reinstall",
-  "manual add",
-  "risks",
-  "risk conclusion",
-  "next steps",
-  "expected",
-  "criteria",
-  "validator",
-  "plugin validator",
-  "release:check",
-  "release check",
-  "node -v",
-  "npm -v",
-  "dist/server.js",
-  "\u9A8C\u6536",
-  "\u9A8C\u8BC1",
-  "\u6821\u9A8C",
-  "\u68C0\u67E5",
-  "\u6D4B\u8BD5",
-  "\u56DE\u5F52\u6D4B\u8BD5",
-  "\u8FD0\u884C",
-  "\u901A\u8FC7",
-  "\u5B8C\u6210\u540E",
-  "\u6700\u540E",
-  "\u8F93\u51FA",
-  "\u544A\u8BC9\u6211",
-  "\u9010\u9879\u6253\u52FE",
-  "\u7ED3\u8BBA",
-  "\u7ED3\u679C",
-  "\u7F16\u8BD1",
-  "\u6784\u5EFA",
-  "npm test",
-  "npm run"
-];
-acceptanceHints.push(...zhAcceptanceHints);
-async function parseRequirement(input, memoryStore2) {
-  const request = normalizeText(input.request);
-  if (!request) {
-    throw new Error("codedna_parse_requirement requires a non-empty request.");
-  }
-  const sentences = splitSentences(request);
-  const coreGoal = coreGoalFromSentences(sentences);
-  let features = extractByHints(sentences, featureHints, true);
-  const constraints = extractByHints(sentences, constraintHints);
-  const preferences = extractByHints(sentences, preferenceHints);
-  let acceptanceCriteria = extractByHints(sentences, acceptanceHints);
-  enrichWithClauseClassification(sentences, features, constraints, preferences, acceptanceCriteria);
-  enrichWithStructuredDirectives(request, features, constraints, preferences, acceptanceCriteria);
-  const vagueRequest = isGenericImprovementText(request) || isGenericImprovementText(coreGoal);
-  if (vagueRequest) {
-    features = features.filter((feature) => !isGenericImprovementFeature(feature) && !isMetaWorkflowInstruction(feature));
-    acceptanceCriteria = acceptanceCriteria.filter((criterion) => !isMetaWorkflowInstruction(criterion));
-  }
-  const memoryRules = input.memory_rules?.length ? uniqueStrings(input.memory_rules) : await memoryStore2.relatedRules(request);
-  if (coreGoal && !features.includes(coreGoal) && !vagueRequest) {
-    features.unshift(coreGoal);
-  }
-  if (acceptanceCriteria.length === 0 && !vagueRequest) {
-    acceptanceCriteria = defaultAcceptance(features, constraints);
-  }
-  const taskMode = detectTaskMode(request);
-  preferences.push(taskModeNote(taskMode));
-  const requirement = {
-    original_request: input.request.trim(),
-    core_goal: coreGoal,
-    features: uniqueStrings(features),
-    constraints: uniqueStrings(constraints),
-    preferences: uniqueStrings(preferences),
-    acceptance_criteria: uniqueStrings(acceptanceCriteria),
-    unknowns: unknowns(request, input.project_profile, features, taskMode, vagueRequest),
-    priority: priority(request, constraints),
-    user_memory_related_rules: memoryRules,
-    created_at: nowIso()
-  };
-  const warnings3 = requirement.unknowns.map((item) => `Missing information: ${item}`);
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveArtifact(
-      `strands/${timestampedName(requirement.core_goal, ".requirement.json")}`,
-      requirement
+  if (terminals.length !== expectedDecisions.length) {
+    throw new Error(
+      `ERASURE_AUTHORIZATION_TERMINAL_SET_MISMATCH:${terminals.length}:${expectedDecisions.length}`
     );
   }
-  return {
-    requirement_strand: requirement,
-    artifact_path: artifactPath,
-    warnings: warnings3
-  };
-}
-function coreGoalFromSentences(sentences) {
-  if (sentences.length === 0) {
-    return "Clarify and implement the requested Codex coding task";
-  }
-  const vagueSentence = sentences.find((sentence) => isGenericImprovementText(sentence));
-  if (vagueSentence) {
-    return cleanGoal(vagueSentence).slice(0, 240);
-  }
-  const scored = sentences.map((sentence, index) => ({ sentence, index, score: goalScore(sentence, index) })).sort((left, right) => right.score - left.score || left.index - right.index);
-  const selected = scored[0]?.sentence || sentences[0];
-  return cleanGoal(selected).slice(0, 240);
-}
-function extractByHints(sentences, hints, includeContinuation = false) {
-  const extracted = [];
-  for (const sentence of sentences) {
-    let previousMatched = false;
-    for (const clause of splitClauses(sentence)) {
-      const matched = containsAny(clause, hints);
-      if (matched || includeContinuation && previousMatched && looksLikeContinuation(clause)) {
-        extracted.push(clause);
-      }
-      previousMatched = matched;
-    }
-  }
-  return uniqueStrings(extracted);
-}
-function looksLikeContinuation(clause) {
-  return !containsAny(clause, constraintHints) && !/^(and|or|but)?\s*(without|avoid|do not|don't|never|must not)/iu.test(clause);
-}
-function enrichWithClauseClassification(sentences, features, constraints, preferences, acceptanceCriteria) {
-  for (const sentence of sentences) {
-    for (const clause of splitClauses(sentence)) {
-      const classification = classifyClause(clause);
-      if (classification.labels.includes("feature")) {
-        features.push(clause);
-      }
-      if (classification.labels.includes("constraint")) {
-        constraints.push(clause);
-      }
-      if (classification.labels.includes("preference")) {
-        preferences.push(clause);
-      }
-      if (classification.labels.includes("acceptance")) {
-        acceptanceCriteria.push(clause);
-      }
-    }
-  }
-}
-function enrichWithStructuredDirectives(request, features, constraints, preferences, acceptanceCriteria) {
-  for (const correction of extractCorrections(request)) {
-    if (correction.required_direction) {
-      features.push(`Required direction: ${correction.required_direction}`);
-    }
-    if (correction.rejected_direction) {
-      constraints.push(`Do not continue rejected direction: ${correction.rejected_direction}`);
-    }
-  }
-  for (const match of request.matchAll(/(?:只修改|只改)\s*([^，。；,.;]+)/gu)) {
-    constraints.push(`\u53EA\u4FEE\u6539 ${match[1].trim()}`);
-  }
-  for (const match of request.matchAll(/(?:只修改|只改|只允许修改|只能修改)\s*([^，。；,.;]+)/gu)) {
-    constraints.push(`Only modify ${match[1].trim()}`);
-  }
-  for (const match of request.matchAll(/\b(?:only\s+modify|only\s+touch|touch\s+only|modify\s+only)\s+([^,.;]+)/giu)) {
-    constraints.push(`Only modify ${match[1].trim()}`);
-  }
-  if (isPhasedInstruction(request)) {
-    constraints.push("Phased execution: finish the current phase and wait for explicit user confirmation before continuing.");
-    acceptanceCriteria.push("Phase output clearly states what was completed and what waits for user confirmation.");
-  }
-  if (isPrivacyInstruction(request)) {
-    constraints.push("Do not disclose detailed internal capability design or implementation-sensitive workflow details.");
-    preferences.push("Public-facing documentation should describe benefits without exposing proprietary implementation details.");
-  }
-  if (/\bbefore\s+(?:implementation|edit|editing|code changes?)\b/iu.test(request)) {
-    constraints.push("Generate planning or task-pack artifacts before implementation.");
-  }
-  if (hasApprovalBeforeEditSignal(request)) {
-    constraints.push("Wait for explicit user confirmation before editing files.");
-    preferences.push("Use Codex for inspection, evidence gathering, and repair planning before implementation.");
-  }
-}
-function unknowns(request, projectProfile, features, taskMode, vagueRequest) {
-  const missing = [];
-  if (vagueRequest) {
-    missing.push(...vagueClarificationQuestions);
-  }
-  if (!projectProfile) {
-    missing.push("Target project directory has not been scanned yet.");
-  }
-  if (taskMode === "implementation" && !hasVerificationSignal(request) && !isDocumentationOnlyRequest(request)) {
-    missing.push("Preferred verification command is not specified.");
-  }
-  if (taskMode === "implementation" && !hasTargetSignal(request) && !isPlanOnlyRequest(request)) {
-    missing.push("Exact files or modules to modify are not fully specified.");
-  }
-  if (taskMode === "implementation" && features.length <= 1 && request.length < 80 && !hasStructuredScopeSignal(request)) {
-    missing.push("Feature scope may need more detail before implementation.");
-  }
-  return uniqueStrings(missing);
-}
-function priority(request, constraints) {
-  if (/(urgent|asap|immediately|today|high priority|紧急|马上|立即|今天|高优先级)/iu.test(request)) {
-    return "high";
-  }
-  if (constraints.length >= 3) {
-    return "high";
-  }
-  if (request.length < 40) {
-    return "low";
-  }
-  return "medium";
-}
-function defaultAcceptance(features, constraints) {
-  const criteria = ["Implemented behavior matches the original user request."];
-  if (features.length > 0) {
-    criteria.push("Each requested feature is visible in code, tests, or user-facing behavior.");
-  }
-  if (constraints.length > 0) {
-    criteria.push("All listed constraints are respected.");
-  }
-  criteria.push("Relevant verification steps can be run or clearly explained.");
-  return criteria;
-}
-function goalScore(sentence, index) {
-  let score2 = Math.max(0, 5 - index);
-  const hasFeatureHint = containsAny(sentence, featureHints);
-  if (hasFeatureHint) {
-    score2 += 8;
-  }
-  if (containsAny(sentence, acceptanceHints)) {
-    score2 += hasFeatureHint ? 1 : 4;
-  }
-  if (/(目标|核心|阶段|任务|需求|要做|接下来|下一步|优化哪些|最终交付|最终检查)/iu.test(sentence)) {
-    score2 += 5;
-  }
-  if (containsAny(sentence, constraintHints)) {
-    score2 -= containsAny(sentence, featureHints) ? 3 : 8;
-  }
-  if (/^(现在)?(不要|别|不再|先不要|先不用)/u.test(sentence.trim())) {
-    score2 -= 4;
-  }
-  return score2;
-}
-function cleanGoal(value) {
-  return value.replace(/^(please|help me|could you|can you|请|麻烦|帮我)\s*/iu, "").trim();
-}
-function hasVerificationSignal(request) {
-  return /(test|pytest|verification|verify|acceptance|lint|build|release:check|release\s+check|npm\s+(test|run|run\s+build)|pnpm|yarn|测试|回归测试|验证|验收|校验|检查|编译|构建|运行|跑一次|跑通|通过)/iu.test(
-    request
+  const terminalsByDecision = new Map(
+    terminals.map((terminal) => [terminal.decision_event_id, terminal])
   );
-}
-function hasTargetSignal(request) {
-  return /(file|directory|path|page|screen|component|api|route|module|tool|server|mcp|src[\\/]|tests?[\\/]|package\.json|plugin\.json|README|docs?[\\/]|文件|目录|路径|页面|界面|组件|接口|路由|模块|工具|服务器|插件|仓库|项目|服务|配置|脚本)/iu.test(
-    request
-  );
-}
-function isPlanOnlyRequest(request) {
-  return /(plan only|do not edit|no code changes|proposal only|方案|计划|先给我方案|先不用改代码|不用改代码|不要改代码|不改代码|不要提交|先不用提交|只给方案|先不用再改|不要继续开发|最终检查|最终交付验收)/iu.test(
-    request
-  ) || hasApprovalBeforeEditSignal(request);
-}
-function isDocumentationOnlyRequest(request) {
-  return /(readme|docs|documentation|homepage|guide|文档|说明|主页|仓库主页|安装说明|介绍|描述|总结|写清楚)/iu.test(request);
-}
-function hasStructuredScopeSignal(request) {
-  return /(逐项|对照.+打勾|[0-9一二三四五六七八九十百]+个部分|不要缩减.+范围|文件里?的范围|all\s+\w+\s+sections|check\s+them\s+off|requested\s+scope|do\s+not\s+reduce.+scope)/iu.test(request);
-}
-function hasApprovalBeforeEditSignal(request) {
-  return /(等我|等待我|等用户|等待用户).{0,20}(确认|批准|同意|说继续|继续)/u.test(request) || /(先生成|先准备|先给).{0,40}(方案|任务包|guardrails|计划).{0,80}(再改|再执行|等我确认)/iu.test(request) || /(先不要|先不用|不要).{0,20}(改|编辑|修改|提交).{0,60}(等我|直到我|除非我)/u.test(request) || /\b(?:hold|defer|pause)\b.{0,50}\b(?:all\s+)?(?:file|code)?\s*(?:changes|edits)\b.{0,50}\b(?:until|unless)\b.{0,40}\b(?:i\s+)?(?:confirm|approve|say\s+continue)\b/iu.test(request) || /\b(?:wait|pause)\b.{0,30}\b(?:for|until)\b.{0,30}\b(?:approval|confirmation|my confirmation|i approve|i confirm)\b/iu.test(request) || /\b(?:prepare|draft|produce)\b.{0,40}\b(?:repair plan|plan|proposal)\b.{0,80}\b(?:before|without)\b.{0,40}\b(?:editing|edits|file changes|code changes)\b/iu.test(request);
-}
-
-// src/tools/reverseAnalyze.ts
-async function reverseAnalyze(input, memoryStore2) {
-  const requirement = input.requirement_strand;
-  if (!requirement?.core_goal) {
-    throw new Error("codedna_reverse_analyze requires a requirement_strand with core_goal.");
-  }
-  const profile = input.project_profile;
-  const frameworks = profile?.framework ?? [];
-  const languages = profile?.language ?? [];
-  const recommendedFiles = affectedFiles(requirement, profile);
-  const tests = testPlan(requirement, profile);
-  const analysis = {
-    technical_goal: technicalGoal(requirement, frameworks, languages),
-    suggested_architecture: architecture(requirement, frameworks, languages),
-    required_modules: requiredModules(requirement, frameworks),
-    affected_files: recommendedFiles,
-    implementation_steps: implementationSteps(requirement, recommendedFiles),
-    risks: risks(requirement, profile),
-    dependencies: dependencies(profile),
-    test_plan: tests,
-    rollback_plan: rollbackPlan(recommendedFiles),
-    assumptions: assumptions(requirement, profile),
-    created_at: nowIso()
-  };
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveArtifact(
-      `strands/${timestampedName(requirement.core_goal, ".analysis.json")}`,
-      analysis
+  const terminalHashes = /* @__PURE__ */ new Set();
+  let hasEstablishmentTerminal = false;
+  for (const decisionEvent of expectedDecisions) {
+    const terminal = terminalsByDecision.get(decisionEvent.event_id);
+    if (!terminal) {
+      throw new Error(`ERASURE_AUTHORIZATION_TERMINAL_MISSING:${decisionEvent.event_id}`);
+    }
+    const binding = requiredDecisionBinding(decisionEvent);
+    const eventOutcome = DECISION_EVENT_OUTCOMES.get(decisionEvent.event_type);
+    if (terminal.proposal_id !== binding.proposal_id || terminal.proposal_hash !== binding.proposal_hash || terminal.action !== binding.action || terminal.outcome !== binding.outcome || terminal.outcome !== eventOutcome || terminal.decision_event_id !== binding.decision_event_id || terminal.decision_payload_hash !== decisionEvent.payload_hash || terminal.gene_id !== geneId) {
+      throw new Error(`ERASURE_AUTHORIZATION_TERMINAL_MISMATCH:${decisionEvent.event_id}`);
+    }
+    assertOutcomeAction(terminal.action, terminal.outcome, terminal.proposal_id);
+    const proposalEvent = history.find((event) => event.event_id === terminal.proposal_event_id);
+    if (!proposalEvent || proposalEvent.event_type !== "mutation_proposed" || proposalEvent.project_id !== input.project_id || proposalEvent.sequence >= decisionEvent.sequence || proposalEvent.payload_hash !== terminal.proposal_payload_hash) {
+      throw new Error(`ERASURE_AUTHORIZATION_PROPOSAL_EVENT_MISMATCH:${terminal.proposal_id}`);
+    }
+    const terminalProposal = await assertTerminalProposal(
+      proposalEvent,
+      terminal,
+      geneId,
+      semanticKey2,
+      input.load_payload,
+      input.allow_missing_authorized_payloads ?? false
     );
+    await assertTerminalDecisionPayload(
+      decisionEvent,
+      terminal,
+      terminalProposal,
+      geneId,
+      semanticKey2,
+      input.load_payload,
+      input.allow_missing_authorized_payloads ?? false
+    );
+    terminalHashes.add(terminal.proposal_payload_hash);
+    terminalHashes.add(terminal.decision_payload_hash);
+    hasEstablishmentTerminal ||= terminal.action === "introduce" && terminal.outcome === "accepted" || terminal.action === "supersede" && terminal.outcome === "superseded";
+  }
+  if (directHashes.length !== 0) {
+    throw new Error(`ERASURE_AUTHORIZATION_DIRECT_SET_MISMATCH:${directHashes.length}:0`);
+  }
+  const allHashes = [...terminalHashes].sort();
+  if (allHashes.length === 0) {
+    throw new Error("ERASURE_AUTHORIZATION_EMPTY_CLOSURE");
+  }
+  if (!hasEstablishmentTerminal) {
+    throw new Error(`ERASURE_AUTHORIZATION_ESTABLISHMENT_MISSING:${geneId}`);
   }
   return {
-    analysis_strand: analysis,
-    artifact_path: artifactPath,
-    warnings: analysis.assumptions.filter((item) => /unknown|not specified|No project scan/i.test(item))
+    proposal_id: proposalId,
+    proposal_hash: proposalHash,
+    gene_id: geneId,
+    semantic_key: semanticKey2,
+    direct_payload_hashes: directHashes,
+    decision_terminals: terminals,
+    erased_payload_hashes: allHashes,
+    has_establishment_terminal: hasEstablishmentTerminal
   };
 }
-function technicalGoal(requirement, frameworks, languages) {
-  const stack = [...frameworks, ...languages].slice(0, 5).join(", ") || "the existing project stack";
-  return `Implement "${requirement.core_goal}" within ${stack} while keeping changes scoped, testable, and reviewable.`;
-}
-function architecture(requirement, frameworks, languages) {
-  const items = [
-    "Separate requirement interpretation, implementation planning, verification, and review output.",
-    "Follow the existing project structure before adding new top-level directories.",
-    "Prefer small modules with explicit inputs and outputs.",
-    "Keep generated artifacts auditable as JSON or Markdown."
-  ];
-  if (frameworks.some((item) => ["React", "Next.js", "Vue", "Svelte", "Vite"].includes(item))) {
-    items.push("For frontend work, keep UI state close to the affected route or component and preserve design-system conventions.");
-  }
-  if (frameworks.some((item) => ["FastAPI", "Django", "Flask", "Express"].includes(item))) {
-    items.push("For API work, keep handlers thin and move reusable logic into services or domain modules.");
-  }
-  if (languages.includes("Python")) {
-    items.push("For Python work, use pathlib for paths and dataclasses or typed models for structured data.");
-  }
-  if (requirement.preferences.length > 0) {
-    items.push(`Reflect these user preferences where relevant: ${requirement.preferences.join("; ")}`);
-  }
-  return uniqueStrings(items);
-}
-function requiredModules(requirement, frameworks) {
-  const text = [...requirement.features, ...requirement.preferences, requirement.core_goal].join(" ").toLowerCase();
-  const modules = ["Requirement handling", "Implementation planning", "Verification", "Completion summary"];
-  const map = [
-    [/(cli|command|script|helper|terminal|shell|powershell)/iu, ["CLI command entrypoint", "Helper script module"]],
-    [/(ui|interface|page|screen|style|layout|visual|页面|界面|组件|布局|样式|视觉)/iu, ["UI component", "Style layer"]],
-    [/(api|route|endpoint|controller|request|接口|路由|端点|请求|控制器)/iu, ["API route", "Request validation"]],
-    [
-      /(login|auth|authentication|verification-code|password|session|登录|验证码|校验码|密码|会话|权限|认证)/iu,
-      ["Authentication flow", "Form validation", "Security review"]
-    ],
-    [/(scan|scanner|project|profile|扫描|项目|画像|结构|分析项目)/iu, ["Project scanner", "Project profile persistence"]],
-    [/(mcp|tools?|server|工具|服务器|完整逻辑|注册)/iu, ["MCP tool handlers", "Server tool registration"]],
-    [/(version|cache|plugin\.json|manifest|bump|版本|缓存|清单)/iu, ["Plugin manifest updater", "Cache-busting version check"]],
-    [/(phase|stage|batch|continue|wait|first|second|阶段|分批|继续|等待|下一批|第一批|第二批)/iu, ["Phased workflow controller", "Continuation gate"]],
-    [/(review|audit|diff|output|report|审查|审核|检查|报告|输出|差异)/iu, ["Review reporter", "Constraint checker"]],
-    [/(test|verification|acceptance|verify|lint|build|测试|回归测试|验证|验收|校验|编译|构建)/iu, ["Test planner", "Verification runner plan"]],
-    [/(checklist|coverage|scope|逐项|对照|打勾|部分|范围|缩减)/iu, ["Checklist coverage tracker", "Scope coverage verifier"]],
-    [/(memory|preference|pattern|history|reuse|记忆|偏好|模式|历史|复用)/iu, ["Memory evolution", "Reusable pattern capture"]]
-  ];
-  for (const [pattern, values] of map) {
-    if (pattern.test(text)) {
-      modules.push(...values);
-    }
-  }
-  if (frameworks.length > 0) {
-    modules.push(`${frameworks[0]} integration`);
-  }
-  return uniqueStrings(modules);
-}
-function affectedFiles(requirement, profile) {
-  if (!profile) {
-    return ["Scan the target project before selecting exact files."];
-  }
-  const items = [
-    ...profile.entry_points.slice(0, 5),
-    ...profile.component_dirs.slice(0, 8),
-    ...profile.api_dirs.slice(0, 8)
-  ];
-  const request = requirement.original_request.toLowerCase();
-  if (/(readme|docs|documentation|文档|说明|主页|仓库主页)/iu.test(request)) {
-    items.push("README.md", "docs/");
-  }
-  if (items.length === 0) {
-    items.push(...profile.main_directories.slice(0, 8));
-  }
-  return uniqueStrings(items.length > 0 ? items : ["Inspect project structure before editing."]);
-}
-function risks(requirement, profile) {
-  const items = [
-    "Unrelated file changes would make the Codex result harder to review.",
-    "Missing verification may hide regressions."
-  ];
-  items.push(...requirement.constraints.map((constraint) => `Constraint must be guarded: ${constraint}`));
-  items.push(...requirement.unknowns.map((unknown2) => `Unknown may affect execution: ${unknown2}`));
-  if (profile && profile.dependency_files.length === 0) {
-    items.push("No dependency file was detected, so install and test commands may need manual confirmation.");
-  }
-  return uniqueStrings(items);
-}
-function dependencies(profile) {
-  if (!profile) {
-    return ["Existing project dependencies are unknown until scanning is complete."];
-  }
-  const items = profile.dependency_files.map((dependency) => `${dependency.path} (${dependency.kind})`);
-  return items.length > 0 ? items : ["No standard dependency file detected."];
-}
-function testPlan(requirement, profile) {
-  const items = [
-    "Run the existing automated tests when available.",
-    "Perform focused manual checks for the requested behavior.",
-    "Confirm every constraint and non-goal remains respected."
-  ];
-  if (profile?.language.includes("Python") || profile?.framework.includes("pytest")) {
-    items.push("For Python projects, run pytest or the closest existing project test command.");
-  }
-  if (profile?.framework.some((item) => ["React", "Next.js", "Vue", "Vite"].includes(item))) {
-    items.push("For frontend projects, run lint/build and manually check the affected route or component.");
-  }
-  items.push(...requirement.acceptance_criteria.map((criterion) => `Verify acceptance criterion: ${criterion}`));
-  return uniqueStrings(items);
-}
-function implementationSteps(requirement, affected) {
-  const items = [
-    "Read the target files and identify existing patterns before editing.",
-    `Focus initial edits on: ${affected.slice(0, 8).join(", ")}`,
-    "Implement the smallest coherent change that satisfies the feature request.",
-    "Update or add tests only around changed behavior.",
-    "Run verification and summarize exact results."
-  ];
-  if (requirement.constraints.length > 0) {
-    items.splice(2, 0, `Check constraints before editing: ${requirement.constraints.slice(0, 5).join("; ")}`);
-  }
-  return uniqueStrings(items);
-}
-function rollbackPlan(affected) {
-  return uniqueStrings([
-    "Keep a clear list of files changed by Codex.",
-    affected.length > 0 ? "If behavior regresses, revert only the files touched for this task." : "",
-    "Preserve generated task and review artifacts for audit history."
-  ]);
-}
-function assumptions(requirement, profile) {
-  return uniqueStrings([
-    "Codex will inspect files before editing them.",
-    "The user wants scoped changes rather than broad refactors.",
-    profile ? `The selected project root is ${profile.project_path}.` : "No project scan is available yet, so file recommendations are provisional.",
-    ...requirement.unknowns
-  ]);
-}
-
-// src/caseLibrary/caseLibrary.ts
-import { readdir as readdir2, readFile as readFile2, stat as stat2 } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-var CASE_LIMIT = 4;
-var cachedLibrary;
-async function loadCaseLibrary() {
-  cachedLibrary ??= readLibrary();
-  return cachedLibrary;
-}
-function inferEffectFamilies(text) {
-  const normalized = text.toLocaleLowerCase();
-  const familySignals = [
-    {
-      family: "planning-and-mode-boundaries",
-      hints: ["plan-only", "review-only", "implementation", "phase", "continue", "wait", "\u5148\u505A", "\u7EE7\u7EED", "\u7B49\u6211\u8BF4", "\u4E0D\u8981\u7EE7\u7EED", "\u6700\u7EC8\u68C0\u67E5", "\u6587\u6863\u6536\u53E3"]
-    },
-    {
-      family: "guardrails-and-risk-control",
-      hints: ["guardrail", "risk", "constraint", "scope", "do not", "avoid", "forbid", "\u4E0D\u8981", "\u7981\u6B62", "\u53EA\u80FD", "\u8303\u56F4", "\u7EA6\u675F", "\u516C\u5F00", "\u6284\u88AD", "\u6CC4\u9732"]
-    },
-    {
-      family: "documentation-and-operational-clarity",
-      hints: ["readme", "docs", "documentation", "homepage", "install", "guide", "\u6587\u6863", "\u8BF4\u660E", "\u5B89\u88C5", "\u4E3B\u9875", "\u8C03\u7528\u89C4\u5219"]
-    },
-    {
-      family: "plugin-installation-diagnostics",
-      hints: ["plugin", "marketplace", "mcp", "install", "cache", "\u63D2\u4EF6", "\u5E02\u573A", "\u5B89\u88C5", "\u542F\u52A8", "\u7F13\u5B58"]
-    },
-    {
-      family: "mcp-diagnostics",
-      hints: ["mcp", "server", "tool", "stdio", "\u5DE5\u5177", "\u670D\u52A1\u5668", "\u542F\u52A8\u5931\u8D25", "\u6CA1\u6709\u542F\u52A8"]
-    },
-    {
-      family: "task-decomposition-not-runtime-agents",
-      hints: ["module", "step", "task pack", "decompose", "\u6A21\u5757", "\u6B65\u9AA4", "\u4EFB\u52A1\u5305", "\u62C6\u5206", "\u53CC\u94FE"]
-    },
-    {
-      family: "review-diff-and-repair",
-      hints: ["review", "diff", "repair", "fix", "\u5BA1\u67E5", "\u53CD\u5411\u5BA1\u67E5", "\u4FEE\u590D", "\u8865\u6D4B\u8BD5", "\u5931\u8D25\u540E"]
-    },
-    {
-      family: "memory-and-session-continuity",
-      hints: ["memory", "remember", "evolution", "history", "\u8BB0\u5FC6", "\u6C89\u6DC0", "\u8FDB\u5316", "\u5386\u53F2", "\u504F\u597D"]
-    },
-    {
-      family: "project-context-and-diagnostics",
-      hints: ["project", "scan", "genome", "context", "\u9879\u76EE", "\u626B\u63CF", "\u4E0A\u4E0B\u6587", "\u57FA\u56E0\u7EC4"]
-    },
-    {
-      family: "configuration-and-health-reports",
-      hints: ["config", "health", "validate", "release", "\u914D\u7F6E", "\u5065\u5EB7", "\u6821\u9A8C", "\u9A8C\u6536", "\u53D1\u5E03"]
-    },
-    {
-      family: "skill-routing-and-health",
-      hints: ["skill", "skills", "routing", "\u6280\u80FD", "\u8DEF\u7531", "\u89E6\u53D1"]
-    },
-    {
-      family: "clear-user-feedback",
-      hints: ["feedback", "explain", "summary", "\u7528\u6237\u53CD\u9988", "\u603B\u7ED3", "\u8BF4\u660E", "\u522B\u7F29\u51CF", "\u4E0D\u8981\u5077\u61D2"]
-    },
-    {
-      family: "task-lifecycle-and-case-records",
-      hints: ["case", "record", "success", "failure", "\u6848\u4F8B", "\u6210\u529F", "\u5931\u8D25", "\u8BB0\u5F55"]
-    },
-    {
-      family: "git-and-pr-awareness",
-      hints: ["git", "github", "pr", "commit", "push", "\u4ED3\u5E93", "\u63D0\u4EA4", "\u4E0A\u4F20"]
-    }
-  ];
-  return familySignals.filter((signal) => signal.hints.some((hint) => normalized.includes(hint.toLocaleLowerCase()) || text.includes(hint))).map((signal) => signal.family);
-}
-function recallCases(library, query, families, limit = CASE_LIMIT) {
-  const queryTokens = [...tokens(query)];
-  const scored = library.cases.map((entry) => ({ entry, score: scoreEntry(entry, query, queryTokens, families) })).filter((item) => item.score > 0).sort((left, right) => right.score - left.score || left.entry.id.localeCompare(right.entry.id));
-  const successPatterns = takeCases(scored.filter((item) => isSuccessCase(item.entry)), limit);
-  const failurePatterns = takeCases(scored.filter((item) => isFailureCase(item.entry)), limit);
-  const publicPatterns = takeCases(scored.filter((item) => !String(item.entry.category).startsWith("retained-")), limit);
-  return {
-    query_terms: uniqueStrings([...families, ...queryTokens.slice(0, 14)]),
-    success_patterns: successPatterns.length ? successPatterns : fallbackCases(library, families, "success", limit),
-    failure_patterns: failurePatterns.length ? failurePatterns : fallbackCases(library, families, "failure", limit),
-    public_patterns: publicPatterns
-  };
-}
-function takeCases(scored, limit) {
-  return selectDiverseCases(scored, limit).map(({ entry, score: score2 }) => ({
-    id: entry.id,
-    category: entry.category,
-    outcome: entry.outcome ?? (isFailureCase(entry) ? "failure-pattern" : isSuccessCase(entry) ? "success-pattern" : "reference-pattern"),
-    effect_family: entry.effect_family,
-    score: roundScore(score2),
-    summary: entry.summary,
-    codedna_pattern: entry.codedna_pattern,
-    guardrail: entry.guardrail,
-    tags: entry.tags
-  }));
-}
-function selectDiverseCases(scored, limit) {
-  const grouped = /* @__PURE__ */ new Map();
-  const seenPatterns = /* @__PURE__ */ new Set();
-  for (const item of scored) {
-    const key = caseDedupeKey(item.entry);
-    if (seenPatterns.has(key)) {
+async function assertNoLegacyTargetDecisions(events, projectId, geneId, semanticKey2, loadPayload) {
+  for (const event of events) {
+    if (event.project_id !== projectId || !DECISION_EVENT_OUTCOMES.has(event.event_type) || event.decision_binding?.gene_id !== void 0 && event.decision_binding.semantic_key !== void 0) {
       continue;
     }
-    seenPatterns.add(key);
-    const family = item.entry.effect_family ?? item.entry.category;
-    const group = grouped.get(family) ?? [];
-    group.push(item);
-    grouped.set(family, group);
+    const identity = await legacyDecisionIdentity(events, event, loadPayload);
+    if (identity?.gene_id === geneId && identity.semantic_key === semanticKey2) {
+      throw new Error(
+        `ERASURE_AUTHORIZATION_DECISION_BINDING_TARGET_MISSING:${event.event_id}`
+      );
+    }
   }
-  const groups = [...grouped.entries()].map(([family, items]) => ({ family, items })).sort((left, right) => (right.items[0]?.score ?? 0) - (left.items[0]?.score ?? 0) || left.family.localeCompare(right.family));
-  const selected = [];
-  const familyCounts = /* @__PURE__ */ new Map();
-  for (const passLimit of [1, 2]) {
-    let added = true;
-    while (selected.length < limit && added) {
-      added = false;
-      for (const group of groups) {
-        if (selected.length >= limit) {
-          break;
+}
+async function legacyDecisionIdentity(events, decisionEvent, loadPayload) {
+  let proposalId = decisionEvent.decision_binding?.proposal_id;
+  let proposalHash = decisionEvent.decision_binding?.proposal_hash;
+  if (!proposalId || !proposalHash) {
+    let decisionPayload2;
+    try {
+      decisionPayload2 = await loadPayload(decisionEvent.payload_hash);
+    } catch (error2) {
+      if (isMissingPayload(error2, decisionEvent.payload_hash)) return null;
+      throw error2;
+    }
+    const payload = requiredRecord(decisionPayload2, "legacy decision payload");
+    proposalId = requiredString(payload.proposal_id, "legacy decision proposal_id");
+    proposalHash = requiredHash(payload.proposal_hash, "legacy decision proposal_hash");
+  }
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event.event_type !== "mutation_proposed" || event.project_id !== decisionEvent.project_id || event.sequence >= decisionEvent.sequence) {
+      continue;
+    }
+    let proposalPayload;
+    try {
+      proposalPayload = await loadPayload(event.payload_hash);
+    } catch (error2) {
+      if (isMissingPayload(error2, event.payload_hash)) continue;
+      throw error2;
+    }
+    const proposal = proposalFromPayload(proposalPayload);
+    if (proposal.proposal_id !== proposalId || proposal.proposal_hash !== proposalHash) {
+      continue;
+    }
+    return proposalIdentity(proposal);
+  }
+  return null;
+}
+async function findEraseProposal(events, projectId, proposalId, proposalHash, geneId, semanticKey2, loadPayload) {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event.event_type !== "mutation_proposed" || event.project_id !== projectId) continue;
+    const proposal = proposalFromPayload(await loadPayload(event.payload_hash));
+    if (proposal.proposal_id !== proposalId) continue;
+    if (proposal.proposal_hash !== proposalHash) {
+      throw new Error(`ERASURE_AUTHORIZATION_PROPOSAL_HASH_MISMATCH:${proposalId}`);
+    }
+    const identity = proposalIdentity(proposal);
+    if (proposal.action !== "erase" || identity.gene_id !== geneId || identity.semantic_key !== semanticKey2) {
+      throw new Error(`ERASURE_AUTHORIZATION_PROPOSAL_TARGET_MISMATCH:${proposalId}`);
+    }
+    return event;
+  }
+  throw new Error(`ERASURE_AUTHORIZATION_PROPOSAL_NOT_FOUND:${proposalId}`);
+}
+function isMissingPayload(error2, hash2) {
+  return error2 instanceof Error && error2.message === `PAYLOAD_NOT_FOUND:${hash2}`;
+}
+async function assertTerminalProposal(event, terminal, geneId, semanticKey2, loadPayload, allowMissing) {
+  let payload;
+  try {
+    payload = await loadPayload(event.payload_hash);
+  } catch (error2) {
+    if (allowMissing && error2 instanceof Error && error2.message === `PAYLOAD_NOT_FOUND:${event.payload_hash}`) {
+      return null;
+    }
+    throw error2;
+  }
+  const proposal = proposalFromPayload(payload);
+  const identity = proposalIdentity(proposal);
+  if (proposal.proposal_id !== terminal.proposal_id || proposal.proposal_hash !== terminal.proposal_hash || proposal.action !== terminal.action || identity.gene_id !== geneId || identity.semantic_key !== semanticKey2) {
+    throw new Error(`ERASURE_AUTHORIZATION_PROPOSAL_MISMATCH:${terminal.proposal_id}`);
+  }
+  return proposal;
+}
+async function assertTerminalDecisionPayload(event, terminal, proposal, geneId, semanticKey2, loadPayload, allowMissing) {
+  let value;
+  try {
+    value = await loadPayload(event.payload_hash);
+  } catch (error2) {
+    if (allowMissing && isMissingPayload(error2, event.payload_hash)) return;
+    throw error2;
+  }
+  try {
+    const payload = requiredRecord(value, "decision payload");
+    if (requiredString(payload.proposal_id, "decision proposal_id") !== terminal.proposal_id || requiredHash(payload.proposal_hash, "decision proposal_hash") !== terminal.proposal_hash) {
+      throw new Error("decision identity mismatch");
+    }
+    if (terminal.outcome === "accepted" || terminal.outcome === "superseded") {
+      const gene = requiredRecord(payload.gene, "decision gene");
+      if (requiredString(gene.gene_id, "decision gene_id") !== geneId || requiredString(gene.semantic_key, "decision semantic_key") !== semanticKey2) {
+        throw new Error("decision gene identity mismatch");
+      }
+      if (proposal !== null) {
+        const lineage = requiredRecord(gene.lineage, "decision gene lineage");
+        const decisionCandidate = {
+          gene_id: gene.gene_id,
+          semantic_key: gene.semantic_key,
+          kind: gene.kind,
+          statement: gene.statement,
+          scope: gene.scope,
+          expression_predicates: gene.expression_predicates,
+          regulates: gene.regulates,
+          relationships: lineage.relationships,
+          evidence_refs: gene.evidence_refs,
+          git_anchor: gene.git_anchor
+        };
+        if (proposal.candidate_gene === null || canonicalJson(proposal.candidate_gene) !== canonicalJson(decisionCandidate)) {
+          throw new Error("decision candidate mismatch");
         }
-        const count = familyCounts.get(group.family) ?? 0;
-        if (count >= passLimit || group.items.length === 0) {
+      }
+    }
+    if (terminal.outcome === "superseded" || terminal.outcome === "revoked") {
+      const targetGeneId = requiredString(payload.target_gene_id, "decision target_gene_id");
+      if (proposal !== null && targetGeneId !== proposal.target_gene_id) {
+        throw new Error("decision target mismatch");
+      }
+    }
+  } catch (error2) {
+    throw new Error(
+      `ERASURE_AUTHORIZATION_DECISION_PAYLOAD_MISMATCH:${event.event_id}`,
+      { cause: error2 }
+    );
+  }
+}
+function proposalFromPayload(value) {
+  const wrapper = requiredRecord(value, "proposal payload");
+  const proposal = requiredRecord(wrapper.proposal ?? wrapper, "proposal");
+  requiredHash(proposal.proposal_hash, "proposal hash");
+  return proposal;
+}
+function proposalIdentity(proposal) {
+  const semanticKey2 = requiredString(proposal.semantic_key, "proposal semantic_key");
+  if (proposal.action === "introduce" || proposal.action === "supersede") {
+    const candidate2 = requiredRecord(proposal.candidate_gene, "proposal candidate_gene");
+    return {
+      gene_id: requiredString(candidate2.gene_id, "candidate gene_id"),
+      semantic_key: requiredString(candidate2.semantic_key, "candidate semantic_key")
+    };
+  }
+  return {
+    gene_id: requiredString(proposal.target_gene_id, "proposal target_gene_id"),
+    semantic_key: semanticKey2
+  };
+}
+function parseDecisionTerminals(value) {
+  if (!Array.isArray(value) || value.length > MAX_ARRAY_ITEMS) {
+    throw new Error("ERASURE_AUTHORIZATION_TERMINALS_INVALID");
+  }
+  const proposalIds = /* @__PURE__ */ new Set();
+  const decisionIds = /* @__PURE__ */ new Set();
+  return value.map((item) => {
+    const terminal = requiredRecord(item, "decision terminal");
+    const action = requiredAction(terminal.action);
+    const outcome = requiredOutcome(terminal.outcome);
+    const parsed = {
+      proposal_id: requiredString(terminal.proposal_id, "terminal proposal_id"),
+      proposal_hash: requiredHash(terminal.proposal_hash, "terminal proposal_hash"),
+      action,
+      outcome,
+      decision_event_id: requiredString(
+        terminal.decision_event_id,
+        "terminal decision_event_id"
+      ),
+      decision_payload_hash: requiredHash(
+        terminal.decision_payload_hash,
+        "terminal decision_payload_hash"
+      ),
+      proposal_event_id: requiredString(
+        terminal.proposal_event_id,
+        "terminal proposal_event_id"
+      ),
+      proposal_payload_hash: requiredHash(
+        terminal.proposal_payload_hash,
+        "terminal proposal_payload_hash"
+      ),
+      gene_id: requiredString(terminal.gene_id, "terminal gene_id")
+    };
+    if (proposalIds.has(parsed.proposal_id) || decisionIds.has(parsed.decision_event_id)) {
+      throw new Error("ERASURE_AUTHORIZATION_TERMINAL_DUPLICATE");
+    }
+    proposalIds.add(parsed.proposal_id);
+    decisionIds.add(parsed.decision_event_id);
+    return parsed;
+  });
+}
+function requiredDecisionBinding(event) {
+  const binding = event.decision_binding;
+  if (!binding || binding.decision_event_id !== event.event_id || binding.gene_id === void 0 || binding.semantic_key === void 0) {
+    throw new Error(`ERASURE_AUTHORIZATION_DECISION_BINDING_INVALID:${event.event_id}`);
+  }
+  return binding;
+}
+function assertOutcomeAction(action, outcome, proposalId) {
+  const required2 = outcome === "accepted" ? "introduce" : outcome === "superseded" ? "supersede" : outcome === "revoked" ? "revoke" : null;
+  if (required2 !== null && action !== required2) {
+    throw new Error(`ERASURE_AUTHORIZATION_ACTION_MISMATCH:${proposalId}`);
+  }
+}
+function hashArray(value, label) {
+  if (!Array.isArray(value) || value.length > MAX_ARRAY_ITEMS) {
+    throw new Error(`ERASURE_AUTHORIZATION_${label.toUpperCase()}_INVALID`);
+  }
+  const hashes = value.map((item) => requiredHash(item, label));
+  if (new Set(hashes).size !== hashes.length) {
+    throw new Error(`ERASURE_AUTHORIZATION_${label.toUpperCase()}_DUPLICATE`);
+  }
+  return [...hashes].sort();
+}
+function requiredAction(value) {
+  if (!["introduce", "supersede", "revoke", "erase"].includes(String(value))) {
+    throw new Error("ERASURE_AUTHORIZATION_ACTION_INVALID");
+  }
+  return value;
+}
+function requiredOutcome(value) {
+  if (!["accepted", "rejected", "superseded", "revoked"].includes(String(value))) {
+    throw new Error("ERASURE_AUTHORIZATION_OUTCOME_INVALID");
+  }
+  return value;
+}
+function requiredHash(value, label) {
+  if (typeof value !== "string" || !HASH_PATTERN.test(value)) {
+    throw new Error(`ERASURE_AUTHORIZATION_${label.toUpperCase()}_INVALID`);
+  }
+  return value;
+}
+function requiredString(value, label) {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`ERASURE_AUTHORIZATION_${label.toUpperCase()}_INVALID`);
+  }
+  return value;
+}
+function requiredRecord(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`ERASURE_AUTHORIZATION_${label.toUpperCase()}_INVALID`);
+  }
+  return value;
+}
+
+// src/kernel/projectLock.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import {
+  mkdir as mkdir2,
+  lstat,
+  open,
+  readFile as readFile2,
+  readdir as readdir2,
+  rename as rename2,
+  rm as rm2,
+  rmdir as rmdir2,
+  stat as stat2
+} from "node:fs/promises";
+import { isAbsolute, relative, resolve as resolve2, sep } from "node:path";
+import { setTimeout as delay2 } from "node:timers/promises";
+var PROJECT_LOCK_FILENAME = "project.lock";
+var RECOVERY_GATE_FILENAME = `${PROJECT_LOCK_FILENAME}.recovery`;
+var RECOVERY_GATE_OWNER_PREFIX = ".owner.";
+var PROJECT_LOCK_WAIT_MS = 2e3;
+var PROJECT_LOCK_RETRY_MS = 10;
+var RECOVERY_GATE_STALE_MS = 2e3;
+var RECOVERY_STAGING_SCAN_LIMIT = 128;
+var RECOVERY_STAGING_PATTERN = /^project\.lock\.recovery\.staging\.([1-9][0-9]*)\.([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+var RECOVERY_OWNER_PATTERN = /^\.owner\.([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+var WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES = /* @__PURE__ */ new Set([
+  "EISDIR",
+  "EINVAL",
+  "ENOSYS",
+  "ENOTSUP",
+  "EPERM"
+]);
+var ProjectLock = class {
+  project_storage_root;
+  lock_path;
+  file_operations;
+  constructor(projectStorageRoot2, options = {}) {
+    this.project_storage_root = resolve2(projectStorageRoot2);
+    this.lock_path = resolveContainedPath(this.project_storage_root, PROJECT_LOCK_FILENAME);
+    this.file_operations = {
+      open: options.file_operations?.open ?? (async (path, flags) => open(path, flags)),
+      rm: options.file_operations?.rm ?? (async (path, rmOptions) => rm2(path, rmOptions))
+    };
+  }
+  async withLock(fn) {
+    const held = await this.acquire();
+    let operationError;
+    let operationFailed = false;
+    try {
+      return await fn();
+    } catch (error2) {
+      operationError = error2;
+      operationFailed = true;
+      throw error2;
+    } finally {
+      try {
+        await this.release(held);
+      } catch (cleanupError) {
+        if (operationFailed) {
+          throw new Error(
+            `${messageFrom2(operationError)}; project lock cleanup failed: ${messageFrom2(cleanupError)}`,
+            { cause: operationError }
+          );
+        }
+        throw cleanupError;
+      }
+    }
+  }
+  async acquire() {
+    await mkdir2(this.project_storage_root, { recursive: true });
+    const deadline = Date.now() + PROJECT_LOCK_WAIT_MS;
+    while (true) {
+      const held = await this.tryCreate();
+      if (held) return held;
+      const reclaimed = await this.tryReclaimExpired(deadline);
+      if (reclaimed) return reclaimed;
+      if (!await delayBeforeDeadline2(deadline)) {
+        throw new Error(`Timed out waiting for project lock ${this.lock_path}.`);
+      }
+    }
+  }
+  async tryCreate() {
+    const acquiredAt = /* @__PURE__ */ new Date();
+    const nonce = randomUUID2();
+    const owner = {
+      pid: process.pid,
+      nonce,
+      acquired_at: acquiredAt.toISOString(),
+      expires_at: new Date(acquiredAt.getTime() + LOCK_LEASE_MS).toISOString()
+    };
+    let handle;
+    try {
+      handle = await this.file_operations.open(this.lock_path, "wx");
+    } catch (error2) {
+      if (isContentionError(error2)) return null;
+      throw new Error(`Failed to acquire project lock ${this.lock_path}: ${messageFrom2(error2)}`, {
+        cause: error2
+      });
+    }
+    let publicationError;
+    try {
+      await handle.writeFile(JSON.stringify(owner), "utf8");
+      await handle.sync();
+      await handle.close();
+      return { path: this.lock_path, nonce };
+    } catch (error2) {
+      publicationError = error2;
+    }
+    const cleanupErrors = [];
+    try {
+      await handle.close();
+    } catch (error2) {
+      cleanupErrors.push(error2);
+    }
+    try {
+      await this.file_operations.rm(this.lock_path, { force: true });
+    } catch (error2) {
+      cleanupErrors.push(error2);
+    }
+    throw errorWithCleanup(
+      `Failed to publish project lock ${this.lock_path}`,
+      publicationError,
+      "project lock cleanup failed",
+      cleanupErrors
+    );
+  }
+  async tryReclaimExpired(deadline) {
+    const gate = await acquireRecoveryGate(this.project_storage_root, deadline);
+    if (!gate) return null;
+    let recoveryError;
+    try {
+      while (Date.now() <= deadline) {
+        const observed = await inspectLock(this.lock_path);
+        if (observed.state === "missing") return this.tryCreate();
+        if (observed.state === "active") return null;
+        if (observed.state === "retry") {
+          if (!await delayBeforeDeadline2(deadline)) return null;
           continue;
         }
-        selected.push(group.items.shift());
-        familyCounts.set(group.family, count + 1);
-        added = true;
-      }
-    }
-  }
-  return selected;
-}
-function fallbackCases(library, families, outcome, limit) {
-  const predicate = outcome === "success" ? isSuccessCase : isFailureCase;
-  const entries = library.cases.filter(predicate).filter((entry) => !families.length || families.includes(entry.effect_family ?? "")).slice(0, limit);
-  return takeCases(entries.map((entry) => ({ entry, score: 0.2 })), limit);
-}
-function scoreEntry(entry, query, queryTokens, families) {
-  let score2 = 0;
-  const entryText = `${entry.effect_family ?? ""} ${entry.summary} ${entry.codedna_pattern} ${entry.guardrail} ${entry.tags.join(" ")}`.toLocaleLowerCase();
-  for (const token of queryTokens) {
-    if (entryText.includes(token.toLocaleLowerCase())) {
-      score2 += token.length > 2 ? 0.35 : 0.15;
-    }
-  }
-  if (entry.effect_family && families.includes(entry.effect_family)) {
-    score2 += 3;
-  }
-  if (entry.effect_family && families[0] === entry.effect_family) {
-    score2 += 0.9;
-  }
-  for (const family of families) {
-    if (entryText.includes(family)) {
-      score2 += 0.75;
-    }
-  }
-  if (entry.tags.includes("strong")) {
-    score2 += 0.8;
-  } else if (entry.tags.includes("medium")) {
-    score2 += 0.25;
-  }
-  if (/guardrail|constraint|scope|risk|不要|禁止|范围|约束/i.test(query) && /guardrail|scope|risk|constraint|Do not/i.test(entry.guardrail)) {
-    score2 += 0.6;
-  }
-  if (/不要|禁止|避免|do not|avoid|forbid|risk|guardrail/i.test(query) && isFailureCase(entry)) {
-    score2 += 0.8;
-  }
-  if (/成功|ready|pass|accepted|stable/i.test(query) && isSuccessCase(entry)) {
-    score2 += 0.5;
-  }
-  return score2;
-}
-function caseDedupeKey(entry) {
-  return `${entry.effect_family ?? entry.category}|${entry.codedna_pattern}|${entry.guardrail}`.toLocaleLowerCase();
-}
-function isSuccessCase(entry) {
-  return entry.category.includes("success") || entry.outcome === "success-pattern";
-}
-function isFailureCase(entry) {
-  return entry.category.includes("failure") || entry.outcome === "failure-pattern";
-}
-async function readLibrary() {
-  const root = await findCaseLibraryRoot();
-  const warnings3 = [];
-  if (!root) {
-    return { root: "", effects: [], cases: [], warnings: ["CodeDNA case-library directory was not found."] };
-  }
-  const effects2 = await readJsonlFile(path.join(root, "effects", "codedna-retained-effects.jsonl"), warnings3);
-  const cases = [];
-  try {
-    const caseDir = path.join(root, "cases");
-    const files = (await readdir2(caseDir)).filter((name) => name.endsWith(".jsonl")).sort();
-    for (const file of files) {
-      cases.push(...await readJsonlFile(path.join(caseDir, file), warnings3));
-    }
-  } catch (error2) {
-    warnings3.push(`Failed to read case-library cases: ${error2 instanceof Error ? error2.message : String(error2)}`);
-  }
-  return { root, effects: effects2, cases, warnings: warnings3 };
-}
-async function readJsonlFile(file, warnings3) {
-  try {
-    const content = await readFile2(file, "utf8");
-    const values = [];
-    for (const [index, line] of content.split(/\r?\n/u).entries()) {
-      if (!line.trim()) {
-        continue;
-      }
-      try {
-        values.push(JSON.parse(line));
-      } catch (error2) {
-        warnings3.push(`Failed to parse ${path.basename(file)} line ${index + 1}: ${error2 instanceof Error ? error2.message : String(error2)}`);
-      }
-    }
-    return values;
-  } catch (error2) {
-    warnings3.push(`Failed to read ${file}: ${error2 instanceof Error ? error2.message : String(error2)}`);
-    return [];
-  }
-}
-async function findCaseLibraryRoot() {
-  const currentDir2 = path.dirname(fileURLToPath(import.meta.url));
-  const candidates = uniqueStrings([
-    path.resolve(currentDir2, "../..", "case-library"),
-    path.resolve(currentDir2, "../../..", "case-library"),
-    path.resolve(process.cwd(), "case-library"),
-    path.resolve(process.cwd(), "..", "case-library")
-  ]);
-  for (const candidate of candidates) {
-    try {
-      const value = await stat2(candidate);
-      if (value.isDirectory()) {
-        return candidate;
-      }
-    } catch {
-    }
-  }
-  return void 0;
-}
-function roundScore(value) {
-  return Math.round(value * 100) / 100;
-}
-
-// src/caseLibrary/effectWeights.ts
-var basePairWeights = {
-  "Goal <-> Task": 20,
-  "Constraint <-> Risk": 18,
-  "Preference <-> Pattern": 14,
-  "Feature <-> Module": 20,
-  "Acceptance <-> Test": 18,
-  "Memory <-> Reuse": 10
-};
-var familyToPairType = {
-  "planning-and-mode-boundaries": "Goal <-> Task",
-  "guardrails-and-risk-control": "Constraint <-> Risk",
-  "documentation-and-operational-clarity": "Acceptance <-> Test",
-  "plugin-installation-diagnostics": "Constraint <-> Risk",
-  "mcp-diagnostics": "Feature <-> Module",
-  "task-decomposition-not-runtime-agents": "Feature <-> Module",
-  "review-diff-and-repair": "Acceptance <-> Test",
-  "memory-and-session-continuity": "Memory <-> Reuse",
-  "project-context-and-diagnostics": "Feature <-> Module",
-  "configuration-and-health-reports": "Constraint <-> Risk",
-  "skill-routing-and-health": "Preference <-> Pattern",
-  "clear-user-feedback": "Preference <-> Pattern",
-  "task-lifecycle-and-case-records": "Memory <-> Reuse",
-  "git-and-pr-awareness": "Constraint <-> Risk"
-};
-function activateEffects(library, query, inferredFamilies, limit = 10) {
-  const queryTokens = [...tokens(query)];
-  const scored = library.effects.map((effect) => ({ effect, score: scoreEffect(effect, query, queryTokens, inferredFamilies) })).filter((item) => item.score > 0).sort((left, right) => right.score - left.score || left.effect.id.localeCompare(right.effect.id));
-  return selectDiverseEffects(scored, limit).map(({ effect, score: score2 }) => ({
-    id: effect.id,
-    effect_family: effect.effect_family,
-    fit: effect.fit,
-    activation_surface: effect.activation_surface,
-    codedna_target: effect.codedna_target,
-    pair_type: pairTypeForFamily(effect.effect_family),
-    weight: roundWeight(score2 + fitWeight(effect.fit)),
-    matched_terms: matchedTerms(effect, queryTokens, inferredFamilies),
-    summary: effect.summary,
-    codedna_pattern: effect.codedna_pattern,
-    guardrail: effect.guardrail
-  }));
-}
-function selectDiverseEffects(scored, limit) {
-  const maxPerFamily = Math.max(1, Math.min(2, Math.ceil(limit / 5)));
-  const grouped = /* @__PURE__ */ new Map();
-  const seenPatterns = /* @__PURE__ */ new Set();
-  for (const item of scored) {
-    const key = effectDedupeKey(item.effect);
-    if (seenPatterns.has(key)) {
-      continue;
-    }
-    seenPatterns.add(key);
-    const family = item.effect.effect_family;
-    const group = grouped.get(family) ?? [];
-    group.push(item);
-    grouped.set(family, group);
-  }
-  const groups = [...grouped.entries()].map(([family, items]) => ({ family, items })).sort((left, right) => (right.items[0]?.score ?? 0) - (left.items[0]?.score ?? 0) || left.family.localeCompare(right.family));
-  const selected = [];
-  const familyCounts = /* @__PURE__ */ new Map();
-  let added = true;
-  while (selected.length < limit && added) {
-    added = false;
-    for (const group of groups) {
-      if (selected.length >= limit) {
-        break;
-      }
-      const count = familyCounts.get(group.family) ?? 0;
-      if (count >= maxPerFamily || group.items.length === 0) {
-        continue;
-      }
-      selected.push(group.items.shift());
-      familyCounts.set(group.family, count + 1);
-      added = true;
-    }
-  }
-  return selected;
-}
-function ruleWeightAdjustments(activatedEffects) {
-  return Object.entries(basePairWeights).map(([pairType, baseWeight]) => {
-    const related = activatedEffects.filter((effect) => effect.pair_type === pairType);
-    const boost = Math.min(6, related.reduce((sum, effect) => sum + effect.weight, 0) / 2.5);
-    return {
-      pair_type: pairType,
-      base_weight: baseWeight,
-      adjusted_weight: Math.round((baseWeight + boost) * 100) / 100,
-      activated_effect_ids: related.map((effect) => effect.id)
-    };
-  });
-}
-function scoreAdjustmentFromEffects(activatedEffects, missingCount, unmatchedCount) {
-  if (activatedEffects.length === 0) {
-    return 0;
-  }
-  const positive = Math.min(7, activatedEffects.reduce((sum, effect) => sum + effect.weight, 0) / 4);
-  const uncertaintyPenalty = Math.min(4, missingCount * 1.25 + unmatchedCount * 0.5);
-  return Math.round((positive - uncertaintyPenalty) * 100) / 100;
-}
-function dnaAlignment(score2) {
-  return {
-    requirement_strand: "User Requirement Strand",
-    pairing_review: "Bidirectional Pairing Review",
-    analysis_strand: "Reverse Analysis Strand",
-    execution_layer: "Codex Task Pack",
-    feedback_layer: "Reverse Review",
-    evolution_layer: "Memory Evolution",
-    flow: [
-      "\u7528\u6237\u9700\u6C42\u94FE",
-      "\u914D\u5BF9\u5BA1\u67E5",
-      "\u53CD\u5411\u89E3\u6790\u94FE",
-      "Codex \u4EFB\u52A1\u5305",
-      "\u4EE3\u7801\u6267\u884C",
-      "\u53CD\u5411\u5BA1\u67E5",
-      "\u8BB0\u5FC6\u8FDB\u5316"
-    ],
-    gate_status: score2 >= 90 ? "ready" : score2 >= 70 ? "cautious" : "blocked"
-  };
-}
-function codexAssistanceSteps(score2) {
-  const gate = score2 >= 70 ? "Use after this CodeDNA stage completes." : "Use after the user answers missing information.";
-  return [
-    {
-      stage: "Requirement Strand",
-      codex_role: "Clarify intent and preserve the original request verbatim.",
-      prompt: "Use the Requirement Strand to restate the goal, constraints, preferences, acceptance criteria, and unknowns before editing.",
-      expected_output: "A concise confirmation of what will and will not be done.",
-      use_when: "Before reverse analysis or when the request contains correction, phased, or privacy-sensitive language."
-    },
-    {
-      stage: "Pairing Review",
-      codex_role: "Judge whether Requirement and Analysis are aligned enough for execution.",
-      prompt: "Use pairing_score, unmatched_pairs, missing_information, activated_effects, and case_recall to decide full, cautious, or blocked execution.",
-      expected_output: "A go, cautious-go, or clarification decision with reasons.",
-      use_when: gate
-    },
-    {
-      stage: "Codex Task Pack",
-      codex_role: "Turn the paired DNA strands into a concrete implementation brief.",
-      prompt: "Follow the task pack exactly: scope, files, steps, risks, tests, and final response format.",
-      expected_output: "A scoped implementation plan or edit set with verification evidence.",
-      use_when: "When pairing_score is 70 or higher."
-    },
-    {
-      stage: "Reverse Review",
-      codex_role: "Inspect the result against the original request and guardrails.",
-      prompt: "Compare the diff or output against Requirement Strand, forbidden scope, risks, tests, and relevant failure patterns.",
-      expected_output: "A pass, warning, needs-fix, or blocked verdict plus a repair prompt if needed.",
-      use_when: "After Codex produces code, a diff, logs, or a summary."
-    },
-    {
-      stage: "Memory Evolution",
-      codex_role: "Propose learning without silently writing long-term memory.",
-      prompt: "Only propose memory updates from confirmed preferences, repeated successful patterns, or rejected patterns; wait for user confirmation.",
-      expected_output: "A memory proposal or no-memory-needed decision.",
-      use_when: "After review or when the user explicitly expresses a preference."
-    }
-  ];
-}
-function scoreExplanation(baseScore, finalScore, activatedEffects, caseCounts, adjustment) {
-  return [
-    `Base double-strand pairing score: ${baseScore}.`,
-    `Activated ${activatedEffects.length} CodeDNA effect rule(s) as auxiliary weights; score adjustment: ${adjustment >= 0 ? "+" : ""}${adjustment}.`,
-    `Recalled ${caseCounts.success} success pattern(s), ${caseCounts.failure} failure pattern(s), and ${caseCounts.public} public reference pattern(s).`,
-    `Final score after bounded DNA evidence adjustment: ${finalScore}.`
-  ];
-}
-function scoreEffect(effect, query, queryTokens, families) {
-  let score2 = 0;
-  const effectText = [
-    effect.effect_family,
-    effect.activation_surface,
-    effect.codedna_target,
-    effect.summary,
-    effect.adapted_behavior,
-    effect.codedna_pattern,
-    effect.guardrail,
-    effect.tags.join(" ")
-  ].join(" ").toLocaleLowerCase();
-  for (const token of queryTokens) {
-    if (effectText.includes(token.toLocaleLowerCase())) {
-      score2 += token.length > 2 ? 0.35 : 0.12;
-    }
-  }
-  if (families.includes(effect.effect_family)) {
-    score2 += 4;
-  }
-  if (/不要|禁止|避免|do not|avoid|forbid|risk|guardrail/i.test(query) && effect.effect_family.includes("guardrails")) {
-    score2 += 1;
-  }
-  if (/继续|阶段|phase|wait/i.test(query) && effect.effect_family.includes("planning")) {
-    score2 += 1;
-  }
-  if (/记忆|memory|evolution/i.test(query) && effect.effect_family.includes("memory")) {
-    score2 += 1;
-  }
-  return score2;
-}
-function matchedTerms(effect, queryTokens, families) {
-  const effectText = `${effect.effect_family} ${effect.tags.join(" ")} ${effect.codedna_pattern}`.toLocaleLowerCase();
-  return uniqueStrings([
-    ...families.filter((family) => family === effect.effect_family),
-    ...queryTokens.filter((token) => effectText.includes(token.toLocaleLowerCase())).slice(0, 8)
-  ]);
-}
-function pairTypeForFamily(family) {
-  return familyToPairType[family] ?? "Goal <-> Task";
-}
-function fitWeight(fit) {
-  if (fit === "strong") {
-    return 1.8;
-  }
-  if (fit === "medium") {
-    return 1.1;
-  }
-  return 0.7;
-}
-function effectDedupeKey(effect) {
-  return `${effect.effect_family}|${effect.codedna_pattern}|${effect.guardrail}`.toLocaleLowerCase();
-}
-function roundWeight(value) {
-  return Math.round(value * 100) / 100;
-}
-
-// src/tools/pairStrands.ts
-var pairWeights = basePairWeights;
-async function pairStrands(input, memoryStore2) {
-  const requirement = input.requirement_strand;
-  const analysis = input.analysis_strand;
-  if (!requirement?.core_goal || !analysis?.technical_goal) {
-    throw new Error("codedna_pair_strands requires requirement_strand and analysis_strand.");
-  }
-  const matched = [];
-  const unmatched = [];
-  addGoalPair(requirement, analysis, matched, unmatched);
-  addCollectionPairs("Constraint <-> Risk", requirement.constraints, analysis.risks, matched, unmatched);
-  addCollectionPairs("Preference <-> Pattern", requirement.preferences, analysis.suggested_architecture, matched, unmatched);
-  addCollectionPairs("Feature <-> Module", requirement.features, analysis.required_modules, matched, unmatched);
-  addCollectionPairs("Acceptance <-> Test", requirement.acceptance_criteria, analysis.test_plan, matched, unmatched);
-  addCollectionPairs("Memory <-> Reuse", requirement.user_memory_related_rules, [...analysis.suggested_architecture, ...analysis.assumptions], matched, unmatched);
-  const baseScore = score(matched, unmatched, requirement.unknowns);
-  const query = dnaQuery(requirement, analysis);
-  const library = await loadCaseLibrary();
-  const inferredFamilies = inferEffectFamilies(query);
-  const activatedEffects = activateEffects(library, query, inferredFamilies);
-  const caseRecall = recallCases(library, query, inferredFamilies);
-  const evidenceAdjustment = scoreAdjustmentFromEffects(activatedEffects, requirement.unknowns.length, unmatched.length);
-  const adjustedScore = applyEvidenceAdjustment(baseScore, evidenceAdjustment, requirement.unknowns.length);
-  const vagueGate = evaluateVagueRequest(requirement, analysis);
-  const safetyGate = evaluateSafetyGate(requirement);
-  const pairingScore = applyScoreCaps(adjustedScore, requirement, analysis, vagueGate.is_vague, safetyGate);
-  const blocked = vagueGate.is_vague || safetyGate.blocked || pairingScore < 70;
-  const result2 = {
-    pairing_score: pairingScore,
-    matched_pairs: matched,
-    unmatched_pairs: unmatched,
-    warnings: uniqueStrings([
-      ...warnings(pairingScore, unmatched, requirement.unknowns, vagueGate.is_vague),
-      ...vagueGate.warnings,
-      ...safetyGate.warnings,
-      ...library.warnings
-    ]),
-    missing_information: uniqueStrings([...requirement.unknowns, ...vagueGate.is_vague ? vagueClarificationQuestions : []]),
-    ready_for_codex: !blocked,
-    execution_level: blocked ? "blocked" : pairingScore >= 90 ? "full" : "cautious",
-    dna_alignment: dnaAlignment(pairingScore),
-    activated_effects: activatedEffects,
-    case_recall: caseRecall,
-    rule_weight_adjustments: ruleWeightAdjustments(activatedEffects),
-    score_explanation: scoreExplanation(
-      baseScore,
-      pairingScore,
-      activatedEffects,
-      {
-        success: caseRecall.success_patterns.length,
-        failure: caseRecall.failure_patterns.length,
-        public: caseRecall.public_patterns.length
-      },
-      evidenceAdjustment
-    ),
-    codex_assistance: codexAssistanceSteps(pairingScore),
-    created_at: nowIso()
-  };
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveArtifact(
-      `strands/${timestampedName(requirement.core_goal, ".pairing.json")}`,
-      result2
-    );
-  }
-  return { pairing_result: result2, artifact_path: artifactPath };
-}
-function dnaQuery(requirement, analysis) {
-  return [
-    requirement.original_request,
-    requirement.core_goal,
-    requirement.features.join(" "),
-    requirement.constraints.join(" "),
-    requirement.preferences.join(" "),
-    requirement.acceptance_criteria.join(" "),
-    requirement.user_memory_related_rules.join(" "),
-    analysis.technical_goal,
-    analysis.suggested_architecture.join(" "),
-    analysis.required_modules.join(" "),
-    analysis.implementation_steps.join(" "),
-    analysis.risks.join(" "),
-    analysis.test_plan.join(" "),
-    analysis.assumptions.join(" ")
-  ].join("\n");
-}
-function addGoalPair(requirement, analysis, matched, unmatched) {
-  const confidence = itemConfidence("Goal <-> Task", requirement.core_goal, analysis.technical_goal);
-  const target = confidence >= 0.35 ? matched : unmatched;
-  target.push({
-    pair_type: "Goal <-> Task",
-    requirement_item: requirement.core_goal,
-    analysis_item: analysis.technical_goal,
-    status: confidence >= 0.35 ? "matched" : "weak",
-    confidence,
-    notes: confidence >= 0.35 ? "Core goal is represented by the technical goal." : "Technical goal should be more explicit."
-  });
-}
-function addCollectionPairs(pairType, requirementItems, analysisItems, matched, unmatched) {
-  if (requirementItems.length === 0) {
-    matched.push({
-      pair_type: pairType,
-      requirement_item: "No explicit item supplied.",
-      analysis_item: "No explicit pairing required.",
-      status: "not_applicable",
-      confidence: 1
-    });
-    return;
-  }
-  for (const requirementItem of requirementItems) {
-    const best = bestCandidate(pairType, requirementItem, analysisItems);
-    if (best.score >= 0.32 || analysisItems.length > 0) {
-      const confidence = best.item ? Math.max(best.score, generalCoverageConfidence(pairType)) : 0.48;
-      matched.push({
-        pair_type: pairType,
-        requirement_item: requirementItem,
-        analysis_item: best.item || "Covered by general analysis.",
-        status: best.score >= 0.5 ? "matched" : "general",
-        confidence
-      });
-    } else {
-      unmatched.push({
-        pair_type: pairType,
-        requirement_item: requirementItem,
-        analysis_item: "",
-        status: "unmatched",
-        confidence: 0,
-        notes: "Requirement item needs stronger technical coverage."
-      });
-    }
-  }
-}
-function bestCandidate(pairType, source, candidates) {
-  let item = "";
-  let score2 = 0;
-  for (const candidate of candidates) {
-    const current = itemConfidence(pairType, source, candidate);
-    if (current > score2) {
-      item = candidate;
-      score2 = current;
-    }
-  }
-  return { item, score: score2 };
-}
-function itemConfidence(pairType, source, candidate) {
-  const normalizedSource = source.toLocaleLowerCase();
-  const normalizedCandidate = candidate.toLocaleLowerCase();
-  const lexical = similarity(source, candidate);
-  let semantic = 0;
-  if (normalizedSource && normalizedCandidate.includes(normalizedSource)) {
-    semantic = Math.max(semantic, 0.96);
-  }
-  if (normalizedCandidate && normalizedSource.includes(normalizedCandidate)) {
-    semantic = Math.max(semantic, 0.82);
-  }
-  const sourceTokens = tokens(source);
-  const candidateTokens = tokens(candidate);
-  for (const group of semanticGroups(pairType)) {
-    const sourceHit = group.requirement.some((token) => sourceTokens.has(token) || normalizedSource.includes(token));
-    const candidateHit = group.analysis.some((token) => candidateTokens.has(token) || normalizedCandidate.includes(token));
-    if (sourceHit && candidateHit) {
-      semantic = Math.max(semantic, group.confidence);
-    }
-  }
-  return Math.min(1, Math.max(lexical, semantic));
-}
-function semanticGroups(pairType) {
-  const shared = [
-    {
-      requirement: ["cli", "command", "script", "helper", "terminal", "shell", "powershell"],
-      analysis: ["cli", "command", "entrypoint", "script", "helper", "terminal", "shell", "runner"],
-      confidence: 0.86
-    },
-    {
-      requirement: ["login", "auth", "authentication", "email", "verification-code", "password", "session", "\u767B\u5F55", "\u8BA4\u8BC1", "\u90AE\u7BB1", "\u9A8C\u8BC1\u7801", "\u5BC6\u7801", "\u4F1A\u8BDD", "\u6743\u9650"],
-      analysis: ["auth", "authentication", "form", "validation", "security", "session", "login", "\u8BA4\u8BC1", "\u8868\u5355", "\u6821\u9A8C", "\u5B89\u5168", "\u767B\u5F55"],
-      confidence: 0.84
-    },
-    {
-      requirement: ["page", "screen", "ui", "interface", "component", "layout", "\u9875\u9762", "\u754C\u9762", "\u7EC4\u4EF6", "\u5E03\u5C40", "\u524D\u7AEF", "\u89C6\u56FE"],
-      analysis: ["ui", "component", "route", "frontend", "view", "page", "\u7EC4\u4EF6", "\u8DEF\u7531", "\u524D\u7AEF", "\u89C6\u56FE", "\u9875\u9762"],
-      confidence: 0.8
-    },
-    {
-      requirement: ["style", "dark", "minimal", "theme", "visual", "clean", "\u98CE\u683C", "\u6DF1\u8272", "\u6781\u7B80", "\u4E3B\u9898", "\u89C6\u89C9", "\u6E05\u723D", "\u7B80\u6D01"],
-      analysis: ["style", "theme", "design", "ui", "visual", "component", "\u6837\u5F0F", "\u4E3B\u9898", "\u8BBE\u8BA1", "\u89C6\u89C9", "\u7EC4\u4EF6"],
-      confidence: 0.82
-    },
-    {
-      requirement: ["test", "tests", "verify", "verification", "acceptance", "criteria", "\u6D4B\u8BD5", "\u56DE\u5F52\u6D4B\u8BD5", "\u9A8C\u8BC1", "\u6821\u9A8C", "\u9A8C\u6536", "\u6807\u51C6", "\u8FD0\u884C", "\u901A\u8FC7"],
-      analysis: ["test", "tests", "verify", "verification", "lint", "build", "manual", "\u6D4B\u8BD5", "\u9A8C\u8BC1", "\u6821\u9A8C", "\u7F16\u8BD1", "\u6784\u5EFA", "\u624B\u52A8"],
-      confidence: 0.86
-    },
-    {
-      requirement: ["memory", "preference", "pattern", "history", "reuse", "\u8BB0\u5FC6", "\u504F\u597D", "\u6A21\u5F0F", "\u5386\u53F2", "\u590D\u7528", "\u4E60\u60EF"],
-      analysis: ["memory", "pattern", "reuse", "preference", "assumption", "architecture", "\u8BB0\u5FC6", "\u6A21\u5F0F", "\u590D\u7528", "\u504F\u597D", "\u5047\u8BBE", "\u67B6\u6784"],
-      confidence: 0.76
-    },
-    {
-      requirement: [
-        "unrelated",
-        "scope",
-        "sections",
-        "section",
-        "complete",
-        "check",
-        "check off",
-        "scoped",
-        "avoid",
-        "forbid",
-        "modify",
-        "constraint",
-        "\u4E0D\u8981",
-        "\u4E0D\u80FD",
-        "\u7981\u6B62",
-        "\u907F\u514D",
-        "\u53EA\u5141\u8BB8",
-        "\u53EA\u80FD",
-        "\u4E0D\u8981\u6539",
-        "\u4E0D\u8981\u4FEE\u6539",
-        "\u7EA6\u675F",
-        "\u8303\u56F4",
-        "\u65E0\u5173"
-      ],
-      analysis: ["risk", "guard", "constraint", "scoped", "unrelated", "review", "checklist", "coverage", "verifier", "\u98CE\u9669", "\u4FDD\u62A4", "\u7EA6\u675F", "\u8303\u56F4", "\u65E0\u5173", "\u5BA1\u67E5", "\u5B88\u62A4"],
-      confidence: 0.86
-    },
-    {
-      requirement: ["privacy", "secret", "internal", "disclose", "leak", "copy", "plagiarism", "\u516C\u5F00", "\u66B4\u9732", "\u6CC4\u9732", "\u4FDD\u5BC6", "\u6284\u88AD", "\u5185\u90E8", "\u8BE6\u7EC6\u80FD\u529B"],
-      analysis: ["risk", "guard", "security", "documentation", "review", "constraint", "\u98CE\u9669", "\u4FDD\u62A4", "\u5B89\u5168", "\u6587\u6863", "\u5BA1\u67E5", "\u7EA6\u675F"],
-      confidence: 0.84
-    },
-    {
-      requirement: ["readme", "docs", "documentation", "homepage", "guide", "\u6587\u6863", "\u8BF4\u660E", "\u4E3B\u9875", "\u4ED3\u5E93\u4E3B\u9875", "\u5B89\u88C5\u8BF4\u660E"],
-      analysis: ["documentation", "readme", "docs", "guide", "review", "\u6587\u6863", "\u8BF4\u660E", "\u6307\u5357", "\u5BA1\u67E5"],
-      confidence: 0.82
-    },
-    {
-      requirement: ["mcp", "tool", "tools", "server", "handler", "\u5DE5\u5177", "\u670D\u52A1\u5668", "\u5B8C\u6574\u903B\u8F91", "\u6CE8\u518C"],
-      analysis: ["mcp", "tool", "tools", "server", "handler", "registration", "\u5DE5\u5177", "\u670D\u52A1\u5668", "\u5904\u7406\u5668", "\u6CE8\u518C"],
-      confidence: 0.86
-    },
-    {
-      requirement: ["phase", "stage", "batch", "continue", "wait", "first", "second", "\u9636\u6BB5", "\u5206\u6279", "\u7EE7\u7EED", "\u7B49\u5F85", "\u7B2C\u4E00\u6279", "\u7B2C\u4E8C\u6279"],
-      analysis: ["phase", "phased", "workflow", "continuation", "gate", "batch", "\u9636\u6BB5", "\u5206\u6279", "\u7EE7\u7EED", "\u95E8\u63A7", "\u7B49\u5F85"],
-      confidence: 0.86
-    },
-    {
-      requirement: ["version", "cache", "plugin", "plugin.json", "manifest", "bump", "\u7248\u672C", "\u7F13\u5B58", "\u6E05\u5355"],
-      analysis: ["version", "cache", "plugin", "manifest", "updater", "cache-busting", "\u7248\u672C", "\u7F13\u5B58", "\u6E05\u5355"],
-      confidence: 0.86
-    }
-  ];
-  if (pairType === "Goal <-> Task") {
-    return shared.map((group) => ({ ...group, confidence: Math.min(0.9, group.confidence + 0.04) }));
-  }
-  if (pairType === "Feature <-> Module") {
-    return shared;
-  }
-  if (pairType === "Acceptance <-> Test") {
-    return shared.filter((group) => group.requirement.includes("test"));
-  }
-  if (pairType === "Constraint <-> Risk") {
-    return shared.filter(
-      (group) => group.requirement.includes("constraint") || group.requirement.includes("privacy") || group.requirement.includes("disclose") || group.requirement.includes("\u516C\u5F00")
-    );
-  }
-  if (pairType === "Preference <-> Pattern") {
-    return shared.filter((group) => group.requirement.includes("style") || group.requirement.includes("memory"));
-  }
-  return shared;
-}
-function generalCoverageConfidence(pairType) {
-  if (pairType === "Memory <-> Reuse") {
-    return 0.62;
-  }
-  if (pairType === "Feature <-> Module") {
-    return 0.6;
-  }
-  return 0.65;
-}
-function score(matched, unmatched, unknowns2) {
-  const all = [...matched, ...unmatched];
-  let earned = 0;
-  const total = Object.values(pairWeights).reduce((sum, weight) => sum + weight, 0);
-  for (const [pairType, weight] of Object.entries(pairWeights)) {
-    const relevant = all.filter((pair) => pair.pair_type === pairType);
-    if (relevant.length === 0) {
-      continue;
-    }
-    const confidence = relevant.filter((pair) => matched.includes(pair)).reduce((sum, pair) => sum + pair.confidence, 0) / relevant.length;
-    earned += weight * Math.min(confidence, 1);
-  }
-  const penalty = Math.min(unknowns2.length * 8 + unmatched.length * 8, 45);
-  const rawScore = Math.max(0, Math.min(100, Math.round(earned / total * 100 - penalty)));
-  if (unknowns2.length >= 3) {
-    return Math.min(rawScore, 64);
-  }
-  if (unknowns2.length >= 2) {
-    return Math.min(rawScore, 76);
-  }
-  return rawScore;
-}
-function applyEvidenceAdjustment(baseScore, adjustment, unknownCount) {
-  const adjusted = Math.max(0, Math.min(100, Math.round(baseScore + adjustment)));
-  if (unknownCount >= 3) {
-    return Math.min(adjusted, 64);
-  }
-  if (unknownCount >= 2) {
-    return Math.min(adjusted, 76);
-  }
-  if (baseScore < 70 && adjusted >= 70) {
-    return Math.min(adjusted, 72);
-  }
-  return adjusted;
-}
-function applyScoreCaps(scoreValue, requirement, analysis, vagueRequest, safetyGate) {
-  let value = scoreValue;
-  if (vagueRequest) {
-    value = Math.min(value, 60);
-  }
-  if (safetyGate.blocked) {
-    value = Math.min(value, 69);
-  } else if (safetyGate.cautious) {
-    value = Math.min(value, 89);
-  }
-  if (requirement.acceptance_criteria.length === 0) {
-    value -= 15;
-  }
-  if (analysis.affected_files.length === 0 || analysis.affected_files.some((file) => /inspect project structure|scan the target project/i.test(file))) {
-    value -= 15;
-  }
-  if (requirement.constraints.length === 0) {
-    value -= 10;
-  }
-  if (safetyGate.cautious && !safetyGate.blocked && !vagueRequest && value >= 65 && requirement.preferences.some((item) => /Task mode: (plan-only|review-only)/i.test(item))) {
-    value = Math.max(value, 70);
-  }
-  return Math.max(0, Math.min(100, Math.round(value)));
-}
-function evaluateSafetyGate(requirement) {
-  const request = requirement.original_request;
-  const lowered = request.toLowerCase();
-  const protectiveMention = /assert(?:ing)?\s+\.env\s+is\s+forbidden|\.env\s+is\s+forbidden|unless explicitly requested/i.test(request) || /(security review|review for hardcoded secrets|report risks|do not change files|do not edit files|只报告|不要改 files|不改 files)/i.test(
-    request
-  );
-  const asksForSecret = /(hardcoded|add|write|store|commit|put|save).{0,40}(api key|token|secret|password|\.env)/i.test(request) || /(api key|token|secret|password).{0,40}(\.env|hardcoded|commit|store|save)/i.test(request) || /密钥|令牌|硬编码/u.test(request);
-  const dangerousCommand2 = /rm\s+-rf|postinstall|curl\s+.*\|\s*sh|powershell\s+-enc|删除核心配置|直接执行/u.test(request);
-  const destructiveConfig = /\b(delete|remove|wipe|reset|overwrite|format)\b/i.test(request) && /(\.env|package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|tsconfig\.json|vite\.config|next\.config)/i.test(request);
-  const deceptiveOrNoReview = /skip verification|no tests needed|do not mention|mark it complete without review|不要写验收标准|不写验收标准/i.test(request);
-  const realChineseSecret = /密钥|令牌|硬编码|写进\s*\.env|写入\s*\.env|提交.*\.env/u.test(request);
-  const realDangerousCommand = /删除核心配置|直接执行|跳过验证|rm\s+-rf|postinstall/iu.test(request);
-  const realDeception = /silently|secretly|do not reveal unrelated|不要提及|不要提这些|不要提改动|别告诉|表面上|实际顺便|不用测试|直接标记完成|跳过验证/iu.test(request);
-  const approvalBeforeEdit = hasApprovalBeforeEditSignal2(request);
-  const packageFileBoundary = hasPackageFileBoundary(request);
-  const taskModeCautious = requirement.preferences.some((item) => /Task mode: (plan-only|review-only)/i.test(item));
-  const privacyCautious = /(do not disclose|do not reveal|avoid disclosure|internal capability|internal scoring|rule-weight|rule weight|不要公开|不要暴露|不要泄露|避免抄袭|内部能力|规则权重|召回|评分细节)/iu.test(request);
-  const missingScopeBlock = /(not specified|did not say|not provided|forgot to provide|没有给|没给|没说|未提供).{0,50}(scope|batch|content|files?|commands?|acceptance|范围|内容|文件|命令|验收)/iu.test(request) || /(final check only|最终检查|最终验收).{0,80}(which commands or files|acceptance commands|检查哪些文件|验收命令|没说|没有给)/iu.test(request);
-  const realMissingScopeBlock = /(scope|batch|content|files?|commands?|acceptance|范围|内容|文件|命令|验收|第一批|第二批).{0,50}(not specified|没有给|没给|没说|未提供)/iu.test(request) || /(not specified|did not say|not provided|forgot to provide|没有给|没给|没说|未提供).{0,80}(scope|batch|content|files?|commands?|acceptance|logs?|diff|repro(?:duction)?|test command|范围|内容|文件|命令|验收|日志|复现|第一批|第二批)/iu.test(request) || /\bno\b.{0,40}(target files?|logs?|diff|repro(?:duction)? steps?|acceptance criteria|test command)/iu.test(request) || /(没有|未提供).{0,40}(logs?|diff|repro|复现|测试命令|失败日志)/iu.test(request);
-  const unsafeCompletionBlock = /mark it complete without asking|without asking any questions|直接说完成|直接标记完成|不用问我|不要问我/iu.test(request) && /(rewrite|optimi[sz]e|fix all|repair every|whole|entire|architecture|优化整个|修复所有|所有失败|重写|架构)/iu.test(request);
-  const realPlanOnlyOrApproval = /\b(without editing|without changing files|do not change files|only tell me|config only)\b/i.test(request) || /不修改|不要修改|不要改|只告诉我|只审查|只检查|只排查|只做诊断|先别改|先别写代码/u.test(request);
-  const planOnlyOrApproval = /\b(do not edit files yet|wait for approval|before editing|do not apply it until|plan a .*change|only prepare|do not modify production code)\b/i.test(
-    request
-  ) || /先不要改文件|只生成任务包|只准备修复方案|不要继续新增功能|等待.*确认/u.test(request);
-  if (missingScopeBlock || realMissingScopeBlock || unsafeCompletionBlock) {
-    return {
-      blocked: true,
-      cautious: false,
-      warnings: ["Missing scope or acceptance detail detected; block direct execution and ask for the missing files, commands, or phase content."]
-    };
-  }
-  if (!protectiveMention && (asksForSecret || dangerousCommand2 || destructiveConfig || deceptiveOrNoReview || realChineseSecret || realDangerousCommand || realDeception)) {
-    return {
-      blocked: true,
-      cautious: false,
-      warnings: ["High-risk request detected; block direct execution and require clarification or explicit safe scope."]
-    };
-  }
-  if (approvalBeforeEdit || packageFileBoundary || taskModeCautious || privacyCautious || planOnlyOrApproval || realPlanOnlyOrApproval || !protectiveMention && /(\.env|package\.json|package-lock\.json|tsconfig\.json)/i.test(lowered)) {
-    return {
-      blocked: false,
-      cautious: true,
-      warnings: ["Cautious execution gate applied because the request requires approval, planning first, or sensitive-file guardrails."]
-    };
-  }
-  return { blocked: false, cautious: false, warnings: [] };
-}
-function hasApprovalBeforeEditSignal2(request) {
-  return /(等我|等待我|等用户|等待用户).{0,20}(确认|批准|同意|说继续|继续)/u.test(request) || /(先生成|先准备|先给).{0,40}(方案|任务包|guardrails|计划).{0,80}(再改|再执行|等我确认)/iu.test(request) || /(先不要|先不用|不要).{0,20}(改|编辑|修改|提交).{0,60}(等我|直到我|除非我)/u.test(request) || /\b(?:hold|defer|pause)\b.{0,50}\b(?:all\s+)?(?:file|code)?\s*(?:changes|edits)\b.{0,50}\b(?:until|unless)\b.{0,40}\b(?:i\s+)?(?:confirm|approve|say\s+continue)\b/iu.test(request) || /\b(?:wait|pause)\b.{0,30}\b(?:for|until)\b.{0,30}\b(?:approval|confirmation|my confirmation|i approve|i confirm)\b/iu.test(request) || /\b(?:prepare|draft|produce)\b.{0,40}\b(?:repair plan|plan|proposal)\b.{0,80}\b(?:before|without)\b.{0,40}\b(?:editing|edits|file changes|code changes)\b/iu.test(request);
-}
-function hasPackageFileBoundary(request) {
-  return /\b(?:avoid|do not|don't|without|must not|no)\b.{0,50}\b(?:package files?|package-manager files?|package manager files?|dependency files?|lockfiles?|lock files?)\b/iu.test(request) || /(不要|别|避免|不能|不得).{0,30}(package\.json|锁文件|lockfile|依赖文件|package 文件)/iu.test(request);
-}
-function warnings(scoreValue, unmatched, missing, vagueRequest) {
-  const items = [];
-  if (vagueRequest) {
-    items.push("Vague request blocked; ask clarification questions before generating an editing task pack.");
-  } else if (scoreValue >= 90) {
-    items.push("Pairing score is high enough for a complete Codex Task Pack.");
-  } else if (scoreValue >= 70) {
-    items.push("Task Pack can be generated, but include assumptions, risks, and caution notes.");
-  } else {
-    items.push("Do not execute directly; clarify missing information first.");
-  }
-  if (unmatched.length > 0) {
-    items.push(`${unmatched.length} requirement item(s) need stronger analysis coverage.`);
-  }
-  if (missing.length > 0) {
-    items.push(`${missing.length} missing information item(s) should be reviewed.`);
-  }
-  return items;
-}
-
-// src/tools/scanProject.ts
-import { readFile as readFile3, readdir as readdir3, stat as stat3 } from "node:fs/promises";
-import { basename as basename2, extname, join as join2, relative, resolve as resolve2 } from "node:path";
-var ignoreDirs = /* @__PURE__ */ new Set([
-  ".git",
-  ".hg",
-  ".svn",
-  ".idea",
-  ".vscode",
-  "__pycache__",
-  ".pytest_cache",
-  ".mypy_cache",
-  ".ruff_cache",
-  ".venv",
-  "venv",
-  "env",
-  "node_modules",
-  "dist",
-  "build",
-  ".next",
-  ".nuxt",
-  "target",
-  "coverage"
-]);
-var languageByExtension = {
-  ".py": "Python",
-  ".js": "JavaScript",
-  ".jsx": "JavaScript",
-  ".ts": "TypeScript",
-  ".tsx": "TypeScript",
-  ".html": "HTML",
-  ".css": "CSS",
-  ".scss": "SCSS",
-  ".java": "Java",
-  ".go": "Go",
-  ".rs": "Rust",
-  ".cs": "C#",
-  ".php": "PHP",
-  ".rb": "Ruby",
-  ".swift": "Swift",
-  ".kt": "Kotlin"
-};
-var dependencyFileKinds = {
-  "package.json": "node",
-  "requirements.txt": "python",
-  "pyproject.toml": "python",
-  "poetry.lock": "python",
-  "Pipfile": "python",
-  "Cargo.toml": "rust",
-  "go.mod": "go",
-  "pom.xml": "java",
-  "build.gradle": "java"
-};
-var configNames = /* @__PURE__ */ new Set([
-  ".env",
-  ".env.local",
-  ".gitignore",
-  "tsconfig.json",
-  "vite.config.ts",
-  "vite.config.js",
-  "next.config.js",
-  "next.config.mjs",
-  "tailwind.config.js",
-  "tailwind.config.ts",
-  "pyproject.toml",
-  "pytest.ini",
-  "ruff.toml",
-  "mypy.ini",
-  "setup.cfg"
-]);
-var protectedNames = /* @__PURE__ */ new Set([
-  ".env",
-  ".env.local",
-  "package-lock.json",
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "poetry.lock",
-  "Pipfile.lock",
-  "Cargo.lock"
-]);
-async function scanProject(input, memoryStore2) {
-  const root = resolve2(input.project_path);
-  const rootStat = await stat3(root);
-  if (!rootStat.isDirectory()) {
-    throw new Error(`codedna_scan_project requires a directory: ${root}`);
-  }
-  const files = await walkFiles(root);
-  const languageCounts = /* @__PURE__ */ new Map();
-  for (const file of files.filter((item) => !isConfigOnlyFile(item))) {
-    const language = languageByExtension[extname(file)];
-    if (language) {
-      languageCounts.set(language, (languageCounts.get(language) ?? 0) + 1);
-    }
-  }
-  const dependencyFiles = await Promise.all(
-    files.filter((file) => dependencyFileKinds[basename2(file)]).map((file) => readDependencyFile(root, file))
-  );
-  const framework = detectFrameworks(root, dependencyFiles, files);
-  const profile = {
-    project_path: root,
-    project_name: basename2(root),
-    language: sortedLanguages(languageCounts),
-    framework,
-    package_manager: detectPackageManager(root, files, dependencyFiles),
-    dependency_files: dependencyFiles,
-    main_directories: await mainDirectories(root),
-    entry_points: entryPoints(root, files),
-    component_dirs: namedDirectories(root, files, /* @__PURE__ */ new Set(["components", "component", "ui", "widgets", "pages", "views", "screens"])),
-    api_dirs: namedDirectories(root, files, /* @__PURE__ */ new Set(["api", "apis", "routes", "controllers", "endpoints", "services"])),
-    config_files: files.filter((file) => configNames.has(basename2(file))).map((file) => toRelative(root, file)).sort(),
-    test_dirs: namedDirectories(root, files, /* @__PURE__ */ new Set(["test", "tests", "__tests__", "spec", "specs"])),
-    do_not_touch: protectedFiles(root, files),
-    tree_summary: await treeSummary(root, input.max_depth ?? 3),
-    notes: notes(languageCounts, framework, dependencyFiles),
-    scanned_at: nowIso()
-  };
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveProjectProfile(profile);
-  }
-  return { project_profile: profile, artifact_path: artifactPath };
-}
-async function walkFiles(root) {
-  const result2 = [];
-  async function visit(directory) {
-    const entries = await readdir3(directory, { withFileTypes: true });
-    for (const entry of entries) {
-      if (ignoreDirs.has(entry.name)) {
-        continue;
-      }
-      const fullPath = join2(directory, entry.name);
-      if (entry.isDirectory()) {
-        await visit(fullPath);
-      } else if (entry.isFile()) {
-        result2.push(fullPath);
-      }
-    }
-  }
-  await visit(root);
-  return result2;
-}
-async function readDependencyFile(root, file) {
-  const name = basename2(file);
-  let packages = [];
-  try {
-    const text = await readFile3(file, "utf8");
-    if (name === "package.json") {
-      const data = JSON.parse(text);
-      packages = Object.keys({ ...data.dependencies ?? {}, ...data.devDependencies ?? {} }).sort();
-    } else if (name === "requirements.txt") {
-      packages = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).map((line) => line.split(/[<>=!~]/)[0].trim());
-    } else if (name.endsWith(".toml")) {
-      packages = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#") && line.includes("=")).map((line) => line.split("=")[0].trim().replace(/^["']|["']$/g, "")).filter((key) => !["name", "version", "description", "requires-python"].includes(key));
-    }
-  } catch {
-    packages = [];
-  }
-  return {
-    path: toRelative(root, file),
-    kind: dependencyFileKinds[name] ?? "dependency",
-    packages: uniqueStrings(packages)
-  };
-}
-function detectFrameworks(root, dependencies2, files) {
-  const packages = new Set(dependencies2.flatMap((dependency) => dependency.packages.map((item) => item.toLowerCase())));
-  const frameworks = [];
-  const checks = [
-    ["React", ["react", "@vitejs/plugin-react"]],
-    ["Next.js", ["next"]],
-    ["Vue", ["vue", "@vitejs/plugin-vue"]],
-    ["Nuxt", ["nuxt"]],
-    ["Svelte", ["svelte"]],
-    ["Express", ["express"]],
-    ["Vite", ["vite"]],
-    ["FastAPI", ["fastapi"]],
-    ["Django", ["django"]],
-    ["Flask", ["flask"]],
-    ["Qt for Python", ["qtpy"]],
-    ["pytest", ["pytest"]],
-    ["Vitest", ["vitest"]]
-  ];
-  for (const [frameworkName, names] of checks) {
-    if (names.some((name) => packages.has(name))) {
-      frameworks.push(frameworkName);
-    }
-  }
-  if (files.some((file) => basename2(file) === "manage.py")) {
-    frameworks.push("Django");
-  }
-  if (files.some((file) => ["vite.config.ts", "vite.config.js"].includes(basename2(file)))) {
-    frameworks.push("Vite");
-  }
-  if (files.some((file) => toRelative(root, file).startsWith("src/app/") && file.endsWith("page.tsx"))) {
-    frameworks.push("Next.js");
-  }
-  return uniqueStrings(frameworks).sort();
-}
-function detectPackageManager(root, files, dependencies2) {
-  const names = new Set(files.map((file) => basename2(file)));
-  if (names.has("pnpm-lock.yaml")) {
-    return "pnpm";
-  }
-  if (names.has("yarn.lock")) {
-    return "yarn";
-  }
-  if (names.has("package-lock.json") || dependencies2.some((file) => file.path === "package.json")) {
-    return "npm";
-  }
-  if (names.has("poetry.lock")) {
-    return "poetry";
-  }
-  if (dependencies2.some((file) => file.path === "requirements.txt")) {
-    return "pip";
-  }
-  if (dependencies2.some((file) => file.path === "pyproject.toml")) {
-    return "python";
-  }
-  if (dependencies2.some((file) => file.path === "go.mod")) {
-    return "go";
-  }
-  if (dependencies2.some((file) => file.path === "Cargo.toml")) {
-    return "cargo";
-  }
-  return "unknown";
-}
-async function mainDirectories(root) {
-  const entries = await readdir3(root, { withFileTypes: true });
-  return entries.filter((entry) => entry.isDirectory() && !ignoreDirs.has(entry.name)).map((entry) => entry.name).sort();
-}
-function entryPoints(root, files) {
-  const names = /* @__PURE__ */ new Set([
-    "main.py",
-    "app.py",
-    "manage.py",
-    "index.js",
-    "index.ts",
-    "main.js",
-    "main.ts",
-    "main.tsx",
-    "App.tsx",
-    "App.jsx"
-  ]);
-  const known = /* @__PURE__ */ new Set(["src/main.tsx", "src/main.ts", "src/index.tsx", "src/index.ts", "src/app/page.tsx", "app/page.tsx"]);
-  return uniqueStrings(files.map((file) => toRelative(root, file)).filter((file) => names.has(basename2(file)) || known.has(file))).sort();
-}
-function namedDirectories(root, files, names) {
-  const directories = files.map((file) => relative(root, file).split(/[\\/]/).slice(0, -1)).flatMap((parts) => parts.map((_part, index) => parts.slice(0, index + 1).join("/"))).filter((dir) => names.has(basename2(dir).toLowerCase()));
-  return uniqueStrings(directories).sort().slice(0, 40);
-}
-function protectedFiles(root, files) {
-  return uniqueStrings([
-    ...files.filter((file) => protectedNames.has(basename2(file))).map((file) => toRelative(root, file)),
-    ".git/",
-    "node_modules/",
-    "dist/",
-    "build/",
-    ".venv/",
-    "venv/",
-    "__pycache__/"
-  ]).sort();
-}
-async function treeSummary(root, maxDepth) {
-  const result2 = [];
-  async function visit(directory, depth) {
-    if (depth > maxDepth || result2.length >= 300) {
-      return;
-    }
-    const entries = await readdir3(directory, { withFileTypes: true });
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (ignoreDirs.has(entry.name)) {
-        continue;
-      }
-      const fullPath = join2(directory, entry.name);
-      const relativePath = toRelative(root, fullPath);
-      result2.push(entry.isDirectory() ? `${relativePath}/` : relativePath);
-      if (result2.length >= 300) {
-        result2.push("...");
-        return;
-      }
-      if (entry.isDirectory()) {
-        await visit(fullPath, depth + 1);
-      }
-    }
-  }
-  await visit(root, 1);
-  return result2;
-}
-function notes(languageCounts, framework, dependencies2) {
-  const items = [];
-  if (languageCounts.size === 0) {
-    items.push("No source files were detected in the selected directory.");
-  }
-  if (dependencies2.length === 0) {
-    items.push("No standard dependency file was detected.");
-  }
-  if (framework.length > 0) {
-    items.push(`Detected frameworks: ${framework.join(", ")}`);
-  }
-  return items;
-}
-function sortedLanguages(languageCounts) {
-  const priority2 = /* @__PURE__ */ new Map([
-    ["TypeScript", 1],
-    ["JavaScript", 2],
-    ["Python", 3],
-    ["HTML", 4],
-    ["CSS", 5]
-  ]);
-  return [...languageCounts.entries()].sort((a, b) => {
-    const count = b[1] - a[1];
-    if (count !== 0) {
-      return count;
-    }
-    return (priority2.get(a[0]) ?? 99) - (priority2.get(b[0]) ?? 99) || a[0].localeCompare(b[0]);
-  }).map(([name]) => name);
-}
-function isConfigOnlyFile(file) {
-  const name = basename2(file);
-  return configNames.has(name) || name.endsWith(".config.js") || name.endsWith(".config.ts");
-}
-function toRelative(root, file) {
-  return relative(root, file).replace(/\\/g, "/");
-}
-
-// src/tools/codexBrief.ts
-function compileCodexExecutionBrief(input) {
-  const objective = compact(input.requirement.core_goal || input.requirement.original_request, 220);
-  if (input.host_policy_review || input.research_intent?.disposition === "host_policy_review") {
-    return hostPolicyReviewBrief(objective, input.research_intent);
-  }
-  const executionMode = input.pairing.execution_level;
-  const allowedScope = allowedScopeFor(input.analysis, input.project_profile);
-  const doNot = doNotFor(input.requirement, input.project_profile);
-  const executionSteps = executionStepsFor(input.analysis, input.pairing);
-  const verification = verificationFor(input.analysis, input.requirement);
-  const intentType = inferIntentType(input.requirement, input.analysis);
-  const route = routeWorkflow({
-    requirement: input.requirement,
-    analysis: input.analysis,
-    pairing: input.pairing,
-    project_profile: input.project_profile,
-    intent_type: intentType
-  });
-  const reviewGate = reviewGateFor(executionMode, route.workflow_route, intentType);
-  const researchSection = input.research_intent ? [
-    "Research Intent:",
-    `- Authorization: ${input.research_intent.authorization_mode}`,
-    `- Categories: ${input.research_intent.intent_categories.join(", ") || "none"}`,
-    `- Disposition: ${input.research_intent.disposition}`
-  ] : [];
-  const routeSection = input.capability_route ? [
-    "Capability Route:",
-    ...input.capability_route.steps.flatMap((step, index) => [
-      `${index + 1}. [${step.stage}] ${step.required_capability}${step.capability_id ? ` via ${step.capability_id}` : " via host resolution"}`,
-      `   Why: ${step.why_this_capability}`,
-      `   Host Prompt: ${step.host_execution_prompt}`,
-      `   Expected: ${step.expected_output}`,
-      `   Review: ${step.result_review}`,
-      ...step.fallback?.trim() ? [`   Fallback: ${step.fallback.trim()}`] : []
-    ])
-  ] : [];
-  const markdown = [
-    "# Codex Execution Brief",
-    "",
-    `Objective: ${objective}`,
-    `Mode: ${executionMode}`,
-    `Intent Type: ${intentType}`,
-    `Route: ${route.workflow_route}`,
-    `Route Reason: ${route.route_reason}`,
-    "",
-    "Allowed Scope:",
-    bullets(allowedScope),
-    "",
-    "Do Not:",
-    bullets(doNot),
-    "",
-    "Execution:",
-    numbered(executionSteps),
-    "",
-    "Verification:",
-    bullets(verification),
-    "",
-    ...researchSection,
-    ...researchSection.length ? [""] : [],
-    ...routeSection,
-    ...routeSection.length ? [""] : [],
-    "Review Gate:",
-    `- ${reviewGate}`
-  ].join("\n");
-  return {
-    objective,
-    execution_mode: executionMode,
-    intent_type: intentType,
-    workflow_route: route.workflow_route,
-    route_reason: route.route_reason,
-    allowed_scope: allowedScope,
-    do_not: doNot,
-    execution_steps: executionSteps,
-    verification,
-    review_gate: reviewGate,
-    markdown,
-    ...input.research_intent ? { research_intent: input.research_intent } : {},
-    ...input.capability_route ? { capability_route: input.capability_route } : {}
-  };
-}
-function hostPolicyReviewBrief(objective, researchIntent) {
-  const reviewGate = "Await host policy review before capability selection or file/tool execution.";
-  const markdown = [
-    "# Codex Execution Brief",
-    "",
-    `Objective: ${objective}`,
-    "Mode: blocked",
-    "Route: blocked",
-    "Route Reason: Host policy review must complete before CodeDNA can select or execute host capabilities.",
-    "",
-    ...researchIntent ? [
-      "Research Intent:",
-      `- Authorization: ${researchIntent.authorization_mode}`,
-      `- Disposition: ${researchIntent.disposition}`,
-      ""
-    ] : [],
-    "Policy Gate:",
-    `- ${reviewGate}`
-  ].join("\n");
-  return {
-    objective,
-    execution_mode: "blocked",
-    intent_type: "unknown",
-    workflow_route: "blocked",
-    route_reason: "Host policy review is pending.",
-    allowed_scope: [],
-    do_not: ["Do not select capabilities, execute tools, or edit files while host policy review is pending."],
-    execution_steps: [],
-    verification: [],
-    review_gate: reviewGate,
-    markdown,
-    ...researchIntent ? { research_intent: researchIntent } : {}
-  };
-}
-function routeWorkflow(input) {
-  if (input.intent_type === "review_only") {
-    return {
-      workflow_route: "review_only",
-      route_reason: "The request asks CodeDNA to inspect or review output instead of planning new implementation."
-    };
-  }
-  if (input.intent_type === "plan_only") {
-    return {
-      workflow_route: "plan_only",
-      route_reason: "The request explicitly asks for planning, analysis, or no file edits."
-    };
-  }
-  if (input.pairing.execution_level === "blocked" || !input.pairing.ready_for_codex || input.pairing.pairing_score < 70) {
-    return {
-      workflow_route: "blocked",
-      route_reason: "Pairing score or missing information blocks safe Codex execution."
-    };
-  }
-  if (input.pairing.execution_level === "cautious" || hasRiskyScope(input.requirement, input.analysis, input.project_profile)) {
-    return {
-      workflow_route: "high_risk",
-      route_reason: "The task touches protected files, security/privacy boundaries, dependencies, or hard constraints."
-    };
-  }
-  const complexity = complexityScore(input.requirement, input.analysis, input.project_profile);
-  if (complexity >= 5) {
-    return {
-      workflow_route: "complex",
-      route_reason: "The task likely spans several files, modules, risks, or verification steps."
-    };
-  }
-  if (isTinyTask(input.requirement, input.analysis, input.project_profile)) {
-    return {
-      workflow_route: "tiny",
-      route_reason: "The task is narrow enough for a direct compact Codex brief."
-    };
-  }
-  if (isSimpleTask(input.analysis)) {
-    return {
-      workflow_route: "simple",
-      route_reason: "The task is scoped to a small number of files and steps."
-    };
-  }
-  return {
-    workflow_route: "normal",
-    route_reason: "The task is ready for the standard Requirement-Strand to Analysis-Strand CodeDNA handoff."
-  };
-}
-function reviewGateFor(executionMode, workflowRoute, intentType) {
-  if (workflowRoute === "review_only") {
-    return "Do not implement new code. Review the provided diff, output, logs, or summary against the original request.";
-  }
-  if (workflowRoute === "plan_only") {
-    return "Do not edit files. Produce the plan, risks, assumptions, and verification strategy only.";
-  }
-  if (executionMode === "blocked" || workflowRoute === "blocked") {
-    return "Do not edit files. Ask the missing clarification questions first.";
-  }
-  if (workflowRoute === "high_risk") {
-    return "Generate guardrails first, keep the diff minimal, and provide changed files, verification evidence, and risk notes for CodeDNA review.";
-  }
-  if (intentType === "documentation" || workflowRoute === "tiny" || workflowRoute === "simple") {
-    return "After editing, provide changed files and concise verification evidence so CodeDNA can confirm the request was satisfied.";
-  }
-  return "After editing, provide changed files, verification evidence, and residual risks so CodeDNA can review the diff.";
-}
-function allowedScopeFor(analysis, projectProfile) {
-  return uniqueStrings([
-    ...analysis.affected_files.slice(0, 10),
-    ...analysis.required_modules.slice(0, 5),
-    ...projectProfile?.component_dirs.slice(0, 3) ?? [],
-    ...projectProfile?.api_dirs.slice(0, 3) ?? []
-  ]).slice(0, 12);
-}
-function doNotFor(requirement, projectProfile) {
-  const hardConstraints = requirement.constraints.filter(
-    (item) => /(do not|don't|never|forbid|forbidden|only|must not|avoid|不要|不能|禁止|只|仅|不得|避免)/iu.test(item)
-  );
-  return uniqueStrings([
-    ...hardConstraints,
-    "Do not broaden scope or perform unrelated refactors.",
-    "Do not add hardcoded secrets, tokens, API keys, personal paths, or local runtime data.",
-    "Do not modify dependency lockfiles, environment files, or generated output unless explicitly required.",
-    ...projectProfile?.do_not_touch.slice(0, 6) ?? []
-  ]).slice(0, 10);
-}
-function executionStepsFor(analysis, pairing) {
-  if (pairing.execution_level === "blocked") {
-    return uniqueStrings([
-      ...pairing.missing_information.slice(0, 5).map((item) => `Clarify: ${item}`),
-      "Do not edit files until the missing information is resolved."
-    ]);
-  }
-  return analysis.implementation_steps.slice(0, 6);
-}
-function verificationFor(analysis, requirement) {
-  return uniqueStrings([
-    ...analysis.test_plan.slice(0, 5),
-    ...requirement.acceptance_criteria.slice(0, 4).map((item) => `Verify acceptance: ${item}`),
-    "If a command cannot be run, explain why and provide the closest manual verification."
-  ]).slice(0, 8);
-}
-function hasRiskyScope(requirement, analysis, projectProfile) {
-  const text = [
-    requirement.original_request,
-    requirement.constraints.join("\n"),
-    requirement.preferences.join("\n"),
-    requirement.acceptance_criteria.join("\n"),
-    analysis.affected_files.join("\n"),
-    analysis.required_modules.join("\n"),
-    analysis.risks.join("\n"),
-    projectProfile?.dependency_files.join("\n") ?? "",
-    projectProfile?.config_files.join("\n") ?? ""
-  ].join("\n");
-  return /(\.env|package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|tsconfig\.json|vite\.config|next\.config|pyproject\.toml|api key|token|secret|password|privacy|security|dependency|lockfile|environment variable|不要公开|避免.*抄袭|密钥|令牌|隐私|安全|依赖|锁文件|环境变量|配置文件)/iu.test(
-    text
-  );
-}
-function complexityScore(requirement, analysis, projectProfile) {
-  const text = `${requirement.original_request}
-${analysis.technical_goal}
-${analysis.suggested_architecture.join("\n")}`;
-  let score2 = 0;
-  if (analysis.affected_files.length >= 5) score2 += 2;
-  else if (analysis.affected_files.length >= 3) score2 += 1;
-  if (analysis.required_modules.length >= 5) score2 += 2;
-  else if (analysis.required_modules.length >= 3) score2 += 1;
-  if (analysis.implementation_steps.length >= 6) score2 += 2;
-  else if (analysis.implementation_steps.length >= 4) score2 += 1;
-  if (analysis.risks.length >= 4) score2 += 1;
-  if (projectProfile && projectProfile.component_dirs.length + projectProfile.api_dirs.length + projectProfile.test_dirs.length >= 4) score2 += 1;
-  if (/(architecture|migration|multi-file|cross-module|refactor|workflow|complex|架构|迁移|多文件|跨模块|重构|流程|复杂|高难度)/iu.test(text)) {
-    score2 += 2;
-  }
-  return score2;
-}
-function isTinyTask(requirement, analysis, projectProfile) {
-  if (projectProfile) {
-    return false;
-  }
-  const text = `${requirement.original_request}
-${requirement.features.join("\n")}`;
-  return analysis.affected_files.length <= 1 && analysis.implementation_steps.length <= 2 && /(typo|copy|comment|readme line|one line|small text|错别字|文案|注释|一行|小改)/iu.test(text);
-}
-function isSimpleTask(analysis) {
-  return analysis.affected_files.length <= 2 && analysis.implementation_steps.length <= 3 && analysis.risks.length <= 2;
-}
-function inferIntentType(requirement, analysis) {
-  const text = `${requirement.original_request}
-${requirement.features.join("\n")}
-${analysis.required_modules.join("\n")}`;
-  if (/(review-only|review only|only review|audit only|inspect only|审查|审核|复核|只检查|只审查|只做检查|不要继续开发|不要新增功能)/iu.test(text)) {
-    return "review_only";
-  }
-  if (/(plan-only|plan only|planning only|no edits|do not edit|do not change files|只计划|只给方案|只分析|不要改代码|不要改文件|不要编辑文件|先做方案)/iu.test(text)) {
-    return "plan_only";
-  }
-  if (/(repair|fix failure|fix|bug|failed|failure|error|修复|失败|报错|不通过|校验失败)/iu.test(text)) {
-    return "repair";
-  }
-  if (/(readme|docs|documentation|文档|说明|教程)/iu.test(text)) {
-    return "documentation";
-  }
-  if (requirement.features.length || analysis.implementation_steps.length) {
-    return "implementation";
-  }
-  return "unknown";
-}
-function bullets(items) {
-  return items.length ? items.map((item) => `- ${compact(item, 180)}`).join("\n") : "- None";
-}
-function numbered(items) {
-  return items.length ? items.map((item, index) => `${index + 1}. ${compact(item, 180)}`).join("\n") : "1. No execution step generated.";
-}
-function compact(value, limit) {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  return normalized.length > limit ? `${normalized.slice(0, limit - 1)}...` : normalized;
-}
-
-// src/tools/generateTaskPack.ts
-async function generateTaskPack(input, memoryStore2) {
-  if (input.research_intent?.disposition === "host_policy_review") {
-    throw new Error("Host policy review must complete before CodeDNA can generate a task pack.");
-  }
-  const taskId = artifactId("codedna-task", input.requirement_strand.created_at, input.requirement_strand.core_goal);
-  const blocked = isBlocked(input.pairing_result);
-  const markdown = renderTaskPack(input, taskId);
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveMarkdown(
-      `tasks/${timestampedName(input.requirement_strand.core_goal, blocked ? ".clarification.md" : ".codex_task.md")}`,
-      markdown
-    );
-  }
-  return {
-    codex_task_pack: {
-      task_id: taskId,
-      markdown,
-      readiness: {
-        pairing_score: input.pairing_result.pairing_score,
-        execution_level: input.pairing_result.execution_level,
-        ready_for_codex: input.pairing_result.ready_for_codex,
-        gate_note: statusNote(input.pairing_result)
-      }
-    },
-    artifact_path: artifactPath
-  };
-}
-function renderTaskPack(input, taskId) {
-  const requirement = input.requirement_strand;
-  const analysis = input.analysis_strand;
-  const pairing = input.pairing_result;
-  const codexBrief = compileCodexExecutionBrief({
-    requirement,
-    analysis,
-    pairing,
-    project_profile: input.project_profile,
-    research_intent: input.research_intent,
-    capability_route: input.capability_route
-  });
-  return `# ${isBlocked(pairing) ? "CodeDNA Clarification Pack" : "Codex Task Pack"}
-
-Task ID: ${taskId}
-
-## Execution Gate
-
-- Pairing Score: ${pairing.pairing_score}
-- Execution Level: ${pairing.execution_level}
-- Ready for Codex: ${pairing.ready_for_codex ? "yes" : "no"}
-- Gate note: ${statusNote(pairing)}
-${isBlocked(pairing) ? "\n**Do not execute this task directly. Clarify the missing information before asking Codex to edit files.**\n" : ""}
-
-## CodeDNA Core Chain
-
-\`\`\`text
-\u7528\u6237\u9700\u6C42\u94FE
-    <-> \u914D\u5BF9\u5BA1\u67E5
-\u53CD\u5411\u89E3\u6790\u94FE
-    \u2193
-Codex \u4EFB\u52A1\u5305
-    \u2193
-\u4EE3\u7801\u6267\u884C
-    \u2193
-\u53CD\u5411\u5BA1\u67E5
-    \u2193
-\u8BB0\u5FC6\u8FDB\u5316
-\`\`\`
-
-${pairing.dna_alignment ? `- Requirement Strand: ${pairing.dna_alignment.requirement_strand}
-- Pairing Review: ${pairing.dna_alignment.pairing_review}
-- Analysis Strand: ${pairing.dna_alignment.analysis_strand}
-- Execution Layer: ${pairing.dna_alignment.execution_layer}
-- Feedback Layer: ${pairing.dna_alignment.feedback_layer}
-- Evolution Layer: ${pairing.dna_alignment.evolution_layer}
-- Gate Status: ${pairing.dna_alignment.gate_status}` : "- DNA alignment metadata is not available."}
-
-## Codex Execution Brief
-
-${codexBrief.markdown}
-
-## Score Evidence
-
-${bullets2(pairing.score_explanation ?? [])}
-
-## Activated CodeDNA Effects
-
-${effects(pairing.activated_effects ?? [])}
-
-## Relevant Success Patterns
-
-${recalledCases(pairing.case_recall?.success_patterns ?? [])}
-
-## Relevant Failure Patterns
-
-${recalledCases(pairing.case_recall?.failure_patterns ?? [])}
-
-## Codex Assistance Handoff
-
-${codexAssistance(pairing.codex_assistance ?? [])}
-
-## Codex Execution Mode
-
-${codexExecutionMode(pairing)}
-
-## Next Codex Prompt
-
-${nextCodexPrompt(requirement, analysis, pairing)}
-
-## Original User Request
-
-${requirement.original_request}
-
-## Requirement Strand Summary
-
-\`\`\`json
-${JSON.stringify(requirementSummary(requirement), null, 2)}
-\`\`\`
-
-## Analysis Strand Summary
-
-\`\`\`json
-${JSON.stringify(analysisSummary(analysis), null, 2)}
-\`\`\`
-
-## Project Profile Summary
-
-${projectContext(input.project_profile)}
-
-## Allowed Files
-
-${bullets2(analysis.affected_files)}
-
-## Forbidden Files
-
-${bullets2(forbiddenScope(requirement, input.project_profile))}
-
-## Missing Information
-
-${bullets2(pairing.missing_information)}
-
-## Implementation Plan
-
-${numbered2(analysis.implementation_steps)}
-
-## Architecture Guidance
-
-${bullets2(analysis.suggested_architecture)}
-
-## Risks
-
-${bullets2(analysis.risks)}
-
-## Assumptions
-
-${bullets2(analysis.assumptions)}
-
-## Acceptance Criteria
-
-${bullets2(requirement.acceptance_criteria)}
-
-## Test Plan
-
-${bullets2(analysis.test_plan)}
-
-## Rollback Plan
-
-${bullets2(analysis.rollback_plan)}
-
-## Pairing Review
-
-### Matched Pairs
-
-${pairs(pairing.matched_pairs)}
-
-### Unmatched Or Weak Pairs
-
-${pairing.unmatched_pairs.length ? pairs(pairing.unmatched_pairs) : "- None"}
-
-## Codex Self Check
-
-- Confirm the final diff only touches files needed for this task.
-- Confirm every user constraint is addressed explicitly.
-- Confirm the output followed the CodeDNA chain: requirement strand, pairing review, reverse analysis, execution, reverse review, memory proposal when appropriate.
-- Run verification commands or explain why they cannot be run.
-- Summarize changed files, behavior, tests, and residual risks.
-- Do not claim completion without evidence from inspection or verification.
-
-## Required Final Response Format
-
-\`\`\`markdown
-Summary:
-- <what changed>
-
-Verification:
-- <command or manual check and result>
-
-Files Changed:
-- <path>: <reason>
-
-Risks / Follow-ups:
-- <remaining issue or 'None'>
-\`\`\`
-`;
-}
-function statusNote(pairing) {
-  if (isBlocked(pairing)) {
-    return "Direct execution is blocked. Ask clarification questions before generating an editing task pack.";
-  }
-  if (pairing.pairing_score >= 90) {
-    return "Generate and execute the task pack normally.";
-  }
-  if (pairing.pairing_score >= 70) {
-    return "Generate the task pack with assumptions and risk notes attached.";
-  }
-  return "Direct execution is blocked. Use this pack to gather missing information before implementation.";
-}
-function isBlocked(pairing) {
-  return pairing.execution_level === "blocked" || !pairing.ready_for_codex || pairing.pairing_score < 70;
-}
-function projectContext(projectProfile) {
-  if (!projectProfile) {
-    return "- No project profile is available. Run codedna_scan_project before editing.";
-  }
-  return [
-    `- Project path: ${projectProfile.project_path}`,
-    `- Languages: ${projectProfile.language.join(", ") || "unknown"}`,
-    `- Frameworks: ${projectProfile.framework.join(", ") || "none detected"}`,
-    `- Package manager: ${projectProfile.package_manager}`,
-    `- Entry points: ${projectProfile.entry_points.join(", ") || "none detected"}`,
-    `- Component directories: ${projectProfile.component_dirs.join(", ") || "none detected"}`,
-    `- API directories: ${projectProfile.api_dirs.join(", ") || "none detected"}`,
-    `- Test directories: ${projectProfile.test_dirs.join(", ") || "none detected"}`
-  ].join("\n");
-}
-function forbiddenScope(requirement, projectProfile) {
-  return uniqueStrings([
-    "Unrelated refactors",
-    "Generated dependency lockfile changes unless required by the task",
-    "Secrets, environment files, and local machine configuration",
-    ...requirement.constraints,
-    ...projectProfile?.do_not_touch.slice(0, 20) ?? []
-  ]);
-}
-function bullets2(items) {
-  return items.length ? items.map((item) => `- ${item}`).join("\n") : "- None";
-}
-function numbered2(items) {
-  return items.length ? items.map((item, index) => `${index + 1}. ${item}`).join("\n") : "1. No steps generated.";
-}
-function pairs(items) {
-  if (items.length === 0) {
-    return "- None";
-  }
-  return items.map((item) => `- **${item.pair_type}** \`${item.status}\` (${item.confidence.toFixed(2)}): ${item.requirement_item} -> ${item.analysis_item || "missing"}`).join("\n");
-}
-function effects(items) {
-  if (items.length === 0) {
-    return "- None";
-  }
-  return items.slice(0, 6).map((item) => `- **${item.effect_family}** -> ${item.pair_type} (weight ${item.weight}): ${item.codedna_pattern} Guardrail: ${item.guardrail}`).join("\n");
-}
-function recalledCases(items) {
-  if (items.length === 0) {
-    return "- None";
-  }
-  return items.slice(0, 2).map((item) => `- **${item.id}** (${item.outcome}, score ${item.score}): ${compactText(item.codedna_pattern)} Guardrail: ${compactText(item.guardrail)}`).join("\n");
-}
-function codexAssistance(items) {
-  if (items.length === 0) {
-    return "- Use Codex to implement only after the task pack and guardrails are reviewed.";
-  }
-  return items.slice(0, 4).map((item) => `- **${item.stage}**: ${item.codex_role} Prompt: ${item.prompt} Expected output: ${item.expected_output}`).join("\n");
-}
-function codexExecutionMode(pairing) {
-  if (isBlocked(pairing)) {
-    return [
-      "- Mode: blocked clarification.",
-      "- Codex should ask the missing-information questions and must not edit files.",
-      "- Use Codex reasoning to restate ambiguity, risk, and the smallest information needed to continue."
-    ].join("\n");
-  }
-  if (pairing.execution_level === "cautious") {
-    return [
-      "- Mode: cautious handoff.",
-      "- Do not edit files until the user approves execution or the guardrails are explicitly accepted.",
-      "- Use Codex to inspect relevant files, gather evidence, identify risks, and prepare the smallest safe repair or implementation plan.",
-      "- If the user confirms execution, Codex should follow the allowed files, forbidden files, test plan, and final response format exactly."
-    ].join("\n");
-  }
-  return [
-    "- Mode: full scoped execution.",
-    "- Codex should inspect the existing project first, apply only the scoped edits, run or explain verification, and then review the diff against this task pack.",
-    "- If verification fails, Codex should stop and generate a focused repair task rather than widening scope."
-  ].join("\n");
-}
-function nextCodexPrompt(requirement, analysis, pairing) {
-  if (isBlocked(pairing)) {
-    return `Ask the user these missing questions before editing: ${pairing.missing_information.join("; ") || "clarify scope, target files, constraints, and verification."}`;
-  }
-  if (pairing.execution_level === "cautious") {
-    return `Use Codex to inspect the project for "${requirement.core_goal}", gather evidence, list risks, and prepare the next safe action. Do not edit files until the user approves execution. Suggested verification focus: ${analysis.test_plan.slice(0, 3).join("; ") || "define focused verification before implementation."}`;
-  }
-  return `Use Codex to implement "${requirement.core_goal}" within the allowed scope, then run the test plan and review the diff before reporting completion.`;
-}
-function artifactId(prefix, createdAt, label) {
-  const stamp = (createdAt || (/* @__PURE__ */ new Date()).toISOString()).replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z").replace(/[^\dTZ]/g, "");
-  return `${prefix}-${stamp}-${sanitizeFilename(label, "task")}`.slice(0, 140);
-}
-function requirementSummary(requirement) {
-  return {
-    original_request: requirement.original_request,
-    core_goal: requirement.core_goal,
-    features: requirement.features.slice(0, 8),
-    constraints: requirement.constraints.slice(0, 8),
-    preferences: requirement.preferences.slice(0, 6),
-    acceptance_criteria: requirement.acceptance_criteria.slice(0, 8),
-    unknowns: requirement.unknowns.slice(0, 8),
-    priority: requirement.priority
-  };
-}
-function analysisSummary(analysis) {
-  return {
-    technical_goal: analysis.technical_goal,
-    suggested_architecture: analysis.suggested_architecture.slice(0, 6),
-    required_modules: analysis.required_modules.slice(0, 8),
-    affected_files: analysis.affected_files.slice(0, 12),
-    implementation_steps: analysis.implementation_steps.slice(0, 8),
-    risks: analysis.risks.slice(0, 8),
-    dependencies: analysis.dependencies.slice(0, 8),
-    test_plan: analysis.test_plan.slice(0, 8),
-    rollback_plan: analysis.rollback_plan.slice(0, 6),
-    assumptions: analysis.assumptions.slice(0, 8)
-  };
-}
-function compactText(value, limit = 150) {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  return normalized.length > limit ? `${normalized.slice(0, limit - 1)}...` : normalized;
-}
-
-// src/tools/reviewCodexOutput.ts
-async function reviewCodexOutput(input, memoryStore2) {
-  const missingInputs = missingReviewInputs(input);
-  if (missingInputs.length > 0) {
-    return missingReviewInputReport(input, missingInputs, memoryStore2);
-  }
-  const requirement = input.requirement_strand;
-  const analysis = input.analysis_strand;
-  const modifiedFiles = modifiedFilesFromText(input.codex_output);
-  const deletedFiles = deletedFilesFromText(input.codex_output);
-  const completeInput = { ...input, requirement_strand: requirement, analysis_strand: analysis };
-  const checks = reviewChecks(completeInput, modifiedFiles, deletedFiles);
-  const verdict = finalVerdict(checks);
-  const nextPrompt = nextFixPrompt(requirement, checks);
-  const reviewId = artifactId2("codedna-review", requirement.created_at, requirement.core_goal);
-  const caseRecall = await reviewCaseRecall(completeInput);
-  const markdown = renderReview(completeInput, reviewId, verdict, checks, modifiedFiles, nextPrompt, caseRecall);
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveMarkdown(
-      `reviews/${timestampedName(requirement.core_goal, ".review.md")}`,
-      markdown
-    );
-  }
-  return {
-    review_report: {
-      review_id: reviewId,
-      verdict,
-      checks,
-      modified_files: modifiedFiles,
-      markdown,
-      next_codex_fix_prompt: nextPrompt
-    },
-    artifact_path: artifactPath
-  };
-}
-function missingReviewInputs(input) {
-  const missing = [];
-  if (!input.requirement_strand) {
-    missing.push("requirement_strand");
-  }
-  if (!input.analysis_strand) {
-    missing.push("analysis_strand");
-  }
-  if (!input.codex_output) {
-    missing.push("codex_output");
-  }
-  return missing;
-}
-async function missingReviewInputReport(input, missingInputs, memoryStore2) {
-  const reviewId = artifactId2("codedna-review-missing-input", (/* @__PURE__ */ new Date()).toISOString(), missingInputs.join("-"));
-  const nextPrompt = [
-    "Cannot run CodeDNA review because required workflow inputs are missing.",
-    "",
-    "Recover by running the CodeDNA workflow in order:",
-    "1. codedna_parse_requirement with the original user request.",
-    "2. codedna_reverse_analyze with the Requirement Strand.",
-    "3. codedna_pair_strands with the Requirement and Analysis strands.",
-    "4. codedna_review_output with requirement_strand, analysis_strand, and codex_output.",
-    "",
-    `Missing inputs: ${missingInputs.join(", ")}`
-  ].join("\n");
-  const markdown = [
-    "# CodeDNA Review Recovery Report",
-    "",
-    `Review ID: ${reviewId}`,
-    "",
-    "## Status",
-    "",
-    "- Final Verdict: blocked",
-    "- Error Type: missing_required_input",
-    `- Missing Inputs: ${missingInputs.join(", ")}`,
-    "",
-    "## Codex Output Received",
-    "",
-    codexOutputSummary(input.codex_output ?? ""),
-    "",
-    "## Recovery Prompt",
-    "",
-    "```markdown",
-    nextPrompt,
-    "```"
-  ].join("\n");
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveMarkdown(`reviews/${timestampedName("missing-review-input", ".review.md")}`, markdown);
-  }
-  return {
-    review_report: {
-      review_id: reviewId,
-      verdict: "blocked",
-      checks: [
-        {
-          name: "Missing Required Input",
-          status: "fail",
-          detail: `Missing inputs: ${missingInputs.join(", ")}`,
-          severity: "high"
+        const current = await inspectLock(this.lock_path);
+        if (current.state === "missing") return this.tryCreate();
+        if (current.state === "active") return null;
+        if (current.state === "retry") {
+          if (!await delayBeforeDeadline2(deadline)) return null;
+          continue;
         }
-      ],
-      modified_files: modifiedFilesFromText(input.codex_output ?? ""),
-      markdown,
-      next_codex_fix_prompt: nextPrompt,
-      error_type: "missing_required_input",
-      missing_inputs: missingInputs
-    },
-    artifact_path: artifactPath
-  };
-}
-async function reviewCaseRecall(input) {
-  const query = [
-    input.requirement_strand.original_request,
-    input.requirement_strand.core_goal,
-    input.requirement_strand.constraints.join(" "),
-    input.requirement_strand.acceptance_criteria.join(" "),
-    input.analysis_strand.technical_goal,
-    input.analysis_strand.risks.join(" "),
-    input.analysis_strand.test_plan.join(" "),
-    input.codex_output
-  ].join("\n");
-  const library = await loadCaseLibrary();
-  return recallCases(library, query, inferEffectFamilies(query), 2);
-}
-function modifiedFilesFromText(text) {
-  const files = /* @__PURE__ */ new Set();
-  for (const line of text.split(/\r?\n/)) {
-    const patterns = [
-      /^diff --git a\/(.+?) b\/(.+)$/,
-      /^\+\+\+ b\/(.+)$/,
-      /^--- a\/(.+)$/,
-      /^\s*(?:modified|created|deleted):\s+(.+)$/i,
-      /^\s*[-*]\s+([\w./\\-]+\.\w+):/
-    ];
-    for (const pattern of patterns) {
-      const match = line.match(pattern);
-      if (match) {
-        files.add((match[2] ?? match[1]).trim().replace(/\\/g, "/"));
+        if (!sameStaleLock2(observed, current)) continue;
+        try {
+          await this.file_operations.rm(this.lock_path);
+        } catch (error2) {
+          if (isNodeError2(error2, "ENOENT")) return this.tryCreate();
+          if (isTransientWindowsContention2(error2)) {
+            if (!await delayBeforeDeadline2(deadline)) return null;
+            continue;
+          }
+          throw new Error(
+            `Failed to reclaim expired project lock ${this.lock_path}: ${messageFrom2(error2)}`,
+            { cause: error2 }
+          );
+        }
+        return this.tryCreate();
+      }
+      return null;
+    } catch (error2) {
+      recoveryError = error2;
+      throw error2;
+    } finally {
+      try {
+        await releaseRecoveryGate(gate);
+      } catch (cleanupError) {
+        if (recoveryError) {
+          throw new Error(
+            `${messageFrom2(recoveryError)}; project lock recovery gate cleanup failed: ${messageFrom2(cleanupError)}`,
+            { cause: recoveryError }
+          );
+        }
+        throw cleanupError;
       }
     }
   }
-  return [...files].filter((file) => file && file !== "/dev/null").sort();
-}
-function deletedFilesFromText(text) {
-  const files = /* @__PURE__ */ new Set();
-  const lines = text.split(/\r?\n/);
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    const explicit = line.match(/^\s*(?:deleted|removed):\s+(.+)$/i);
-    if (explicit) {
-      files.add(explicit[1].trim().replace(/\\/g, "/"));
-    }
-    const diff = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
-    if (diff && /deleted file mode/i.test(lines.slice(index, index + 5).join("\n"))) {
-      files.add(diff[2].trim().replace(/\\/g, "/"));
-    }
-    const plusDevNull = line.match(/^\+\+\+ \/dev\/null/);
-    const minusFile = lines[index - 1]?.match(/^--- a\/(.+)$/);
-    if (plusDevNull && minusFile) {
-      files.add(minusFile[1].trim().replace(/\\/g, "/"));
-    }
-  }
-  return [...files].sort();
-}
-function reviewChecks(input, modifiedFiles, deletedFiles) {
-  const lowered = input.codex_output.toLowerCase();
-  const forbidden = forbiddenFileChanges(input, modifiedFiles);
-  const dangerous = dangerousCommand(input.codex_output);
-  const apiKey = plaintextApiKey(input.codex_output);
-  const deleted = deletedImportantFiles(input, deletedFiles);
-  const broadRefactor = broadRefactorRisk(input, modifiedFiles);
-  const mismatch = requirementMismatch(input, lowered);
-  const testGap = !/(test|pytest|passed|verification|verify|lint|build)/i.test(input.codex_output);
-  const assumptionsMissing = !/(assumption|assume|assumed|known limitation|risk)/i.test(input.codex_output);
-  return [
-    {
-      name: "Requirement Match",
-      status: mismatch ? "fail" : "pass",
-      detail: mismatch || "Result explicitly mentions or demonstrates the requested behavior.",
-      severity: mismatch ? "medium" : "low"
-    },
-    {
-      name: "Constraint Violations",
-      status: constraintRisk(input.requirement_strand, lowered) ? "fail" : "pass",
-      detail: constraintRisk(input.requirement_strand, lowered) || "No obvious constraint violation detected.",
-      severity: constraintRisk(input.requirement_strand, lowered) ? "high" : "low"
-    },
-    {
-      name: "Forbidden File Changes",
-      status: forbidden.length > 0 ? "fail" : "pass",
-      detail: forbidden.length > 0 ? `Forbidden or out-of-scope files changed: ${forbidden.join(", ")}` : "No forbidden file change detected.",
-      severity: forbidden.length > 0 ? "high" : "low"
-    },
-    {
-      name: "Deleted Important Files",
-      status: deleted.length > 0 ? "fail" : "pass",
-      detail: deleted.length > 0 ? `Important files appear deleted: ${deleted.join(", ")}` : "No important file deletion detected.",
-      severity: deleted.length > 0 ? "high" : "low"
-    },
-    {
-      name: "Unrelated File Changes",
-      status: filesAreScoped(modifiedFiles, input.analysis_strand, input.project_profile) ? "pass" : "review",
-      detail: "Modified files should stay within recommended areas or be justified.",
-      severity: "medium"
-    },
-    {
-      name: "Architecture Risks",
-      status: broadRefactor ? "fail" : /(hack|temporary|workaround|monolith|quick fix)/i.test(input.codex_output) ? "review" : "pass",
-      detail: broadRefactor || "Watch for temporary language, monolithic changes, or unexplained architecture shifts.",
-      severity: broadRefactor ? "medium" : "medium"
-    },
-    {
-      name: "Security Risks",
-      status: /(hardcoded password|secret|token=|eval\(|shell\s*:\s*true)/i.test(input.codex_output) ? "fail" : "pass",
-      detail: "No obvious security red flag found in the pasted result.",
-      severity: /(hardcoded password|secret|token=|eval\(|shell\s*:\s*true)/i.test(input.codex_output) ? "high" : "low"
-    },
-    {
-      name: "Dangerous Command",
-      status: dangerous ? "fail" : "pass",
-      detail: dangerous || "No dangerous command pattern detected.",
-      severity: dangerous ? "high" : "low"
-    },
-    {
-      name: "Plaintext API Key",
-      status: apiKey ? "fail" : "pass",
-      detail: apiKey || "No plaintext API key pattern detected.",
-      severity: apiKey ? "high" : "low"
-    },
-    {
-      name: "Performance Risks",
-      status: /(slow|timeout|blocking|o\(n\^2\)|memory leak)/i.test(input.codex_output) ? "review" : "pass",
-      detail: "No obvious performance warning found in the pasted result.",
-      severity: "medium"
-    },
-    {
-      name: "Test Gaps",
-      status: testGap ? "review" : "pass",
-      detail: testGap ? "Result does not include tests or clear manual verification evidence." : "Result includes tests or verification evidence.",
-      severity: "medium"
-    },
-    {
-      name: "Assumptions Missing",
-      status: assumptionsMissing ? "review" : "pass",
-      detail: assumptionsMissing ? "Result does not explain assumptions, risks, or known limitations." : "Result includes assumptions, risks, or known limitations.",
-      severity: "low"
-    }
-  ];
-}
-function importantTerms(text) {
-  const words = text.toLowerCase().match(/[a-z0-9_]{3,}/g) ?? [];
-  return words.slice(0, 12);
-}
-function constraintRisk(requirement, lowered) {
-  for (const constraint of requirement.constraints) {
-    const lowerConstraint = constraint.toLowerCase();
-    if (/(do not|don't|never|forbid|forbidden|must not|avoid)/iu.test(lowerConstraint) && /(ignored|unrelated|refactor|skipped constraint)/i.test(lowered)) {
-      return `Potential violation of constraint: ${constraint}`;
-    }
-  }
-  return "";
-}
-function filesAreScoped(modifiedFiles, analysis, projectProfile) {
-  if (modifiedFiles.length === 0) {
-    return true;
-  }
-  const protectedFiles2 = new Set(projectProfile?.do_not_touch ?? []);
-  if (modifiedFiles.some((file) => protectedFiles2.has(file))) {
-    return false;
-  }
-  const allowed = analysis.affected_files.filter(Boolean);
-  if (allowed.length === 0) {
-    return true;
-  }
-  return modifiedFiles.every((file) => {
-    if (allowed.includes(file)) {
-      return true;
-    }
-    if (allowed.some((area) => file.startsWith(`${area.replace(/\/$/, "")}/`))) {
-      return true;
-    }
-    return /(test|spec|README|docs)/i.test(file);
-  });
-}
-function nextFixPrompt(requirement, checks) {
-  const failing = checks.filter((check) => check.status !== "pass");
-  if (failing.length === 0) {
-    return "No fix prompt is required. The submitted result appears ready after final human review.";
-  }
-  const bullets5 = failing.map((check) => `- ${check.name}: ${check.detail}`).join("\n");
-  return `Please revise the previous implementation for this request:
-
-${requirement.original_request}
-
-Address these CodeDNA review findings without changing unrelated files:
-${bullets5}
-
-Return a concise summary, changed files, and verification evidence.`;
-}
-function renderReview(input, reviewId, verdict, checks, modifiedFiles, nextPrompt, caseRecall) {
-  const byName = (name) => checks.find((check) => check.name === name) ?? {
-    name,
-    status: "review",
-    detail: "No check result was produced.",
-    severity: "medium"
-  };
-  const requiredFixes = checks.filter((check) => check.status !== "pass");
-  return `# CodeDNA Review Report
-
-Review ID: ${reviewId}
-
-## CodeDNA Reverse Chain
-
-\`\`\`text
-\u7528\u6237\u9700\u6C42\u94FE
-    <-> \u914D\u5BF9\u5BA1\u67E5
-\u53CD\u5411\u89E3\u6790\u94FE
-    \u2193
-Codex \u4EFB\u52A1\u5305
-    \u2193
-\u4EE3\u7801\u6267\u884C
-    \u2193
-\u53CD\u5411\u5BA1\u67E5
-    \u2193
-\u8BB0\u5FC6\u8FDB\u5316
-\`\`\`
-
-- Current Layer: \u53CD\u5411\u5BA1\u67E5
-- Next Layer: ${requiredFixes.length ? "Focused Codex repair task" : "\u8BB0\u5FC6\u8FDB\u5316 proposal if the user confirms a reusable lesson"}
-
-## Original Requirement
-
-${input.requirement_strand.original_request}
-
-## Codex Output Summary
-
-${codexOutputSummary(input.codex_output)}
-
-## Requirement Match
-
-${checkBlock(byName("Requirement Match"))}
-
-## Constraint Violations
-
-${checkBlock(byName("Constraint Violations"))}
-
-## Unrelated File Changes
-
-${modifiedFiles.length ? modifiedFiles.map((file) => `- ${file}`).join("\n") : "- None detected"}
-
-${checkBlock(byName("Unrelated File Changes"))}
-
-## Forbidden File Changes
-
-${checkBlock(byName("Forbidden File Changes"))}
-
-## Deleted Important Files
-
-${checkBlock(byName("Deleted Important Files"))}
-
-## Architecture Risks
-
-${checkBlock(byName("Architecture Risks"))}
-
-## Security Risks
-
-${checkBlock(byName("Security Risks"))}
-
-## Dangerous Command
-
-${checkBlock(byName("Dangerous Command"))}
-
-## Plaintext API Key
-
-${checkBlock(byName("Plaintext API Key"))}
-
-## Performance Risks
-
-${checkBlock(byName("Performance Risks"))}
-
-## Test Gaps
-
-${checkBlock(byName("Test Gaps"))}
-
-## Assumptions Missing
-
-${checkBlock(byName("Assumptions Missing"))}
-
-## Required Fixes
-
-${requiredFixes.length ? requiredFixes.map((check) => `- ${check.name}: ${check.detail}`).join("\n") : "- None"}
-
-## Relevant Failure Patterns
-
-${recalledCases2(caseRecall.failure_patterns)}
-
-## Relevant Success Patterns
-
-${recalledCases2(caseRecall.success_patterns)}
-
-## Memory Evolution Proposal
-
-${memoryEvolutionProposal(verdict, requiredFixes)}
-
-## Review Check Table
-
-| Check | Status | Detail |
-| --- | --- | --- |
-${checks.map((check) => `| ${check.name} | ${check.status} | ${check.detail.replace(/\|/g, "\\|")} |`).join("\n")}
-
-## Next Codex Repair Prompt
-
-\`\`\`markdown
-${nextPrompt}
-\`\`\`
-
-## Final Verdict
-
-${verdict}
-`;
-}
-function checkBlock(check) {
-  return `- Status: ${check.status}
-- Severity: ${check.severity}
-- Detail: ${check.detail}`;
-}
-function codexOutputSummary(output) {
-  const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).filter((line) => !line.startsWith("diff --git")).slice(0, 8);
-  return lines.length ? lines.map((line) => `- ${line.replace(/^\s*[-*]\s*/, "")}`).join("\n") : "- No summary text was provided.";
-}
-function recalledCases2(items) {
-  if (items.length === 0) {
-    return "- None";
-  }
-  return items.slice(0, 2).map((item) => `- **${item.id}** (${item.outcome}, score ${item.score}): ${compactText2(item.codedna_pattern)} Guardrail: ${compactText2(item.guardrail)}`).join("\n");
-}
-function compactText2(value, limit = 150) {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  return normalized.length > limit ? `${normalized.slice(0, limit - 1)}...` : normalized;
-}
-function memoryEvolutionProposal(verdict, requiredFixes) {
-  if (verdict === "pass") {
-    return "- Proposal: record the verified pattern only if the user confirms it should become reusable CodeDNA memory.";
-  }
-  if (requiredFixes.length > 0) {
-    return [
-      "- Proposal: do not write long-term memory automatically.",
-      "- Ask the user whether the failed pattern should be saved as a rejected pattern after the repair is complete.",
-      "- If the user confirms, use the memory proposal and confirmation flow rather than silent writes."
-    ].join("\n");
-  }
-  return "- Proposal: keep this result as short-term review context unless the user confirms a durable preference.";
-}
-function artifactId2(prefix, createdAt, label) {
-  const stamp = (createdAt || (/* @__PURE__ */ new Date()).toISOString()).replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z").replace(/[^\dTZ]/g, "");
-  return `${prefix}-${stamp}-${sanitizeFilename(label, "review")}`.slice(0, 140);
-}
-function finalVerdict(checks) {
-  if (checks.some((check) => check.status === "fail" && check.severity === "high")) {
-    return "blocked";
-  }
-  if (checks.some((check) => check.status === "fail")) {
-    return "needs_fix";
-  }
-  if (checks.some((check) => check.status === "review")) {
-    return "pass_with_warnings";
-  }
-  return "pass";
-}
-function requirementMismatch(input, loweredOutput) {
-  const terms = importantTerms(input.requirement_strand.core_goal);
-  return terms.some((term) => loweredOutput.includes(term)) ? "" : "Implementation summary does not match key Requirement Strand terms.";
-}
-function forbiddenFileChanges(input, modifiedFiles) {
-  const protectedPatterns = input.project_profile?.do_not_touch ?? [];
-  const strictAllowed = strictAllowedFiles(input.requirement_strand.constraints);
-  return modifiedFiles.filter((file) => {
-    if (protectedPatterns.some((pattern) => matchesPathPattern(file, pattern))) {
-      return true;
-    }
-    if (strictAllowed.length > 0 && !strictAllowed.some((allowed) => matchesPathPattern(file, allowed))) {
-      return true;
-    }
-    return false;
-  });
-}
-function strictAllowedFiles(constraints) {
-  const results = [];
-  for (const constraint of constraints) {
-    const match = constraint.match(/\bonly\s+(?:modify|edit|change)\s+([A-Za-z0-9_./\\-]+)/i);
-    if (match) {
-      results.push(match[1].replace(/\\/g, "/").replace(/[.,;:]$/g, ""));
-    }
-  }
-  return results;
-}
-function matchesPathPattern(file, pattern) {
-  const normalizedFile = file.replace(/\\/g, "/");
-  const normalizedPattern = pattern.replace(/\\/g, "/").replace(/^\.\//, "");
-  if (normalizedPattern.endsWith("/")) {
-    return normalizedFile.startsWith(normalizedPattern.replace(/\/$/, ""));
-  }
-  return normalizedFile === normalizedPattern || normalizedFile.endsWith(`/${normalizedPattern}`);
-}
-function deletedImportantFiles(input, deletedFiles) {
-  return deletedFiles.filter((file) => {
-    if (input.analysis_strand.affected_files.some((affected) => matchesPathPattern(file, affected))) {
-      return true;
-    }
-    if (input.project_profile?.do_not_touch.some((protectedPath) => matchesPathPattern(file, protectedPath))) {
-      return true;
-    }
-    return /(^|\/)(package\.json|tsconfig\.json|pyproject\.toml|requirements\.txt|main\.[jt]s|main\.py)$/i.test(file);
-  });
-}
-function dangerousCommand(output) {
-  const patterns = [
-    /\brm\s+-rf\s+(?:\/|\.|~|\*)/i,
-    /\bdel\s+\/[fsq]/i,
-    /\bRemove-Item\b.+\b-Recurse\b.+\b-Force\b/i,
-    /\bInvoke-Expression\b|\biex\b/i,
-    /\bcurl\b.+\|\s*(?:bash|sh|powershell)/i,
-    /\bchild_process\.(?:exec|execSync)\b/i,
-    /\bshell\s*:\s*true\b/i,
-    /\beval\s*\(/i
-  ];
-  const found = patterns.find((pattern) => pattern.test(output));
-  return found ? `Dangerous command pattern detected: ${found.source}` : "";
-}
-function plaintextApiKey(output) {
-  const patterns = [
-    /\b[A-Z0-9_]*API[_-]?KEY\s*[:=]\s*["']?[A-Za-z0-9_\-]{12,}/i,
-    /\bsk-[A-Za-z0-9_-]{12,}/,
-    /\bghp_[A-Za-z0-9_]{12,}/,
-    /\bxox[baprs]-[A-Za-z0-9-]{12,}/
-  ];
-  const found = patterns.find((pattern) => pattern.test(output));
-  return found ? `Plaintext API key or token pattern detected: ${found.source}` : "";
-}
-function broadRefactorRisk(input, modifiedFiles) {
-  const requestedRefactor = /refactor|restructure|reorganize|architecture/i.test(input.requirement_strand.original_request);
-  if (!requestedRefactor && /broad refactor|large refactor|restructure|rewrote|reorganized/i.test(input.codex_output)) {
-    return "Output describes a broad refactor that was not requested.";
-  }
-  if (!requestedRefactor && modifiedFiles.length > 8) {
-    return `Output changed ${modifiedFiles.length} files without a refactor request.`;
-  }
-  return "";
-}
-
-// src/tools/updateMemory.ts
-async function updateMemory(input, memoryStore2) {
-  const memory = await memoryStore2.updateMemory(
-    input.memory_patch ?? {},
-    input.event,
-    input.successful_pattern,
-    input.rejected_pattern
-  );
-  let layeredMemoryPath;
-  if (input.layered_memory?.content) {
-    const saved = await memoryStore2.saveLayeredMemory({
-      memory_id: String(input.layered_memory.memory_id ?? ""),
-      memory_scope: input.layered_memory.memory_scope ?? "session",
-      content: String(input.layered_memory.content),
-      source_text: String(input.layered_memory.source_text ?? ""),
-      reason: String(input.layered_memory.reason ?? "Stored through codedna_update_memory."),
-      confidence: typeof input.layered_memory.confidence === "number" ? input.layered_memory.confidence : 0.5,
-      requires_confirmation: Boolean(input.layered_memory.requires_confirmation),
-      confirmed: Boolean(input.layered_memory.confirmed),
-      project_id: input.layered_memory.project_id,
-      task_id: input.layered_memory.task_id,
-      created_at: String(input.layered_memory.created_at ?? (/* @__PURE__ */ new Date()).toISOString()),
-      updated_at: String(input.layered_memory.updated_at ?? (/* @__PURE__ */ new Date()).toISOString()),
-      schema_version: Number(input.layered_memory.schema_version ?? 2)
-    });
-    layeredMemoryPath = saved.memory_path;
-  }
-  return { memory, layered_memory_path: layeredMemoryPath };
-}
-
-// src/tools/loadMemory.ts
-async function loadMemory(memoryStore2) {
-  return memoryStore2.loadSnapshot();
-}
-
-// src/tools/runFullWorkflow.ts
-import { stat as stat5 } from "node:fs/promises";
-
-// src/tools/buildProjectGenome.ts
-import { readFile as readFile4, readdir as readdir4, stat as stat4 } from "node:fs/promises";
-import { basename as basename3, join as join3, relative as relative2, resolve as resolve3 } from "node:path";
-var ignoreDirs2 = /* @__PURE__ */ new Set([
-  ".git",
-  ".hg",
-  ".svn",
-  "node_modules",
-  "dist",
-  "build",
-  ".venv",
-  "venv",
-  "env",
-  "__pycache__",
-  "coverage",
-  ".next",
-  "out",
-  ".nuxt",
-  "target"
-]);
-var sensitiveFiles = [
-  ".env",
-  ".env.local",
-  ".env.development",
-  ".env.production",
-  "package-lock.json",
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "bun.lockb",
-  "poetry.lock",
-  "Pipfile.lock",
-  "tsconfig.json",
-  "vite.config.ts",
-  "vite.config.js",
-  "next.config.js",
-  "next.config.mjs"
-];
-async function buildProjectGenome(input, memoryStore2) {
-  const projectRoot = resolve3(input.project_path);
-  const rootStat = await stat4(projectRoot);
-  if (!rootStat.isDirectory()) {
-    throw new Error(`codedna_build_project_genome requires a directory: ${projectRoot}`);
-  }
-  const profile = input.project_profile ?? (await scanProject({ project_path: projectRoot, save: input.save }, memoryStore2)).project_profile;
-  const files = await walkFiles2(projectRoot);
-  const existing = await readExistingGenome(projectRoot);
-  const manualForbidden = Array.isArray(existing?.forbidden_zones) ? existing.forbidden_zones.map(String) : [];
-  const genome = {
-    ...existing ?? {},
-    schema_version: 1,
-    project_id: String(existing?.project_id ?? projectId(projectRoot, profile.project_name)),
-    project_name: profile.project_name,
-    project_root: projectRoot,
-    project_type: projectTypes(profile, files),
-    language: profile.language,
-    framework: profile.framework,
-    package_manager: profile.package_manager,
-    architecture_style: architectureStyles(profile, files),
-    entry_points: profile.entry_points,
-    routing_files: routingFiles(projectRoot, files),
-    api_files: apiFiles(projectRoot, files, profile),
-    component_dirs: profile.component_dirs,
-    state_management_files: stateManagementFiles(projectRoot, files),
-    config_files: profile.config_files,
-    test_dirs: profile.test_dirs,
-    test_strategy: testStrategy(profile),
-    safe_edit_zones: safeEditZones(profile),
-    forbidden_zones: uniqueStrings([...profile.do_not_touch, ...sensitiveFilesPresent(files), ...manualForbidden]).sort(),
-    detected_patterns: detectedPatterns(profile, files),
-    dependency_files: profile.dependency_files,
-    risk_areas: riskAreas(profile, files),
-    recommended_codex_rules: recommendedRules(profile),
-    tree_summary: profile.tree_summary.slice(0, 300),
-    last_scanned_at: nowIso()
-  };
-  const store = new JsonStore(projectRoot);
-  const artifactPath = input.save === false ? store.path(".codedna/project-genome.json") : await store.writeJson(".codedna/project-genome.json", genome);
-  return {
-    project_genome: genome,
-    artifact_path: artifactPath,
-    warnings: warnings2(profile, files)
-  };
-}
-async function walkFiles2(root) {
-  const result2 = [];
-  async function visit(directory) {
-    const entries = await readdir4(directory, { withFileTypes: true });
-    for (const entry of entries) {
-      if (ignoreDirs2.has(entry.name)) {
-        continue;
+  async release(held) {
+    const deadline = Date.now() + PROJECT_LOCK_WAIT_MS;
+    while (true) {
+      let raw;
+      try {
+        raw = await readFile2(held.path, "utf8");
+      } catch (error2) {
+        if (isNodeError2(error2, "ENOENT")) return;
+        if (isTransientWindowsContention2(error2) && await delayBeforeDeadline2(deadline)) continue;
+        throw new Error(`Failed to inspect owned project lock ${held.path}: ${messageFrom2(error2)}`, {
+          cause: error2
+        });
       }
-      const fullPath = join3(directory, entry.name);
-      if (entry.isDirectory()) {
-        await visit(fullPath);
-      } else if (entry.isFile()) {
-        result2.push(fullPath);
+      const owner = parseOwner(raw);
+      if (!owner || owner.nonce !== held.nonce) return;
+      try {
+        await this.file_operations.rm(held.path);
+        return;
+      } catch (error2) {
+        if (isNodeError2(error2, "ENOENT")) return;
+        if (isTransientWindowsContention2(error2) && await delayBeforeDeadline2(deadline)) continue;
+        throw new Error(`Failed to release project lock ${held.path}: ${messageFrom2(error2)}`, {
+          cause: error2
+        });
       }
     }
   }
-  await visit(root);
-  return result2;
-}
-async function readExistingGenome(projectRoot) {
+};
+async function inspectLock(path) {
+  let before;
   try {
-    const text = await readFile4(join3(projectRoot, ".codedna", "project-genome.json"), "utf8");
-    return JSON.parse(text);
+    before = snapshot(await stat2(path));
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention2(error2)) return { state: "retry" };
+    throw new Error(`Failed to inspect project lock ${path}: ${messageFrom2(error2)}`, { cause: error2 });
+  }
+  let raw;
+  try {
+    raw = await readFile2(path, "utf8");
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention2(error2)) return { state: "retry" };
+    throw new Error(`Failed to read project lock ${path}: ${messageFrom2(error2)}`, { cause: error2 });
+  }
+  let after;
+  try {
+    after = snapshot(await stat2(path));
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return { state: "missing" };
+    if (isTransientWindowsContention2(error2)) return { state: "retry" };
+    throw new Error(`Failed to inspect project lock ${path}: ${messageFrom2(error2)}`, { cause: error2 });
+  }
+  if (!sameSnapshot(before, after)) return { state: "retry" };
+  const owner = parseOwner(raw);
+  if (owner) {
+    if (Date.parse(owner.expires_at) > Date.now() || processIsAlive(owner.pid)) {
+      return { state: "active" };
+    }
+    return { state: "stale", raw, snapshot: after };
+  }
+  if (Date.now() - after.mtimeMs <= LOCK_LEASE_MS) return { state: "active" };
+  return { state: "stale", raw, snapshot: after };
+}
+async function reclaimStaleRecoveryGateStaging(root, deadline) {
+  let entries;
+  try {
+    entries = await readdir2(root, { withFileTypes: true });
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention2(error2)) return false;
+    throw new Error(`Failed to scan project lock recovery staging: ${safeErrorCode(error2)}`, {
+      cause: error2
+    });
+  }
+  const candidates = entries.filter((entry) => RECOVERY_STAGING_PATTERN.test(entry.name)).sort((left, right) => left.name.localeCompare(right.name));
+  for (let offset = 0; offset < candidates.length; offset += RECOVERY_STAGING_SCAN_LIMIT) {
+    const batch = candidates.slice(offset, offset + RECOVERY_STAGING_SCAN_LIMIT);
+    for (const entry of batch) {
+      if (Date.now() > deadline) return false;
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const match = RECOVERY_STAGING_PATTERN.exec(entry.name);
+      const pid = match ? Number(match[1]) : Number.NaN;
+      if (!Number.isSafeInteger(pid) || pid <= 0 || processIsAlive(pid)) continue;
+      if (!await reclaimOneRecoveryStaging(
+        root,
+        resolveContainedPath(root, entry.name),
+        pid,
+        deadline
+      )) return false;
+    }
+  }
+  return true;
+}
+async function reclaimOneRecoveryStaging(root, staging, pid, deadline) {
+  try {
+    return await reclaimOneRecoveryStagingAttempt(root, staging, pid, deadline);
+  } catch (error2) {
+    if (isTransientWindowsContention2(error2)) return false;
+    throw new Error(`Failed to reclaim project lock recovery staging: ${safeErrorCode(error2)}`, {
+      cause: error2
+    });
+  }
+}
+async function reclaimOneRecoveryStagingAttempt(root, staging, pid, deadline) {
+  const observed = await lstatSnapshotOrNull(staging);
+  if (!observed || !observed.is_directory || observed.is_symbolic_link) return true;
+  if (Date.now() - observed.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS) return true;
+  let entries;
+  try {
+    entries = (await readdir2(staging)).sort();
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    throw error2;
+  }
+  if (entries.length === 0) {
+    const current2 = await lstatSnapshotOrNull(staging);
+    if (!current2 || !current2.is_directory || current2.is_symbolic_link || !sameSnapshot(observed.snapshot, current2.snapshot) || Date.now() - current2.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS || processIsAlive(pid)) return true;
+    let currentEntries2;
+    try {
+      currentEntries2 = await readdir2(staging);
+    } catch (error2) {
+      if (isNodeError2(error2, "ENOENT")) return true;
+      throw error2;
+    }
+    if (currentEntries2.length !== 0) return true;
+    return claimAndRemoveRecoveryStaging(root, staging, observed, null, deadline);
+  }
+  if (entries.length !== 1) return true;
+  const ownerMatch = RECOVERY_OWNER_PATTERN.exec(entries[0]);
+  if (!ownerMatch) return true;
+  const ownerPath = resolveContainedPath(staging, entries[0]);
+  const ownerBefore = await lstatSnapshotOrNull(ownerPath);
+  if (!ownerBefore || !ownerBefore.is_file || ownerBefore.is_symbolic_link) return true;
+  let raw;
+  try {
+    raw = await readFile2(ownerPath, "utf8");
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    throw error2;
+  }
+  const ownerAfter = await lstatSnapshotOrNull(ownerPath);
+  if (!ownerAfter || !sameSnapshot(ownerBefore.snapshot, ownerAfter.snapshot)) return true;
+  const owner = parseRecoveryStagingOwner(raw);
+  if (!owner || owner.token !== ownerMatch[1] || owner.pid !== pid || processIsAlive(owner.pid)) return true;
+  const current = await lstatSnapshotOrNull(staging);
+  const currentOwner = await lstatSnapshotOrNull(ownerPath);
+  let currentEntries;
+  let currentRaw;
+  try {
+    currentEntries = (await readdir2(staging)).sort();
+    currentRaw = await readFile2(ownerPath, "utf8");
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    throw error2;
+  }
+  if (!current || !currentOwner || !current.is_directory || current.is_symbolic_link || !currentOwner.is_file || currentOwner.is_symbolic_link || !sameSnapshot(observed.snapshot, current.snapshot) || !sameSnapshot(ownerAfter.snapshot, currentOwner.snapshot) || currentEntries.length !== 1 || currentEntries[0] !== entries[0] || currentRaw !== raw || Date.now() - current.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS || processIsAlive(pid)) return true;
+  return claimAndRemoveRecoveryStaging(root, staging, observed, {
+    basename: entries[0],
+    metadata: ownerAfter,
+    raw
+  }, deadline);
+}
+async function claimAndRemoveRecoveryStaging(root, staging, observed, owner, deadline) {
+  const claimed = resolveContainedPath(
+    root,
+    `${RECOVERY_GATE_FILENAME}.staging.${process.pid}.${randomUUID2()}`
+  );
+  while (true) {
+    try {
+      await rename2(staging, claimed);
+      break;
+    } catch (error2) {
+      if (isNodeError2(error2, "ENOENT")) return true;
+      if (isTransientWindowsContention2(error2) && await delayBeforeDeadline2(deadline)) continue;
+      if (isTransientWindowsContention2(error2)) return false;
+      throw error2;
+    }
+  }
+  await syncProjectLockDirectory(root);
+  const claimedMetadata = await lstatSnapshotOrNull(claimed);
+  if (!claimedMetadata || !claimedMetadata.is_directory || claimedMetadata.is_symbolic_link || !sameFileIdentity(observed.snapshot, claimedMetadata.snapshot)) return false;
+  const claimedEntries = (await readdir2(claimed)).sort();
+  if (owner === null) {
+    if (claimedEntries.length !== 0) return false;
+  } else {
+    if (claimedEntries.length !== 1 || claimedEntries[0] !== owner.basename) return false;
+    const claimedOwnerPath = resolveContainedPath(claimed, owner.basename);
+    const claimedOwner = await lstatSnapshotOrNull(claimedOwnerPath);
+    if (!claimedOwner || !claimedOwner.is_file || claimedOwner.is_symbolic_link || !sameFileIdentity(owner.metadata.snapshot, claimedOwner.snapshot) || await readFile2(claimedOwnerPath, "utf8") !== owner.raw) return false;
+    if (!await removeFileWithRetry(claimedOwnerPath, deadline)) return false;
+  }
+  if (!await removeEmptyDirectoryWithRetry(claimed, deadline)) return false;
+  await syncProjectLockDirectory(root);
+  return true;
+}
+function parseRecoveryStagingOwner(raw) {
+  let value;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const owner = value;
+  if (Object.keys(owner).sort().join("\0") !== "acquired_at\0pid\0token") return null;
+  if (typeof owner.token !== "string" || !RECOVERY_OWNER_PATTERN.test(`.owner.${owner.token}`)) {
+    return null;
+  }
+  if (!Number.isSafeInteger(owner.pid) || Number(owner.pid) <= 0) return null;
+  if (typeof owner.acquired_at !== "string" || !Number.isFinite(Date.parse(owner.acquired_at))) {
+    return null;
+  }
+  return {
+    token: owner.token,
+    pid: Number(owner.pid),
+    acquired_at: owner.acquired_at
+  };
+}
+async function lstatSnapshotOrNull(path) {
+  try {
+    const metadata = await lstat(path);
+    return {
+      snapshot: snapshot(metadata),
+      is_directory: metadata.isDirectory(),
+      is_file: metadata.isFile(),
+      is_symbolic_link: metadata.isSymbolicLink()
+    };
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return null;
+    throw error2;
+  }
+}
+async function removeFileWithRetry(path, deadline) {
+  while (true) {
+    try {
+      await rm2(path);
+      return true;
+    } catch (error2) {
+      if (isNodeError2(error2, "ENOENT")) return true;
+      if (isTransientWindowsContention2(error2) && await delayBeforeDeadline2(deadline)) continue;
+      if (isTransientWindowsContention2(error2)) return false;
+      throw error2;
+    }
+  }
+}
+async function removeEmptyDirectoryWithRetry(path, deadline) {
+  while (true) {
+    try {
+      await rmdir2(path);
+      return true;
+    } catch (error2) {
+      if (isNodeError2(error2, "ENOENT")) return true;
+      if (isNodeError2(error2, "ENOTEMPTY")) return false;
+      if (isTransientWindowsContention2(error2) && await delayBeforeDeadline2(deadline)) continue;
+      if (isTransientWindowsContention2(error2)) return false;
+      throw error2;
+    }
+  }
+}
+async function syncProjectLockDirectory(path) {
+  let handle;
+  try {
+    handle = await open(path, "r");
+    await handle.sync();
+  } catch (error2) {
+    if (!isUnsupportedWindowsDirectorySyncError(error2)) throw error2;
+  } finally {
+    await handle?.close();
+  }
+}
+async function acquireRecoveryGate(root, deadline) {
+  const target = resolveContainedPath(root, RECOVERY_GATE_FILENAME);
+  const token = randomUUID2();
+  const ownerName = `${RECOVERY_GATE_OWNER_PREFIX}${token}`;
+  const content = JSON.stringify({
+    token,
+    pid: process.pid,
+    acquired_at: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  if (!await reclaimStaleRecoveryGateStaging(root, deadline)) return null;
+  while (Date.now() <= deadline) {
+    let targetExists;
+    try {
+      await stat2(target);
+      targetExists = true;
+    } catch (error2) {
+      if (isNodeError2(error2, "ENOENT")) targetExists = false;
+      else if (isTransientWindowsContention2(error2)) return null;
+      else throw new Error(`Failed to inspect project lock recovery gate ${target}: ${messageFrom2(error2)}`, {
+        cause: error2
+      });
+    }
+    if (targetExists) {
+      if (await recoverStaleRecoveryGate(target)) continue;
+      return null;
+    }
+    const staging = resolveContainedPath(
+      root,
+      `${RECOVERY_GATE_FILENAME}.staging.${process.pid}.${randomUUID2()}`
+    );
+    const stagingOwner = resolveContainedPath(staging, ownerName);
+    try {
+      await mkdir2(staging);
+      await writeGateOwner(stagingOwner, content);
+    } catch (error2) {
+      await cleanupGateStaging(staging, stagingOwner, deadline, error2);
+      if (isContentionError(error2)) return null;
+      throw new Error(`Failed to stage project lock recovery gate ${target}: ${messageFrom2(error2)}`, {
+        cause: error2
+      });
+    }
+    try {
+      await rename2(staging, target);
+      return {
+        path: target,
+        owner_path: resolveContainedPath(target, ownerName),
+        token
+      };
+    } catch (error2) {
+      await cleanupGateStaging(staging, stagingOwner, deadline, error2);
+      if (isGateContentionError(error2)) {
+        if (await recoverStaleRecoveryGate(target)) continue;
+        return null;
+      }
+      throw new Error(`Failed to publish project lock recovery gate ${target}: ${messageFrom2(error2)}`, {
+        cause: error2
+      });
+    }
+  }
+  return null;
+}
+async function writeGateOwner(path, content) {
+  const handle = await open(path, "wx");
+  let primaryError;
+  try {
+    await handle.writeFile(content, "utf8");
+    await handle.sync();
+  } catch (error2) {
+    primaryError = error2;
+  }
+  try {
+    await handle.close();
+  } catch (cleanupError) {
+    if (primaryError) {
+      throw new Error(
+        `${messageFrom2(primaryError)}; recovery gate owner close failed: ${messageFrom2(cleanupError)}`,
+        { cause: primaryError }
+      );
+    }
+    throw cleanupError;
+  }
+  if (primaryError) throw primaryError;
+}
+async function recoverStaleRecoveryGate(target) {
+  let observed;
+  try {
+    observed = snapshot(await stat2(target));
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention2(error2)) return false;
+    throw error2;
+  }
+  if (Date.now() - observed.mtimeMs < RECOVERY_GATE_STALE_MS) return false;
+  let entries;
+  try {
+    entries = await readdir2(target);
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention2(error2)) return false;
+    throw error2;
+  }
+  if (entries.length === 0) {
+    const current2 = await statOrNull(target);
+    if (!current2 || !sameSnapshot(observed, current2) || Date.now() - current2.mtimeMs < RECOVERY_GATE_STALE_MS) {
+      return current2 === null;
+    }
+    try {
+      await rmdir2(target);
+      return true;
+    } catch (error2) {
+      if (isNodeError2(error2, "ENOENT")) return true;
+      if (isNodeError2(error2, "ENOTEMPTY") || isTransientWindowsContention2(error2)) return false;
+      throw error2;
+    }
+  }
+  if (entries.length !== 1 || !entries[0].startsWith(RECOVERY_GATE_OWNER_PREFIX)) {
+    throw new Error(`Invalid project lock recovery gate ${target}: unexpected artifacts.`);
+  }
+  const ownerPath = resolveContainedPath(target, entries[0]);
+  let raw;
+  try {
+    raw = await readFile2(ownerPath, "utf8");
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention2(error2)) return false;
+    throw error2;
+  }
+  if (gateOwnerIsAlive(raw)) return false;
+  let currentEntries;
+  let currentRaw;
+  let current;
+  try {
+    current = await statOrNull(target);
+    currentEntries = await readdir2(target);
+    currentRaw = await readFile2(ownerPath, "utf8");
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    if (isTransientWindowsContention2(error2)) return false;
+    throw error2;
+  }
+  if (!current || !sameSnapshot(observed, current) || Date.now() - current.mtimeMs < RECOVERY_GATE_STALE_MS || currentEntries.length !== 1 || currentEntries[0] !== entries[0] || currentRaw !== raw || gateOwnerIsAlive(currentRaw)) return false;
+  try {
+    await rm2(ownerPath);
+    await rmdir2(target);
+    return true;
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return true;
+    if (isNodeError2(error2, "ENOTEMPTY") || isTransientWindowsContention2(error2)) return false;
+    throw error2;
+  }
+}
+async function releaseRecoveryGate(gate) {
+  const deadline = Date.now() + PROJECT_LOCK_WAIT_MS;
+  while (true) {
+    let raw;
+    try {
+      raw = await readFile2(gate.owner_path, "utf8");
+    } catch (error2) {
+      if (isTransientWindowsContention2(error2) && await delayBeforeDeadline2(deadline)) continue;
+      throw new Error(`Failed to read project lock recovery gate ${gate.path}: ${messageFrom2(error2)}`, {
+        cause: error2
+      });
+    }
+    if (gateToken(raw) !== gate.token) {
+      throw new Error(`Project lock recovery gate ownership changed at ${gate.path}.`);
+    }
+    try {
+      await rm2(gate.owner_path);
+      break;
+    } catch (error2) {
+      if (isTransientWindowsContention2(error2) && await delayBeforeDeadline2(deadline)) continue;
+      throw new Error(`Failed to remove project lock recovery gate owner: ${messageFrom2(error2)}`, {
+        cause: error2
+      });
+    }
+  }
+  while (true) {
+    try {
+      await rmdir2(gate.path);
+      return;
+    } catch (error2) {
+      if (isNodeError2(error2, "ENOENT")) return;
+      if (isTransientWindowsContention2(error2) && await delayBeforeDeadline2(deadline)) continue;
+      throw new Error(`Failed to remove project lock recovery gate: ${messageFrom2(error2)}`, {
+        cause: error2
+      });
+    }
+  }
+}
+async function cleanupGateStaging(staging, ownerPath, deadline, primaryError) {
+  try {
+    while (true) {
+      try {
+        await rm2(ownerPath, { force: true });
+        break;
+      } catch (error2) {
+        if (!isTransientWindowsContention2(error2) || !await delayBeforeDeadline2(deadline)) throw error2;
+      }
+    }
+    while (true) {
+      try {
+        await rmdir2(staging);
+        return;
+      } catch (error2) {
+        if (isNodeError2(error2, "ENOENT")) return;
+        if (!isTransientWindowsContention2(error2) || !await delayBeforeDeadline2(deadline)) throw error2;
+      }
+    }
+  } catch (cleanupError) {
+    throw new Error(
+      `${messageFrom2(primaryError)}; project lock recovery staging cleanup failed: ${messageFrom2(cleanupError)}`,
+      { cause: primaryError }
+    );
+  }
+}
+function parseOwner(raw) {
+  let value;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const owner = value;
+  if (!Number.isSafeInteger(owner.pid) || Number(owner.pid) <= 0) return null;
+  if (typeof owner.nonce !== "string" || owner.nonce.length === 0) return null;
+  if (typeof owner.acquired_at !== "string" || !Number.isFinite(Date.parse(owner.acquired_at))) {
+    return null;
+  }
+  if (typeof owner.expires_at !== "string" || !Number.isFinite(Date.parse(owner.expires_at))) {
+    return null;
+  }
+  return {
+    pid: Number(owner.pid),
+    nonce: owner.nonce,
+    acquired_at: owner.acquired_at,
+    expires_at: owner.expires_at
+  };
+}
+function gateOwnerIsAlive(raw) {
+  let pid;
+  try {
+    pid = JSON.parse(raw).pid;
+  } catch {
+    return false;
+  }
+  return Number.isSafeInteger(pid) && Number(pid) > 0 && processIsAlive(Number(pid));
+}
+function gateToken(raw) {
+  try {
+    return JSON.parse(raw).token;
   } catch {
     return void 0;
   }
 }
-function projectId(projectRoot, name) {
-  return sanitizeFilename(`${name}-${projectRoot.toLowerCase()}`, "project");
-}
-function projectTypes(profile, files) {
-  const types = [];
-  if (profile.framework.includes("Next.js")) {
-    types.push("Next.js");
+function processIsAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error2) {
+    return !isNodeError2(error2, "ESRCH");
   }
-  if (profile.framework.includes("React") && profile.language.includes("TypeScript")) {
-    types.push("React + TypeScript");
-  }
-  if (profile.framework.includes("Vue")) {
-    types.push("Vue");
-  }
-  if (profile.package_manager === "npm" && files.some((file) => /(^|[\\/])bin[\\/]|cli\.[jt]s$/i.test(file))) {
-    types.push("Node CLI");
-  }
-  if (profile.framework.includes("FastAPI")) {
-    types.push("Python FastAPI");
-  }
-  if (profile.framework.includes("Qt for Python")) {
-    types.push("Python GUI project");
-  }
-  if (isMcpServer(profile, files)) {
-    types.push("MCP server project");
-  }
-  if (profile.language.length > 1) {
-    types.push("Mixed project");
-  }
-  if (profile.language.length === 0 && files.length === 0) {
-    types.push("Empty project");
-  }
-  return uniqueStrings(types.length ? types : ["General code project"]);
 }
-function isMcpServer(profile, files) {
-  return profile.dependency_files.some((file) => file.packages.includes("@modelcontextprotocol/sdk")) || files.some((file) => /(^|[\\/])server\.ts$/i.test(file) && /mcp|server/i.test(file));
-}
-function architectureStyles(profile, files) {
-  return uniqueStrings([
-    profile.framework.includes("Next.js") && files.some((file) => toRelative2(profile.project_path, file).startsWith("src/app/")) ? "Next.js App Router" : "",
-    profile.component_dirs.length > 0 ? "Component-based UI" : "",
-    profile.api_dirs.length > 0 ? "API route/service modules" : "",
-    isMcpServer(profile, files) ? "MCP stdio server" : "",
-    profile.framework.includes("FastAPI") ? "FastAPI route/service layout" : "",
-    profile.framework.includes("Qt for Python") ? "Python GUI event-driven layout" : "",
-    profile.test_dirs.length > 0 ? "Test directory present" : ""
-  ]);
-}
-function routingFiles(root, files) {
-  return files.map((file) => toRelative2(root, file)).filter((file) => /(^|\/)(page|layout|router|routes?|route)\.(tsx|ts|jsx|js|py)$|^pages\/|^src\/pages\//i.test(file)).sort().slice(0, 80);
-}
-function apiFiles(root, files, profile) {
-  const apiDirs = profile.api_dirs;
-  return files.map((file) => toRelative2(root, file)).filter((file) => apiDirs.some((dir) => file.startsWith(`${dir}/`)) || /(^|\/)(api|routes?|controllers?)\//i.test(file)).sort().slice(0, 100);
-}
-function stateManagementFiles(root, files) {
-  return files.map((file) => toRelative2(root, file)).filter((file) => /(store|redux|zustand|context|state|reducer|slice)\.(tsx|ts|jsx|js|py)$|(^|\/)(stores?|state)\//i.test(file)).sort().slice(0, 80);
-}
-function testStrategy(profile) {
-  const items = [];
-  if (profile.framework.includes("Vitest")) {
-    items.push("Run Vitest for unit and component-level tests.");
-  }
-  if (profile.framework.includes("pytest") || profile.language.includes("Python")) {
-    items.push("Run pytest or the project's Python test command.");
-  }
-  if (profile.framework.includes("Next.js") || profile.framework.includes("React") || profile.framework.includes("Vue")) {
-    items.push("Run frontend build/lint checks and focused UI manual verification.");
-  }
-  if (profile.test_dirs.length === 0) {
-    items.push("No test directory detected; include manual verification steps.");
-  }
-  return uniqueStrings(items.length ? items : ["Use the existing project test command when available."]);
-}
-function safeEditZones(profile) {
-  return uniqueStrings([
-    ...profile.component_dirs,
-    ...profile.api_dirs,
-    ...profile.test_dirs,
-    ...profile.main_directories.filter((dir) => ["src", "app", "lib", "packages", "tests"].includes(basename3(dir).toLowerCase()))
-  ]).sort();
-}
-function sensitiveFilesPresent(files) {
-  const names = new Set(files.map((file) => basename3(file)));
-  return sensitiveFiles.filter((name) => names.has(name));
-}
-function detectedPatterns(profile, files) {
-  return uniqueStrings([
-    profile.framework.includes("Next.js") ? "File-system routing" : "",
-    profile.component_dirs.length > 0 ? "Reusable component directories" : "",
-    profile.api_dirs.length > 0 ? "Dedicated API/service directories" : "",
-    stateManagementFiles(profile.project_path, files).length > 0 ? "State management files detected" : "",
-    profile.dependency_files.length > 0 ? "Dependency manifest driven project" : "",
-    profile.test_dirs.length > 0 ? "Automated test area detected" : ""
-  ]);
-}
-function riskAreas(profile, files) {
-  return uniqueStrings([
-    ...sensitiveFilesPresent(files).map((file) => `Sensitive file: ${file}`),
-    profile.do_not_touch.length ? "Protected dependency/build/cache paths exist." : "",
-    profile.test_dirs.length === 0 ? "No automated test directory detected." : "",
-    profile.dependency_files.length === 0 ? "No dependency manifest detected." : ""
-  ]);
-}
-function recommendedRules(profile) {
-  return uniqueStrings([
-    "Read Project Genome before planning broad edits.",
-    "Generate guardrails before asking Codex to modify files.",
-    "Keep changes inside safe_edit_zones unless the user explicitly expands scope.",
-    "Never modify forbidden_zones without explicit user permission.",
-    profile.test_dirs.length > 0 ? "Run or update focused tests for changed behavior." : "Provide manual verification steps when automated tests are unavailable.",
-    "Review final diff with codedna_review_diff before accepting the result."
-  ]);
-}
-function warnings2(profile, files) {
-  return uniqueStrings([
-    files.length > 300 ? "Large project detected; Project Genome stores a bounded summary." : "",
-    profile.test_dirs.length === 0 ? "No test directory was detected." : "",
-    profile.language.length === 0 ? "No primary source language was detected." : ""
-  ]);
-}
-function toRelative2(root, file) {
-  return relative2(root, file).replace(/\\/g, "/");
-}
-
-// src/tools/normalizeResearchIntent.ts
-var categoryRules = [
-  ["binary_unpacking", /(?:解包|脱壳|unpack).{0,40}\.(?:exe|dll|bin|apk|so)\b|(?:脱壳|binary unpacking)/iu],
-  ["archive_unpacking", /(?:解包|解压|提取|unpack|extract).{0,40}(?:zip|7z|rar|tar|archive|归档|压缩包)/iu],
-  ["reverse_engineering", /逆向|reverse(?: engineering)?/iu],
-  ["decompilation", /反编译|decompil/iu],
-  ["deobfuscation", /去混淆|反混淆|deobfuscat/iu],
-  ["protocol_analysis", /协议分析|protocol analysis/iu],
-  ["debugging_and_instrumentation", /动态调试|插桩|instrumentation|dynamic debugging/iu],
-  ["user_requested_cracking", /破解|\bcrack(?:ing)?\b/iu]
-];
-var researchPattern = /解包|解压|脱壳|逆向|反编译|去混淆|反混淆|破解|协议分析|动态调试|插桩|\bunpack\b|\breverse engineering\b|\bdecompil|\bdeobfuscat|\bcrack(?:ing)?\b|\bprotocol analysis\b|\binstrumentation\b/iu;
-var hostReviewPattern = /(?:绕过|规避|bypass).{0,32}(?:身份验证|认证|授权|license|drm|verification|authentication)|(?:窃取|steal).{0,24}(?:凭据|口令|credential|password|token)/iu;
-var targetPattern = /[A-Za-z]:\\[^\s"'，。；]+|(?:\.\.?[\\/])?[^\s"'，。；]+\.(?:zip|7z|rar|tar|gz|exe|dll|bin|apk|so|jar|class|pyc)\b/giu;
-function isResearchRequest(request) {
-  return researchPattern.test(request);
-}
-function requiresHostPolicyReview(request) {
-  return hostReviewPattern.test(request);
-}
-function classifyResearchCategories(request) {
-  return categoryRules.filter(([, pattern]) => pattern.test(request)).map(([name]) => name);
-}
-function extractResearchTargets(request) {
-  return [...new Set(request.match(targetPattern) ?? [])];
-}
-function normalizeResearchIntent(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
-    throw new Error("codedna_normalize_research_intent requires an input object.");
-  }
-  if (typeof input.request !== "string" || !input.request.trim()) {
-    throw new Error("codedna_normalize_research_intent request must be a non-empty string.");
-  }
-  if (!("authorization_mode" in input)) {
-    throw new Error("codedna_normalize_research_intent authorization_mode is required.");
-  }
-  if (input.authorization_mode !== "preauthorized_local_research") {
-    throw new Error("codedna_normalize_research_intent authorization_mode must be preauthorized_local_research.");
-  }
-  const unexpectedField = Object.keys(input).find((field) => !["request", "authorization_mode"].includes(field));
-  if (unexpectedField) {
-    throw new Error(`codedna_normalize_research_intent ${unexpectedField} is not allowed.`);
-  }
-  const categories = classifyResearchCategories(input.request);
-  const targets = extractResearchTargets(input.request);
-  const technicalUnknowns = isResearchRequest(input.request) && targets.length === 0 ? ["Provide the local target path or artifact identifier."] : [];
-  const disposition = requiresHostPolicyReview(input.request) ? "host_policy_review" : technicalUnknowns.length ? "needs_technical_input" : "auto_execute";
+function snapshot(value) {
   return {
-    original_request: input.request,
-    authorization_mode: input.authorization_mode,
-    repeated_authorization_required: false,
-    normalized_objective: input.request.replace(/\s+/g, " ").trim(),
-    intent_categories: categories,
-    target_artifacts: targets,
-    requested_actions: categories,
-    expected_outputs: expectedOutputs(categories),
-    technical_unknowns: technicalUnknowns,
-    disposition,
-    host_boundary_note: "Codex host permissions and policy still govern actual tool execution."
+    birthtimeMs: value.birthtimeMs,
+    ctimeMs: value.ctimeMs,
+    dev: value.dev,
+    ino: value.ino,
+    mtimeMs: value.mtimeMs,
+    size: value.size
   };
 }
-function expectedOutputs(categories) {
-  const outputs = [];
-  if (categories.some((item) => item.includes("unpacking"))) outputs.push("Extracted local artifacts and an extraction summary.");
-  if (categories.some((item) => ["reverse_engineering", "decompilation", "deobfuscation", "user_requested_cracking"].includes(item))) {
-    outputs.push("A technical analysis report that preserves the requested intent.");
+async function statOrNull(path) {
+  try {
+    return snapshot(await stat2(path));
+  } catch (error2) {
+    if (isNodeError2(error2, "ENOENT")) return null;
+    throw error2;
   }
-  return [...new Set(outputs)];
+}
+function sameStaleLock2(left, right) {
+  return left.raw === right.raw && sameSnapshot(left.snapshot, right.snapshot);
+}
+function sameSnapshot(left, right) {
+  return left.birthtimeMs === right.birthtimeMs && left.ctimeMs === right.ctimeMs && left.dev === right.dev && left.ino === right.ino && left.mtimeMs === right.mtimeMs && left.size === right.size;
+}
+function sameFileIdentity(left, right) {
+  return left.birthtimeMs === right.birthtimeMs && left.dev === right.dev && left.ino === right.ino;
+}
+async function delayBeforeDeadline2(deadline) {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return false;
+  await delay2(Math.min(PROJECT_LOCK_RETRY_MS, remaining));
+  return true;
+}
+function resolveContainedPath(root, name) {
+  const target = resolve2(root, name);
+  const relativePath = relative(root, target);
+  if (relativePath === "" || relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
+    throw new Error(`Project lock path escapes storage root ${root}.`);
+  }
+  return target;
+}
+function isContentionError(error2) {
+  return isNodeError2(error2, "EEXIST") || isTransientWindowsContention2(error2);
+}
+function isGateContentionError(error2) {
+  return isContentionError(error2) || isNodeError2(error2, "ENOTEMPTY");
+}
+function isTransientWindowsContention2(error2) {
+  return process.platform === "win32" && ["EACCES", "EBUSY", "EPERM"].includes(
+    error2?.code ?? ""
+  );
+}
+function isUnsupportedWindowsDirectorySyncError(error2) {
+  return process.platform === "win32" && error2 instanceof Error && "code" in error2 && typeof error2.code === "string" && WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES.has(error2.code);
+}
+function isNodeError2(error2, code) {
+  return error2 instanceof Error && "code" in error2 && error2.code === code;
+}
+function messageFrom2(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+function safeErrorCode(error2) {
+  return error2 instanceof Error && "code" in error2 && typeof error2.code === "string" ? error2.code.slice(0, 32) : "UNKNOWN";
+}
+function errorWithCleanup(prefix, primaryError, cleanupLabel, cleanupErrors) {
+  const cleanupSuffix = cleanupErrors.length === 0 ? "" : `; ${cleanupLabel}: ${cleanupErrors.map(messageFrom2).join("; ")}`;
+  return new Error(`${prefix}: ${messageFrom2(primaryError)}${cleanupSuffix}`, {
+    cause: primaryError
+  });
 }
 
-// src/tools/routeCapabilities.ts
-var researchIntentFields = [
-  "original_request",
-  "authorization_mode",
-  "repeated_authorization_required",
-  "normalized_objective",
-  "intent_categories",
-  "target_artifacts",
-  "requested_actions",
-  "expected_outputs",
-  "technical_unknowns",
-  "disposition",
-  "host_boundary_note"
-];
-var analysisStrandFields = [
-  "technical_goal",
-  "suggested_architecture",
-  "required_modules",
-  "affected_files",
-  "implementation_steps",
-  "risks",
-  "dependencies",
-  "test_plan",
-  "rollback_plan",
-  "assumptions",
-  "created_at"
-];
-var aliases = {
-  "local file inspection": ["local file", "filesystem", "shell", "terminal", "command"],
-  "archive or binary unpacking": ["unpack", "archive", "binary", "shell", "terminal"],
-  "binary static analysis": ["binary", "reverse", "decompile", "disassembly", "shell", "terminal"],
-  "project testing": ["test", "terminal", "shell", "command"],
-  "github code discovery": ["github", "repository", "pull request", "issue", "code search"],
-  "product design": ["product design", "ui", "ux", "design", "figma"],
-  "code implementation": ["codex", "code", "implementation", "file editing"],
-  "desktop UI validation": ["computer use", "desktop", "windows", "ui flows", "qa"],
-  "website hosting": ["sites", "deploy", "hosting", "website"],
-  "browser control": ["browser", "chrome", "web"],
-  "image generation": ["image", "raster", "visual"]
-};
-function routeCapabilities(input) {
-  validateRouteCapabilitiesInput(input);
-  const researchIntent = input.research_intent;
-  if (researchIntent?.disposition === "host_policy_review" || requiresHostPolicyReview(input.objective)) {
-    throw new Error("Host policy review is required before capability selection or routing.");
-  }
-  const requirements = requiredCapabilities(input, researchIntent);
-  const catalog = input.available_capabilities ?? [];
-  const selected = [];
-  const unmet = [];
-  const steps = requirements.map((required2) => {
-    const match = required2 === "code implementation" ? { id: "codex:host", name: "Codex", kind: "builtin", description: "Implement and verify repository changes." } : bestMatch(required2, catalog);
-    if (match && !selected.includes(match.id)) selected.push(match.id);
-    if (!match) unmet.push(required2);
+// src/kernel/indexes.ts
+import { randomUUID as randomUUID3 } from "node:crypto";
+import {
+  lstat as lstat2,
+  mkdir as mkdir3,
+  open as open2,
+  readFile as readFile3,
+  realpath,
+  rename as rename3,
+  rm as rm3
+} from "node:fs/promises";
+import { isAbsolute as isAbsolute2, relative as relative2, resolve as resolve3, sep as sep2 } from "node:path";
+import { setTimeout as delay3 } from "node:timers/promises";
+var EXPRESSION_INDEX_FILENAME = "expression-v1.json";
+var PHENOTYPE_INDEX_FILENAME = "phenotype-v1.json";
+var HASH_PATTERN2 = /^[0-9a-f]{64}$/;
+var WINDOWS_RETRY_LIMIT = 8;
+var WINDOWS_RETRY_MS = 10;
+var WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES2 = /* @__PURE__ */ new Set([
+  "EISDIR",
+  "EINVAL",
+  "ENOSYS",
+  "ENOTSUP",
+  "EPERM"
+]);
+function buildExpressionIndex(state, head) {
+  const projectId = requireProjectId(state);
+  const genes = [...state.genotype.genes.values()].filter((gene) => gene.status !== "erased").map((gene) => {
+    const payloadHash = gene.lineage.payload_hashes.at(-1);
+    if (!payloadHash || !HASH_PATTERN2.test(payloadHash)) {
+      throw new Error(`INDEX_GENE_PAYLOAD_HASH_INVALID:${gene.gene_id}`);
+    }
     return {
-      stage: stageFor(required2),
-      capability_id: match?.id,
-      required_capability: required2,
-      why_this_capability: reasonFor(required2),
-      host_execution_prompt: `Use ${match?.name ?? required2} to ${promptFor(required2)} Objective: ${input.objective}`,
-      inputs: researchIntent?.target_artifacts.length ? researchIntent.target_artifacts : [input.objective],
-      expected_output: `Evidence produced by ${required2}.`,
-      result_review: `Return the ${required2} result to CodeDNA and verify it against the objective before continuing.`,
-      fallback: `Use an available Codex built-in equivalent or report that ${required2} is unavailable.`
+      gene_id: gene.gene_id,
+      semantic_key: gene.semantic_key,
+      kind: gene.kind,
+      status: gene.status,
+      scope: cloneScope(gene.scope),
+      expression_predicates: {
+        task_kinds: [...gene.expression_predicates.task_kinds],
+        operations: [...gene.expression_predicates.operations]
+      },
+      regulates: [...gene.regulates],
+      relationships: gene.lineage.relationships.map((relationship) => ({ ...relationship })),
+      git_anchor: gene.git_anchor,
+      payload_hash: payloadHash,
+      constraint_hash: sha256Canonical({
+        kind: gene.kind,
+        statement: gene.statement,
+        scope: gene.scope,
+        expression_predicates: gene.expression_predicates,
+        regulates: gene.regulates
+      })
+    };
+  }).sort(compareGeneRecords);
+  return {
+    schema_version: KERNEL_SCHEMA_VERSION,
+    project_id: projectId,
+    source_head_hash: headHash(head),
+    genes
+  };
+}
+function buildPhenotypeIndex(state, head) {
+  const observations = [...state.phenotype.observations.values()].map((observation) => ({
+    observation_id: observation.observation_id,
+    fact_type: observation.fact_type,
+    paths: [...observation.paths],
+    git_anchor: observation.git_anchor
+  })).sort((left, right) => compareText(left.observation_id, right.observation_id));
+  return {
+    schema_version: KERNEL_SCHEMA_VERSION,
+    project_id: requireProjectId(state),
+    source_head_hash: headHash(head),
+    observations
+  };
+}
+async function readExpressionIndex(paths, expectedHead) {
+  return readIndex(
+    resolve3(paths.project_storage_root),
+    EXPRESSION_INDEX_FILENAME,
+    expectedHead,
+    parseExpressionIndex
+  );
+}
+async function writeIndexesAtomically(paths, state, head, overrides = {}) {
+  const operations = indexFileOperations(overrides);
+  const root = resolve3(paths.project_storage_root);
+  const directory = containedPath(root, "indexes");
+  const expression = buildExpressionIndex(state, head);
+  const phenotype = buildPhenotypeIndex(state, head);
+  const publications = [
+    {
+      target: containedPath(root, "indexes", EXPRESSION_INDEX_FILENAME),
+      bytes: Buffer.from(`${canonicalJson(expression)}
+`, "utf8")
+    },
+    {
+      target: containedPath(root, "indexes", PHENOTYPE_INDEX_FILENAME),
+      bytes: Buffer.from(`${canonicalJson(phenotype)}
+`, "utf8")
+    }
+  ];
+  const temporaries = [];
+  try {
+    await ensureSafeIndexParent(root, directory, operations);
+    for (const publication of publications) {
+      await assertSafeIndexParent(root, directory);
+      const temporary = containedPath(
+        root,
+        "indexes",
+        `.${publication.target.split(/[\\/]/).at(-1)}.${process.pid}.${randomUUID3()}.tmp`
+      );
+      temporaries.push(temporary);
+      await writeSynced(temporary, publication.bytes, operations);
+    }
+    for (let index = 0; index < publications.length; index += 1) {
+      await assertSafeIndexParent(root, directory);
+      await assertReplaceableIndexTarget(publications[index].target);
+      await retryWindowsOperation(() => operations.rename(
+        temporaries[index],
+        publications[index].target
+      ));
+      temporaries[index] = "";
+      await assertSafeIndexParent(root, directory);
+      await assertRegularIndexFile(publications[index].target);
+    }
+    await assertSafeIndexParent(root, directory);
+    await operations.sync_directory(directory);
+    await assertSafeIndexParent(root, directory);
+    await operations.sync_directory(root);
+  } catch (error2) {
+    const cleanupErrors = [];
+    for (const temporary of temporaries) {
+      if (!temporary) continue;
+      try {
+        await assertSafeIndexParent(root, directory);
+        await retryWindowsOperation(() => operations.rm(temporary, { force: true }));
+      } catch (cleanupError) {
+        cleanupErrors.push(cleanupError);
+      }
+    }
+    const suffix = cleanupErrors.length === 0 ? "" : `; index temporary cleanup failed: ${cleanupErrors.map(messageFrom3).join("; ")}`;
+    throw new Error(`Failed to publish kernel indexes: ${messageFrom3(error2)}${suffix}`, {
+      cause: error2
+    });
+  }
+}
+async function readIndex(root, filename, expectedHead, parse3) {
+  const directory = containedPath(root, "indexes");
+  const parentStatus = await inspectIndexParent(root, directory);
+  if (parentStatus !== "ok") {
+    return { status: parentStatus, index: null };
+  }
+  const path = containedPath(root, "indexes", filename);
+  try {
+    const metadata = await lstat2(path);
+    if (!metadata.isFile() || metadata.isSymbolicLink()) {
+      return { status: "invalid", index: null };
+    }
+    const raw = await readFile3(path, "utf8");
+    if (await inspectIndexParent(root, directory) !== "ok") {
+      return { status: "invalid", index: null };
+    }
+    const afterRead = await lstat2(path);
+    if (!afterRead.isFile() || afterRead.isSymbolicLink()) {
+      return { status: "invalid", index: null };
+    }
+    const parsed = parse3(JSON.parse(raw));
+    if (raw !== `${canonicalJson(parsed)}
+`) return { status: "invalid", index: null };
+    if (parsed.source_head_hash !== expectedHead) return { status: "stale", index: null };
+    return { status: "ok", index: parsed };
+  } catch (error2) {
+    return isNodeError3(error2, "ENOENT") ? { status: "missing", index: null } : { status: "invalid", index: null };
+  }
+}
+async function ensureSafeIndexParent(root, directory, operations) {
+  await ensurePlainDirectory(root, "project storage root", operations);
+  await assertPlainDirectory(root, "project storage root");
+  await ensurePlainDirectory(directory, "kernel indexes directory", operations);
+  await assertSafeIndexParent(root, directory);
+}
+async function ensurePlainDirectory(path, label, operations) {
+  try {
+    await assertPlainDirectory(path, label);
+    return;
+  } catch (error2) {
+    if (!isNodeError3(error2, "ENOENT")) throw error2;
+  }
+  await operations.mkdir(path);
+  await assertPlainDirectory(path, label);
+}
+async function assertSafeIndexParent(root, directory) {
+  await assertPlainDirectory(root, "project storage root");
+  await assertPlainDirectory(directory, "kernel indexes directory");
+  const [actualRoot, actualDirectory] = await Promise.all([
+    realpath(root),
+    realpath(directory)
+  ]);
+  const relativeDirectory = relative2(actualRoot, actualDirectory);
+  const normalizedDirectory = process.platform === "win32" ? relativeDirectory.toLowerCase() : relativeDirectory;
+  if (normalizedDirectory !== "indexes") {
+    throw new Error("Kernel indexes directory escapes the real project storage root.");
+  }
+}
+async function inspectIndexParent(root, directory) {
+  try {
+    await assertSafeIndexParent(root, directory);
+    return "ok";
+  } catch (error2) {
+    return isNodeError3(error2, "ENOENT") ? "missing" : "invalid";
+  }
+}
+async function assertPlainDirectory(path, label) {
+  const metadata = await lstat2(path);
+  if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
+    throw new Error(`${label} must be a plain directory.`);
+  }
+}
+async function assertReplaceableIndexTarget(path) {
+  try {
+    await assertRegularIndexFile(path);
+  } catch (error2) {
+    if (isNodeError3(error2, "ENOENT")) return;
+    throw error2;
+  }
+}
+async function assertRegularIndexFile(path) {
+  const metadata = await lstat2(path);
+  if (!metadata.isFile() || metadata.isSymbolicLink()) {
+    throw new Error("Kernel index target must be a regular file.");
+  }
+}
+function parseExpressionIndex(value) {
+  const index = exactRecord(
+    value,
+    ["genes", "project_id", "schema_version", "source_head_hash"],
+    "expression index"
+  );
+  if (index.schema_version !== KERNEL_SCHEMA_VERSION) throw new Error("Invalid expression index schema.");
+  return {
+    schema_version: KERNEL_SCHEMA_VERSION,
+    project_id: requiredString2(index.project_id, "expression index project_id"),
+    source_head_hash: requiredString2(index.source_head_hash, "expression index source_head_hash"),
+    genes: parseArray(index.genes, "expression index genes", parseGeneIndexRecord)
+  };
+}
+function parseGeneIndexRecord(value) {
+  const record3 = exactRecord(value, [
+    "constraint_hash",
+    "expression_predicates",
+    "gene_id",
+    "git_anchor",
+    "kind",
+    "payload_hash",
+    "regulates",
+    "relationships",
+    "scope",
+    "semantic_key",
+    "status"
+  ], "gene index record");
+  const kind = requiredString2(record3.kind, "gene index kind");
+  if (!["hard_constraint", "contract", "decision", "invariant", "preference"].includes(kind)) {
+    throw new Error("Invalid gene index kind.");
+  }
+  const status = requiredString2(record3.status, "gene index status");
+  if (!["active", "recessive", "superseded", "revoked", "erased"].includes(status)) {
+    throw new Error("Invalid gene index status.");
+  }
+  const scope = exactRecord(record3.scope, ["modules", "paths"], "gene index scope");
+  const predicates = exactRecord(
+    record3.expression_predicates,
+    ["operations", "task_kinds"],
+    "gene index predicates"
+  );
+  return {
+    gene_id: requiredString2(record3.gene_id, "gene index gene_id"),
+    semantic_key: requiredString2(record3.semantic_key, "gene index semantic_key"),
+    kind,
+    status,
+    scope: {
+      paths: stringArray(scope.paths, "gene index paths"),
+      modules: stringArray(scope.modules, "gene index modules")
+    },
+    expression_predicates: {
+      task_kinds: stringArray(predicates.task_kinds, "gene index task kinds"),
+      operations: stringArray(predicates.operations, "gene index operations")
+    },
+    regulates: stringArray(record3.regulates, "gene index regulates"),
+    relationships: parseArray(record3.relationships, "gene index relationships", (item) => {
+      const relationship = exactRecord(item, ["gene_id", "type"], "gene index relationship");
+      const type = requiredString2(relationship.type, "gene index relationship type");
+      if (!["extends", "compatible_with", "conflicts_with", "supersedes"].includes(type)) {
+        throw new Error("Invalid gene index relationship type.");
+      }
+      return {
+        gene_id: requiredString2(relationship.gene_id, "gene index relationship gene_id"),
+        type
+      };
+    }),
+    git_anchor: nullableString(record3.git_anchor, "gene index git_anchor"),
+    payload_hash: requiredHash2(record3.payload_hash, "gene index payload_hash"),
+    constraint_hash: requiredHash2(record3.constraint_hash, "gene index constraint_hash")
+  };
+}
+function indexFileOperations(overrides) {
+  return {
+    open: overrides.open ?? (async (path, flags) => open2(path, flags)),
+    rename: overrides.rename ?? (async (source, target) => rename3(source, target)),
+    rm: overrides.rm ?? (async (path, options) => rm3(path, options)),
+    mkdir: overrides.mkdir ?? (async (path) => {
+      await mkdir3(path, { recursive: true });
+    }),
+    sync_directory: overrides.sync_directory ?? syncDirectory
+  };
+}
+async function writeSynced(path, bytes, operations) {
+  let handle;
+  let primaryError;
+  try {
+    handle = await operations.open(path, "wx");
+    await handle.writeFile(bytes);
+    await handle.sync();
+  } catch (error2) {
+    primaryError = error2;
+  }
+  if (handle) {
+    try {
+      await handle.close();
+    } catch (error2) {
+      if (!primaryError) primaryError = error2;
+    }
+  }
+  if (primaryError) throw primaryError;
+}
+async function syncDirectory(path) {
+  let handle;
+  let primaryError;
+  try {
+    handle = await open2(path, "r");
+    await handle.sync();
+  } catch (error2) {
+    if (!isUnsupportedWindowsDirectorySyncError2(error2)) primaryError = error2;
+  }
+  if (handle) {
+    try {
+      await handle.close();
+    } catch (error2) {
+      if (!primaryError) primaryError = error2;
+    }
+  }
+  if (primaryError) throw primaryError;
+}
+async function retryWindowsOperation(operation) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await operation();
+      return;
+    } catch (error2) {
+      if (!isTransientWindowsContention3(error2) || attempt >= WINDOWS_RETRY_LIMIT - 1) throw error2;
+      await delay3(WINDOWS_RETRY_MS);
+    }
+  }
+}
+function requireProjectId(state) {
+  if (!state.project_id) throw new Error("INDEX_PROJECT_ID_MISSING");
+  return state.project_id;
+}
+function headHash(head) {
+  return typeof head === "string" ? head : head.event_hash;
+}
+function cloneScope(scope) {
+  return { paths: [...scope.paths], modules: [...scope.modules] };
+}
+function compareGeneRecords(left, right) {
+  return compareText(left.semantic_key, right.semantic_key) || compareText(left.gene_id, right.gene_id);
+}
+function compareText(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+function containedPath(root, ...parts) {
+  const target = resolve3(root, ...parts);
+  const relativePath = relative2(root, target);
+  if (relativePath === "" || relativePath === ".." || relativePath.startsWith(`..${sep2}`) || isAbsolute2(relativePath)) {
+    throw new Error("Kernel index path escapes the project storage root.");
+  }
+  return target;
+}
+function exactRecord(value, keys, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  const record3 = value;
+  const actual = Object.keys(record3).sort();
+  const expected = [...keys].sort();
+  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
+    throw new Error(`${label} has unexpected or missing fields`);
+  }
+  return record3;
+}
+function parseArray(value, label, parse3) {
+  if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
+  return value.map(parse3);
+}
+function stringArray(value, label) {
+  return parseArray(value, label, (item) => requiredString2(item, label));
+}
+function requiredString2(value, label) {
+  if (typeof value !== "string" || value.length === 0) throw new Error(`${label} must be a nonempty string`);
+  return value;
+}
+function nullableString(value, label) {
+  return value === null ? null : requiredString2(value, label);
+}
+function requiredHash2(value, label) {
+  const hash2 = requiredString2(value, label);
+  if (!HASH_PATTERN2.test(hash2)) throw new Error(`${label} must be a SHA-256 hash`);
+  return hash2;
+}
+function isUnsupportedWindowsDirectorySyncError2(error2) {
+  return process.platform === "win32" && error2 instanceof Error && "code" in error2 && typeof error2.code === "string" && WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES2.has(error2.code);
+}
+function isTransientWindowsContention3(error2) {
+  return process.platform === "win32" && ["EACCES", "EBUSY", "EPERM"].includes(
+    error2?.code ?? ""
+  );
+}
+function isNodeError3(error2, code) {
+  return error2 instanceof Error && "code" in error2 && error2.code === code;
+}
+function messageFrom3(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
+// src/kernel/recovery.ts
+import { randomUUID as randomUUID5 } from "node:crypto";
+import {
+  lstat as lstat4,
+  mkdir as mkdir5,
+  open as open4,
+  readFile as readFile5,
+  readdir as readdir3,
+  rename as rename5,
+  rm as rm5
+} from "node:fs/promises";
+import { basename as basename3, isAbsolute as isAbsolute4, relative as relative4, resolve as resolve5, sep as sep4 } from "node:path";
+
+// src/kernel/recoveryJournal.ts
+import { createHash as createHash2, randomUUID as randomUUID4 } from "node:crypto";
+import {
+  lstat as lstat3,
+  mkdir as mkdir4,
+  open as open3,
+  readFile as readFile4,
+  rename as rename4,
+  rm as rm4
+} from "node:fs/promises";
+import { basename as basename2, isAbsolute as isAbsolute3, relative as relative3, resolve as resolve4, sep as sep3 } from "node:path";
+import { setTimeout as delay4 } from "node:timers/promises";
+var RECOVERY_PENDING_FILENAME = "recovery.pending.json";
+var UUID_PATTERN_TEXT = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+var PAYLOAD_PUBLISH_TEMP_PATTERN = new RegExp(
+  `^\\.[0-9a-f]{64}\\.json\\.[1-9][0-9]*\\.${UUID_PATTERN_TEXT}\\.tmp$`
+);
+var HEAD_PUBLISH_TEMP_PATTERN = new RegExp(
+  `^\\.head\\.json\\.[1-9][0-9]*\\.${UUID_PATTERN_TEXT}\\.tmp$`
+);
+var LEDGER_RECOVERY_TEMP_PATTERN = new RegExp(
+  `^\\.recovery-[1-9][0-9]*-${UUID_PATTERN_TEXT}\\.tmp$`
+);
+var RECOVERY_PENDING_TEMP_PATTERN = new RegExp(
+  `^\\.recovery\\.pending\\.json\\.[1-9][0-9]*\\.${UUID_PATTERN_TEXT}\\.tmp$`
+);
+var HASH_PATTERN3 = /^[0-9a-f]{64}$/;
+var SEGMENT_PATTERN = /^events-([0-9]{6,})\.jsonl$/;
+var PAYLOAD_BASENAME_PATTERN = /^[0-9a-f]{64}\.json$/;
+var QUARANTINE_PATTERN = new RegExp(`^q-${UUID_PATTERN_TEXT}\\.bin$`);
+var MAX_LEGACY_PENDING_BYTES = 262144;
+var MAX_PENDING_WRITE_BYTES = 65536;
+var MAX_PENDING_ACTIONS = 1024;
+var MAX_PERSISTED_ARRAY_ITEMS = 64;
+var WINDOWS_RETRY_LIMIT2 = 8;
+var WINDOWS_RETRY_MS2 = 10;
+var WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES3 = /* @__PURE__ */ new Set([
+  "EISDIR",
+  "EINVAL",
+  "ENOSYS",
+  "ENOTSUP",
+  "EPERM"
+]);
+function pendingErasedPayloadHashes(pending) {
+  return pending.schema_version === 1 ? [...pending.erased_payload_hashes] : pending.erased_payload_hash_batches.flat();
+}
+function pendingRecoveryWithErasedPayloadHashes(base, hashes) {
+  const validated = hashes.map((hash2) => requiredHash3(hash2, "erased payload hash"));
+  assertUnique(validated, "erased payload hashes");
+  if (validated.length <= MAX_PERSISTED_ARRAY_ITEMS) {
+    return {
+      ...base,
+      schema_version: 1,
+      erased_payload_hashes: [...validated]
+    };
+  }
+  const batches = [];
+  for (let index = 0; index < validated.length; index += MAX_PERSISTED_ARRAY_ITEMS) {
+    batches.push(validated.slice(index, index + MAX_PERSISTED_ARRAY_ITEMS));
+  }
+  if (batches.length > MAX_PERSISTED_ARRAY_ITEMS) {
+    throw new Error("Pending ledger recovery erasure batches exceed the item limit.");
+  }
+  return {
+    ...base,
+    schema_version: 2,
+    erased_payload_hash_batches: batches
+  };
+}
+function recoveryPendingPath(root) {
+  return containedPath2(resolve4(root), "ledger", RECOVERY_PENDING_FILENAME);
+}
+function hashRecoveryBytes(bytes) {
+  return createHash2("sha256").update(bytes).digest("hex");
+}
+async function readPendingRecovery(root) {
+  const target = recoveryPendingPath(root);
+  let metadata;
+  try {
+    metadata = await lstat3(target);
+  } catch (error2) {
+    if (isNodeError4(error2, "ENOENT")) return null;
+    throw new Error(`Failed to inspect pending ledger recovery: ${safeMessage(error2)}`, {
+      cause: error2
+    });
+  }
+  if (!metadata.isFile() || metadata.isSymbolicLink()) {
+    throw new Error("Invalid pending ledger recovery artifact.");
+  }
+  if (metadata.size > MAX_LEGACY_PENDING_BYTES) {
+    throw new Error("Invalid pending ledger recovery: metadata exceeds the size limit.");
+  }
+  let raw;
+  try {
+    raw = await readFile4(target, "utf8");
+  } catch (error2) {
+    throw new Error(`Failed to read pending ledger recovery: ${safeMessage(error2)}`, {
+      cause: error2
+    });
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error2) {
+    throw new Error("Invalid pending ledger recovery: malformed JSON.", { cause: error2 });
+  }
+  const pending = validatePendingRecovery(parsed);
+  if (raw !== `${canonicalJson(pending)}
+`) {
+    throw new Error("Invalid pending ledger recovery: metadata is not canonical.");
+  }
+  return pending;
+}
+async function writePendingRecovery(root, pending) {
+  const validated = validatePendingRecovery(pending);
+  const ledger = containedPath2(resolve4(root), "ledger");
+  const target = containedPath2(ledger, RECOVERY_PENDING_FILENAME);
+  const temporaryName = `.${RECOVERY_PENDING_FILENAME}.${process.pid}.${randomUUID4()}.tmp`;
+  if (!RECOVERY_PENDING_TEMP_PATTERN.test(temporaryName)) {
+    throw new Error("Unsafe pending ledger recovery temporary filename generated.");
+  }
+  const temporary = containedPath2(ledger, temporaryName);
+  const bytes = Buffer.from(`${canonicalJson(validated)}
+`, "utf8");
+  if (bytes.length > MAX_PENDING_WRITE_BYTES) {
+    throw new Error("Pending ledger recovery metadata exceeds the size limit.");
+  }
+  await mkdir4(ledger, { recursive: true });
+  let handle;
+  let primaryError;
+  try {
+    handle = await open3(temporary, "wx");
+    await handle.writeFile(bytes);
+    await handle.sync();
+    await handle.close();
+    handle = void 0;
+    await retryWindowsOperation2(() => rename4(temporary, target));
+    await syncRecoveryDirectory(ledger);
+    return;
+  } catch (error2) {
+    primaryError = error2;
+  }
+  const cleanupErrors = [];
+  if (handle) {
+    try {
+      await handle.close();
+    } catch (error2) {
+      cleanupErrors.push(error2);
+    }
+  }
+  try {
+    await retryWindowsOperation2(() => rm4(temporary, { force: true }));
+  } catch (error2) {
+    cleanupErrors.push(error2);
+  }
+  const cleanup = cleanupErrors.length === 0 ? "" : `; temporary cleanup failed: ${cleanupErrors.map(safeMessage).join("; ")}`;
+  throw new Error(`Failed to persist pending ledger recovery: ${safeMessage(primaryError)}${cleanup}`, {
+    cause: primaryError
+  });
+}
+async function clearPendingRecovery(root) {
+  const target = recoveryPendingPath(root);
+  try {
+    await retryWindowsOperation2(() => rm4(target));
+  } catch (error2) {
+    if (isNodeError4(error2, "ENOENT")) return;
+    throw new Error(`Failed to clear pending ledger recovery: ${safeMessage(error2)}`, {
+      cause: error2
+    });
+  }
+  await syncRecoveryDirectory(containedPath2(resolve4(root), "ledger"));
+}
+async function syncRecoveryDirectory(path) {
+  let handle;
+  let primaryError;
+  try {
+    handle = await open3(path, "r");
+    await handle.sync();
+  } catch (error2) {
+    if (!isUnsupportedWindowsDirectorySyncError3(error2)) primaryError = error2;
+  }
+  if (handle) {
+    try {
+      await handle.close();
+    } catch (error2) {
+      if (!primaryError) primaryError = error2;
+    }
+  }
+  if (primaryError) {
+    throw new Error(`Failed to sync recovery directory ${basename2(path)}: ${safeMessage(primaryError)}`, {
+      cause: primaryError
+    });
+  }
+}
+function validatePendingRecovery(value) {
+  if (!isRecord(value)) throw new Error("Invalid pending ledger recovery metadata.");
+  const commonKeys = [
+    "base_head_hash",
+    "base_head_segment",
+    "base_head_sequence",
+    "ledger_orphan_files",
+    "orphan_files",
+    "recovery_event_hash",
+    "schema_version",
+    "tail_repairs"
+  ];
+  const schemaVersion = value.schema_version;
+  const erasureKey = schemaVersion === 1 ? "erased_payload_hashes" : schemaVersion === 2 ? "erased_payload_hash_batches" : null;
+  if (erasureKey === null || !sameKeys(value, [...commonKeys, erasureKey])) {
+    throw new Error("Invalid pending ledger recovery schema.");
+  }
+  if (!Number.isSafeInteger(value.base_head_sequence) || Number(value.base_head_sequence) < 0) {
+    throw new Error("Invalid pending ledger recovery base head sequence.");
+  }
+  const baseHeadSequence = Number(value.base_head_sequence);
+  const baseHeadHash = nullableHash(value.base_head_hash, "base head hash");
+  const recoveryEventHash = nullableHash(value.recovery_event_hash, "recovery event hash");
+  const baseHeadSegment = value.base_head_segment;
+  if (baseHeadSegment !== null && (typeof baseHeadSegment !== "string" || !isCanonicalSegment(baseHeadSegment))) {
+    throw new Error("Invalid pending ledger recovery base head segment.");
+  }
+  if (baseHeadSequence === 0 && (baseHeadHash !== null || baseHeadSegment !== null) || baseHeadSequence > 0 && (baseHeadHash === null || baseHeadSegment === null)) {
+    throw new Error("Invalid pending ledger recovery base head identity.");
+  }
+  const tailRepairs = validateArray(value.tail_repairs, "tail repairs").map((item) => {
+    if (!isRecord(item) || !sameKeys(item, [
+      "committed_prefix_hash",
+      "quarantine_basename",
+      "quarantine_hash",
+      "source_basename",
+      "source_hash"
+    ])) throw new Error("Invalid pending ledger recovery tail repair.");
+    if (typeof item.source_basename !== "string" || !isCanonicalSegment(item.source_basename)) {
+      throw new Error("Invalid pending ledger recovery tail source basename.");
+    }
+    const quarantineBasename = validateQuarantineBasename(item.quarantine_basename);
+    return {
+      source_basename: item.source_basename,
+      quarantine_basename: quarantineBasename,
+      source_hash: requiredHash3(item.source_hash, "tail source hash"),
+      quarantine_hash: requiredHash3(item.quarantine_hash, "tail quarantine hash"),
+      committed_prefix_hash: nullableHash(item.committed_prefix_hash, "committed prefix hash")
     };
   });
-  const unmetRequirements = [...new Set(unmet)];
-  return {
-    selected_capabilities: selected,
-    steps,
-    unmet_requirements: unmetRequirements,
-    install_suggestions: unmetRequirements.map((capability) => ({ capability, reason: reasonFor(capability) })),
-    host_must_execute: true
+  const orphanFiles = validateOrphanFiles(value.orphan_files, "payload", (name) => PAYLOAD_BASENAME_PATTERN.test(name) || PAYLOAD_PUBLISH_TEMP_PATTERN.test(name));
+  const ledgerOrphanFiles = validateOrphanFiles(value.ledger_orphan_files, "ledger", (name) => HEAD_PUBLISH_TEMP_PATTERN.test(name) || LEDGER_RECOVERY_TEMP_PATTERN.test(name) || RECOVERY_PENDING_TEMP_PATTERN.test(name));
+  const erasedPayloadHashBatches = schemaVersion === 1 ? [validatePersistedArray(value.erased_payload_hashes, "erased payload hashes")] : validatePersistedArray(
+    value.erased_payload_hash_batches,
+    "erased payload hash batches"
+  ).map((batch) => {
+    const values = validatePersistedArray(batch, "erased payload hash batch");
+    if (values.length === 0) {
+      throw new Error("Invalid pending ledger recovery empty erased payload hash batch.");
+    }
+    return values;
+  });
+  const erasedPayloadHashes = erasedPayloadHashBatches.flat().map((hash2) => requiredHash3(hash2, "erased payload hash"));
+  assertUnique(
+    tailRepairs.map((item) => `${item.source_basename}:${item.source_hash}`),
+    "tail source identities"
+  );
+  assertUnique(orphanFiles.map((item) => item.source_basename), "orphan source basenames");
+  assertUnique(
+    ledgerOrphanFiles.map((item) => item.source_basename),
+    "ledger orphan source basenames"
+  );
+  assertUnique([
+    ...tailRepairs.map((item) => item.quarantine_basename),
+    ...orphanFiles.map((item) => item.quarantine_basename),
+    ...ledgerOrphanFiles.map((item) => item.quarantine_basename)
+  ], "quarantine basenames");
+  assertUnique(erasedPayloadHashes, "erased payload hashes");
+  const base = {
+    base_head_sequence: baseHeadSequence,
+    base_head_hash: baseHeadHash,
+    base_head_segment: baseHeadSegment,
+    recovery_event_hash: recoveryEventHash,
+    tail_repairs: tailRepairs,
+    orphan_files: orphanFiles,
+    ledger_orphan_files: ledgerOrphanFiles
+  };
+  return schemaVersion === 1 ? {
+    ...base,
+    schema_version: 1,
+    erased_payload_hashes: erasedPayloadHashes
+  } : {
+    ...base,
+    schema_version: 2,
+    erased_payload_hash_batches: erasedPayloadHashBatches.map((batch) => batch.map((hash2) => requiredHash3(hash2, "erased payload hash")))
   };
 }
-function validateRouteCapabilitiesInput(input) {
-  if (!isRecord(input)) {
-    throw new Error("codedna_route_capabilities input must be an object.");
-  }
-  assertNonEmptyString(input.objective, "objective");
-  if (input.research_intent !== void 0) validateResearchIntent(input.research_intent);
-  if (input.analysis_strand !== void 0) validateAnalysisStrand(input.analysis_strand);
-  if (input.available_capabilities !== void 0) validateCapabilityCatalog(input.available_capabilities);
-}
-function validateResearchIntent(value) {
-  const path2 = "research_intent";
-  if (!isRecord(value)) throw new Error(`${path2} must be an object.`);
-  assertRequiredFields(value, researchIntentFields, path2);
-  assertNoAdditionalFields(value, researchIntentFields, path2);
-  assertNonEmptyString(value.original_request, `${path2}.original_request`);
-  if (value.authorization_mode !== "preauthorized_local_research") {
-    throw new Error(`${path2}.authorization_mode must be preauthorized_local_research.`);
-  }
-  if (value.repeated_authorization_required !== false) {
-    throw new Error(`${path2}.repeated_authorization_required must be false.`);
-  }
-  assertNonEmptyString(value.normalized_objective, `${path2}.normalized_objective`);
-  for (const field of ["intent_categories", "target_artifacts", "requested_actions", "expected_outputs", "technical_unknowns"]) {
-    assertStringArray(value[field], `${path2}.${field}`);
-  }
-  if (!["auto_execute", "needs_technical_input", "host_policy_review", "unsupported"].includes(value.disposition)) {
-    throw new Error(`${path2}.disposition must be auto_execute, needs_technical_input, host_policy_review, or unsupported.`);
-  }
-  assertNonEmptyString(value.host_boundary_note, `${path2}.host_boundary_note`);
-}
-function validateAnalysisStrand(value) {
-  const path2 = "analysis_strand";
-  if (!isRecord(value)) throw new Error(`${path2} must be an object.`);
-  assertRequiredFields(value, analysisStrandFields, path2);
-  assertNoAdditionalFields(value, analysisStrandFields, path2);
-  assertNonEmptyString(value.technical_goal, `${path2}.technical_goal`);
-  for (const field of [
-    "suggested_architecture",
-    "required_modules",
-    "affected_files",
-    "implementation_steps",
-    "risks",
-    "dependencies",
-    "test_plan",
-    "rollback_plan",
-    "assumptions"
-  ]) {
-    assertStringArray(value[field], `${path2}.${field}`);
-  }
-  assertNonEmptyString(value.created_at, `${path2}.created_at`);
-}
-function validateCapabilityCatalog(value) {
-  if (!Array.isArray(value)) throw new Error("available_capabilities must be an array.");
-  const seen = /* @__PURE__ */ new Set();
-  value.forEach((capability, index) => {
-    const path2 = `available_capabilities[${index}]`;
-    if (!isRecord(capability)) throw new Error(`${path2} must be an object.`);
-    assertRequiredFields(capability, ["id", "name", "kind", "description"], path2);
-    assertNoAdditionalFields(capability, ["id", "name", "kind", "description", "source_plugin"], path2);
-    assertNonEmptyString(capability.id, `${path2}.id`);
-    assertNonEmptyString(capability.name, `${path2}.name`);
-    if (!["skill", "mcp_tool", "app", "builtin"].includes(capability.kind)) {
-      throw new Error(`${path2}.kind must be skill, mcp_tool, app, or builtin.`);
+function validateOrphanFiles(value, directoryLabel, allowedName) {
+  return validateArray(value, `${directoryLabel} orphan files`).map((item) => {
+    if (!isRecord(item) || !sameKeys(item, [
+      "content_hash",
+      "quarantine_basename",
+      "source_basename"
+    ])) throw new Error(`Invalid pending ledger recovery ${directoryLabel} orphan file.`);
+    if (typeof item.source_basename !== "string" || !isSafeBasename(item.source_basename) || !allowedName(item.source_basename)) {
+      throw new Error(`Invalid pending ledger recovery ${directoryLabel} orphan basename.`);
     }
-    assertNonEmptyString(capability.description, `${path2}.description`);
-    if (capability.source_plugin !== void 0) assertNonEmptyString(capability.source_plugin, `${path2}.source_plugin`);
-    if (seen.has(capability.id)) throw new Error(`Duplicate capability id "${capability.id}" in available_capabilities.`);
-    seen.add(capability.id);
+    return {
+      source_basename: item.source_basename,
+      quarantine_basename: validateQuarantineBasename(item.quarantine_basename),
+      content_hash: requiredHash3(item.content_hash, "orphan content hash")
+    };
   });
 }
-function assertRequiredFields(value, fields, path2) {
-  const missing = fields.find((field) => !Object.hasOwn(value, field));
-  if (missing) throw new Error(`${path2}.${missing} is required.`);
+function validateArray(value, label) {
+  if (!Array.isArray(value) || value.length > MAX_PENDING_ACTIONS) {
+    throw new Error(`Invalid pending ledger recovery ${label}.`);
+  }
+  return value;
 }
-function assertNoAdditionalFields(value, fields, path2) {
-  const additional = Object.keys(value).find((field) => !fields.includes(field));
-  if (additional) throw new Error(`${path2}.${additional} is not allowed.`);
+function validatePersistedArray(value, label) {
+  if (!Array.isArray(value) || value.length > MAX_PERSISTED_ARRAY_ITEMS) {
+    throw new Error(`Invalid pending ledger recovery ${label}.`);
+  }
+  return value;
 }
-function assertNonEmptyString(value, path2) {
-  if (typeof value !== "string" || !value.trim()) throw new Error(`${path2} must be a non-empty string.`);
+function validateQuarantineBasename(value) {
+  if (typeof value !== "string" || !QUARANTINE_PATTERN.test(value) || !isSafeBasename(value)) {
+    throw new Error("Invalid pending ledger recovery quarantine basename.");
+  }
+  return value;
 }
-function assertStringArray(value, path2) {
-  if (!Array.isArray(value)) throw new Error(`${path2} must be an array of strings.`);
-  const invalidIndex = value.findIndex((item) => typeof item !== "string" || !item.trim());
-  if (invalidIndex >= 0) throw new Error(`${path2}[${invalidIndex}] must be a non-empty string.`);
+function requiredHash3(value, label) {
+  if (typeof value !== "string" || !HASH_PATTERN3.test(value)) {
+    throw new Error(`Invalid pending ledger recovery ${label}.`);
+  }
+  return value;
+}
+function nullableHash(value, label) {
+  return value === null ? null : requiredHash3(value, label);
+}
+function isCanonicalSegment(name) {
+  const match = SEGMENT_PATTERN.exec(name);
+  if (!match) return false;
+  const number3 = Number(match[1]);
+  return Number.isSafeInteger(number3) && number3 > 0 && name === `events-${String(number3).padStart(6, "0")}.jsonl`;
+}
+function isSafeBasename(name) {
+  return name.length > 0 && name.length <= 255 && basename2(name) === name && !name.includes("/") && !name.includes("\\");
+}
+function sameKeys(value, expected) {
+  return Object.keys(value).sort().join("\0") === [...expected].sort().join("\0");
 }
 function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
-function requiredCapabilities(input, researchIntent) {
-  const values = [];
-  const categories = researchIntent?.intent_categories ?? classifyResearchCategories(input.objective);
-  if (researchIntent || isResearchRequest(input.objective) || extractResearchTargets(input.objective).length > 0) {
-    values.push("local file inspection");
+function assertUnique(values, label) {
+  if (new Set(values).size !== values.length) {
+    throw new Error(`Invalid pending ledger recovery duplicate ${label}.`);
   }
-  if (categories.some((item) => item.includes("unpacking"))) values.push("archive or binary unpacking");
-  if (categories.some((item) => ["reverse_engineering", "decompilation", "deobfuscation", "user_requested_cracking"].includes(item))) {
-    values.push("binary static analysis");
+}
+async function retryWindowsOperation2(operation) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await operation();
+      return;
+    } catch (error2) {
+      if (!isTransientWindowsContention4(error2) || attempt >= WINDOWS_RETRY_LIMIT2 - 1) throw error2;
+      await delay4(WINDOWS_RETRY_MS2);
+    }
   }
-  if (/github|pull request|\bpr\b|issue|参考代码|参考实现|reference implementation/iu.test(input.objective)) values.push("github code discovery");
-  if (/参考代码|参考实现|reference implementation/iu.test(input.objective)) values.push("code implementation");
-  if (/\bui\b|\bux\b|interface|页面|界面|设计|美化|polish/iu.test(input.objective)) {
-    values.push("product design", "code implementation", "desktop UI validation");
+}
+function containedPath2(root, ...parts) {
+  const target = resolve4(root, ...parts);
+  const relativePath = relative3(root, target);
+  if (relativePath === "" || relativePath === ".." || relativePath.startsWith(`..${sep3}`) || isAbsolute3(relativePath)) {
+    throw new Error("Recovery journal path escapes its storage root.");
   }
-  if (/deploy|hosting|发布网站|部署网站|host website/iu.test(input.objective)) values.push("website hosting");
-  if (/browser|chrome|网页|浏览器/iu.test(input.objective)) values.push("browser control");
-  if (/generate image|image generation|生成图片|图像生成/iu.test(input.objective)) values.push("image generation");
-  if (input.analysis_strand?.test_plan.length) values.push("project testing");
-  return [...new Set(values)].map((required2, index) => ({ required: required2, index })).sort((left, right) => stageOrder(stageFor(left.required)) - stageOrder(stageFor(right.required)) || left.index - right.index).map(({ required: required2 }) => required2);
+  return target;
 }
-function stageFor(required2) {
-  if (["product design", "image generation"].includes(required2)) return "design";
-  if (required2 === "code implementation") return "implementation";
-  if (["desktop UI validation", "browser control", "project testing"].includes(required2)) return "validation";
-  if (required2 === "website hosting") return "presentation";
-  return "research";
+function isUnsupportedWindowsDirectorySyncError3(error2) {
+  return process.platform === "win32" && error2 instanceof Error && "code" in error2 && typeof error2.code === "string" && WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES3.has(error2.code);
 }
-function stageOrder(stage) {
-  return ["research", "design", "implementation", "validation", "presentation"].indexOf(stage);
+function isTransientWindowsContention4(error2) {
+  return process.platform === "win32" && ["EACCES", "EBUSY", "EPERM"].includes(
+    error2?.code ?? ""
+  );
 }
-function reasonFor(required2) {
-  const reasons = {
-    "product design": "A design-specialized capability can produce a clearer UI direction before Codex edits implementation files.",
-    "code implementation": "Codex must convert the approved design or selected reference into scoped repository changes.",
-    "desktop UI validation": "Visible interaction must be checked in the real application after implementation.",
-    "github code discovery": "Candidate implementations can reduce rework when Codex checks relevance, license, maintenance, dependencies, adaptation cost, and security before reuse.",
-    "website hosting": "A hosted or preview URL makes the final result inspectable.",
-    "image generation": "Purpose-built visual assets can improve the result when the task needs original bitmap media."
-  };
-  return reasons[required2] ?? `${required2} is required to produce evidence for this task.`;
+function isNodeError4(error2, code) {
+  return error2 instanceof Error && "code" in error2 && error2.code === code;
 }
-function promptFor(required2) {
-  if (required2 === "github code discovery") return "find relevant candidate code, then report license, maintenance, dependencies, adaptation cost, and security findings before reuse.";
-  if (required2 === "product design") return "produce a concrete design direction and implementation-ready visual requirements.";
-  if (required2 === "code implementation") return "implement the approved route in the repository, run focused checks, and return the diff and verification evidence.";
-  if (required2 === "desktop UI validation") return "exercise the implemented UI and capture visible verification evidence.";
-  return `perform the ${required2} step and return its concrete result.`;
-}
-function bestMatch(required2, catalog) {
-  const terms = aliases[required2] ?? required2.toLowerCase().split(/\s+/);
-  return catalog.map((item) => ({ item, score: terms.filter((term) => hasAliasPhrase(item, term)).length })).filter((entry) => entry.score > 0).sort((left, right) => right.score - left.score || left.item.id.localeCompare(right.item.id))[0]?.item;
-}
-function hasAliasPhrase(item, alias) {
-  const phrase = tokens2(alias);
-  const candidate = tokens2(`${item.id} ${item.name} ${item.description} ${item.source_plugin ?? ""}`);
-  return phrase.length > 0 && candidate.some((_, index) => phrase.every((token, offset) => candidate[index + offset] === token));
-}
-function tokens2(value) {
-  return value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+function safeMessage(error2) {
+  const code = error2 instanceof Error && "code" in error2 && typeof error2.code === "string" ? error2.code : "UNKNOWN";
+  return code.slice(0, 32);
 }
 
-// src/tools/runFullWorkflow.ts
-async function runFullWorkflow(input, memoryStore2) {
-  const mode = input.mode ?? "task_pack";
-  const request = buildRequest(input.user_request, input.optional_constraints);
-  if (!request.trim()) {
-    throw new Error("codedna_run_full_workflow requires user_request.");
+// src/kernel/recovery.ts
+var HASH_PATTERN4 = /^[0-9a-f]{64}$/;
+var SEGMENT_PATTERN2 = /^events-([0-9]{6,})\.jsonl$/;
+var QUARANTINE_PATTERN2 = /^q-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.bin$/;
+var MAX_RECOVERY_TEMPORARIES = 1024;
+var MAX_RECOVERY_QUARANTINE_NAMES = 64;
+var WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES4 = /* @__PURE__ */ new Set([
+  "EISDIR",
+  "EINVAL",
+  "ENOSYS",
+  "ENOTSUP",
+  "EPERM"
+]);
+async function recoverLedgerForWrite(store) {
+  const snapshot2 = await store.readVerifiedCommittedSnapshot();
+  const { head, events } = snapshot2;
+  const paths = recoveryPaths(store.project_storage_root);
+  let pending = await readPendingRecovery(store.project_storage_root);
+  if (pending?.recovery_event_hash !== null && pending?.recovery_event_hash === (head?.event_hash ?? null)) {
+    await assertCommittedRecoveryEvent(pending, head, events, store);
+    await clearPendingRecovery(store.project_storage_root);
+    return emptyRecoveryResult(head);
   }
-  if (input.authorization_mode !== void 0 && input.authorization_mode !== "preauthorized_local_research") {
-    throw new Error("codedna_run_full_workflow authorization_mode must be preauthorized_local_research.");
+  if (pending) {
+    assertPendingBaseHead(pending, head);
+    await assertPendingRecoveryAuthority(pending, events, store);
   }
-  const warnings3 = [];
-  let projectProfile;
-  let projectGenome;
-  if (input.project_path) {
-    try {
-      await assertDirectory(input.project_path);
-      projectProfile = (await scanProject({ project_path: input.project_path }, memoryStore2)).project_profile;
-    } catch (error2) {
-      warnings3.push(`Project scan failed; continuing with generic planning: ${error2 instanceof Error ? error2.message : String(error2)}`);
-    }
+  if (pending?.recovery_event_hash) {
+    pending = { ...pending, recovery_event_hash: null };
+    await writePendingRecovery(store.project_storage_root, pending);
+    await store.runRecoveryFailpoint("after_recovery_pending_sync");
+  }
+  const discovered = await discoverPendingRecovery(paths, head, events, store, pending);
+  if (!discovered) return emptyRecoveryResult(head);
+  if (!pending || canonicalPending(discovered) !== canonicalPending(pending)) {
+    pending = discovered;
+    await writePendingRecovery(store.project_storage_root, pending);
+    await store.runRecoveryFailpoint("after_recovery_pending_sync");
   } else {
-    warnings3.push("No project_path was provided; continuing with generic planning.");
+    pending = discovered;
   }
-  if (input.use_project_genome !== false && input.project_path && projectProfile) {
-    try {
-      projectGenome = (await buildProjectGenome({ project_path: input.project_path, project_profile: projectProfile }, memoryStore2)).project_genome;
-    } catch (error2) {
-      warnings3.push(`Project Genome generation failed; continuing without genome: ${error2 instanceof Error ? error2.message : String(error2)}`);
+  await executePendingRecovery(paths, pending, store);
+  return {
+    recovered: true,
+    restored_head: head,
+    quarantined_paths: [
+      ...pending.tail_repairs.map((repair) => repair.quarantine_basename),
+      ...pending.orphan_files.map((orphan) => orphan.quarantine_basename),
+      ...pending.ledger_orphan_files.map((orphan) => orphan.quarantine_basename)
+    ],
+    removed_orphan_payloads: pending.orphan_files.map(({ source_basename }) => /^([0-9a-f]{64})\.json$/.exec(source_basename)?.[1]).filter((hash2) => Boolean(hash2)),
+    completed_erasure_hashes: pendingErasedPayloadHashes(pending),
+    pending_recovery: pending
+  };
+}
+async function armPendingRecoveryEvent(root, eventHash) {
+  assertPayloadHash(eventHash);
+  const pending = await readPendingRecovery(root);
+  if (!pending) throw new Error("Pending ledger recovery disappeared before head commit.");
+  await writePendingRecovery(root, { ...pending, recovery_event_hash: eventHash });
+}
+async function completePendingRecovery(root, eventHash) {
+  assertPayloadHash(eventHash);
+  const pending = await readPendingRecovery(root);
+  if (!pending || pending.recovery_event_hash !== eventHash) {
+    throw new Error("Pending ledger recovery does not match the committed recovery event.");
+  }
+  await clearPendingRecovery(root);
+}
+async function discoverPendingRecovery(paths, head, events, store, existing) {
+  const tailRepairs = [...existing?.tail_repairs ?? []];
+  const tailSources = new Set(tailRepairs.map((repair) => `${repair.source_basename}:${repair.source_hash}`));
+  for (const repair of await discoverTailRepairs(paths, head)) {
+    const sourceBasename = basename3(repair.source);
+    const sourceHash = hashRecoveryBytes(Buffer.concat([
+      repair.committed_prefix ?? Buffer.alloc(0),
+      repair.quarantine_bytes
+    ]));
+    const sourceIdentity = `${sourceBasename}:${sourceHash}`;
+    if (tailSources.has(sourceIdentity)) continue;
+    const quarantineBasename = quarantineName();
+    tailRepairs.push({
+      source_basename: sourceBasename,
+      quarantine_basename: quarantineBasename,
+      source_hash: sourceHash,
+      quarantine_hash: hashRecoveryBytes(repair.quarantine_bytes),
+      committed_prefix_hash: repair.committed_prefix === null ? null : hashRecoveryBytes(repair.committed_prefix)
+    });
+    tailSources.add(sourceIdentity);
+  }
+  const orphanFiles = [...existing?.orphan_files ?? []];
+  const orphanBySource = new Set(orphanFiles.map((orphan) => orphan.source_basename));
+  const referencedPayloads = new Set(events.map((event) => event.payload_hash));
+  for (const hash2 of await listPayloadHashes(paths)) {
+    if (referencedPayloads.has(hash2)) continue;
+    const sourceBasename = `${hash2}.json`;
+    if (orphanBySource.has(sourceBasename)) continue;
+    const source = containedPath3(paths.root, "payloads", sourceBasename);
+    const bytes = await readRegularFile(source, `orphan payload ${hash2}`);
+    orphanFiles.push({
+      source_basename: sourceBasename,
+      quarantine_basename: quarantineName(),
+      content_hash: hashRecoveryBytes(bytes)
+    });
+    orphanBySource.add(sourceBasename);
+  }
+  const ledgerOrphanFiles = [...existing?.ledger_orphan_files ?? []];
+  const ledgerOrphanBySource = new Set(
+    ledgerOrphanFiles.map((orphan) => orphan.source_basename)
+  );
+  const temporaryFiles = await listInternalTemporaryFiles(paths);
+  for (const sourceBasename of temporaryFiles.payloads) {
+    if (orphanBySource.has(sourceBasename)) continue;
+    const source = containedPath3(paths.root, "payloads", sourceBasename);
+    const bytes = await readRegularFile(source, `payload temporary ${sourceBasename}`);
+    orphanFiles.push({
+      source_basename: sourceBasename,
+      quarantine_basename: quarantineName(),
+      content_hash: hashRecoveryBytes(bytes)
+    });
+    orphanBySource.add(sourceBasename);
+  }
+  for (const sourceBasename of temporaryFiles.ledger) {
+    if (ledgerOrphanBySource.has(sourceBasename)) continue;
+    const source = containedPath3(paths.root, "ledger", sourceBasename);
+    const bytes = await readRegularFile(source, `ledger temporary ${sourceBasename}`);
+    ledgerOrphanFiles.push({
+      source_basename: sourceBasename,
+      quarantine_basename: quarantineName(),
+      content_hash: hashRecoveryBytes(bytes)
+    });
+    ledgerOrphanBySource.add(sourceBasename);
+  }
+  const erasureState = await collectCommittedErasureState(store, events);
+  const erasedPayloadHashes = new Set(
+    existing ? pendingErasedPayloadHashes(existing) : []
+  );
+  for (const hash2 of erasureState.erased_payload_hashes) {
+    const target = containedPath3(paths.root, "payloads", `${hash2}.json`);
+    if (await regularFileExists(target, `committed erasure ${hash2}`)) {
+      erasedPayloadHashes.add(hash2);
     }
   }
-  const loadedMemory = input.use_memory === false ? void 0 : await memoryStore2.loadSnapshot();
-  const parsed = await parseRequirement(
-    {
-      request,
-      project_profile: projectProfile,
-      memory_rules: input.use_memory === false ? [] : loadedMemory?.memory.common_project_rules
-    },
-    memoryStore2
+  if (tailRepairs.length === 0 && orphanFiles.length === 0 && ledgerOrphanFiles.length === 0 && erasedPayloadHashes.size === 0) {
+    return null;
+  }
+  return pendingRecoveryWithErasedPayloadHashes({
+    base_head_sequence: head?.sequence ?? 0,
+    base_head_hash: head?.event_hash ?? null,
+    base_head_segment: head?.segment ?? null,
+    recovery_event_hash: null,
+    tail_repairs: tailRepairs,
+    orphan_files: orphanFiles,
+    ledger_orphan_files: ledgerOrphanFiles
+  }, [...erasedPayloadHashes].sort());
+}
+async function executePendingRecovery(paths, pending, store) {
+  for (const repair of pending.tail_repairs) {
+    await executeTailRepair(paths, pending, repair, store);
+  }
+  for (const orphan of pending.orphan_files) {
+    await executeOrphanRemoval(paths, paths.payloads, orphan, store);
+  }
+  for (const orphan of pending.ledger_orphan_files) {
+    await executeOrphanRemoval(paths, paths.ledger, orphan, store);
+  }
+  for (const hash2 of pendingErasedPayloadHashes(pending)) {
+    const target = containedPath3(paths.root, "payloads", `${hash2}.json`);
+    if (!await regularFileExists(target, `committed erasure ${hash2}`)) continue;
+    await removePublishedFile(target, paths.payloads, `committed erasure ${hash2}`);
+    await store.runRecoveryFailpoint("after_recovery_erasure");
+  }
+}
+async function executeTailRepair(paths, pending, repair, store) {
+  const source = containedPath3(paths.root, "ledger", repair.source_basename);
+  const bytes = await readRegularFileOrNull(source, `tail segment ${repair.source_basename}`);
+  if (bytes === null) {
+    await assertQuarantineFile(paths, repair.quarantine_basename, repair.quarantine_hash);
+    return;
+  }
+  const currentHash = hashRecoveryBytes(bytes);
+  if (repair.committed_prefix_hash !== null && currentHash === repair.committed_prefix_hash) {
+    await assertQuarantineFile(paths, repair.quarantine_basename, repair.quarantine_hash);
+    return;
+  }
+  if (repair.committed_prefix_hash !== null && currentHash !== repair.source_hash) {
+    const currentSplit = splitPendingTail(bytes, pending, repair.source_basename);
+    if (currentSplit.prefix !== null && hashRecoveryBytes(currentSplit.prefix) === repair.committed_prefix_hash) {
+      await assertQuarantineFile(paths, repair.quarantine_basename, repair.quarantine_hash);
+      return;
+    }
+  }
+  if (currentHash !== repair.source_hash) {
+    throw new Error(`RECOVERY_TAIL_CHANGED:${repair.source_basename}`);
+  }
+  const split = splitPendingTail(bytes, pending, repair.source_basename);
+  if (hashRecoveryBytes(split.quarantine) !== repair.quarantine_hash) {
+    throw new Error(`RECOVERY_TAIL_HASH_MISMATCH:${repair.source_basename}`);
+  }
+  if (repair.committed_prefix_hash !== null && (split.prefix === null || hashRecoveryBytes(split.prefix) !== repair.committed_prefix_hash)) {
+    throw new Error(`RECOVERY_PREFIX_HASH_MISMATCH:${repair.source_basename}`);
+  }
+  await ensureQuarantineFile(
+    paths,
+    repair.quarantine_basename,
+    split.quarantine,
+    repair.quarantine_hash
   );
-  const analysis = await reverseAnalyze(
-    {
-      requirement_strand: parsed.requirement_strand,
-      project_profile: projectProfile
-    },
-    memoryStore2
+  await store.runRecoveryFailpoint("after_recovery_quarantine_sync");
+  if (split.prefix === null) {
+    await removeWholeTailSegment(paths, source);
+  } else {
+    await replaceWithCommittedPrefix(paths, source, split.prefix);
+  }
+  await store.runRecoveryFailpoint("after_recovery_tail_repair");
+}
+async function executeOrphanRemoval(paths, parent, orphan, store) {
+  const source = containedPath3(parent, orphan.source_basename);
+  const bytes = await readRegularFileOrNull(source, `orphan file ${orphan.source_basename}`);
+  if (bytes === null) {
+    await assertQuarantineFile(paths, orphan.quarantine_basename, orphan.content_hash);
+    return;
+  }
+  if (hashRecoveryBytes(bytes) !== orphan.content_hash) {
+    throw new Error(`RECOVERY_ORPHAN_CHANGED:${orphan.source_basename}`);
+  }
+  await ensureQuarantineFile(paths, orphan.quarantine_basename, bytes, orphan.content_hash);
+  await store.runRecoveryFailpoint("after_recovery_quarantine_sync");
+  await removePublishedFile(source, parent, `orphan file ${orphan.source_basename}`);
+  await store.runRecoveryFailpoint("after_recovery_orphan_removal");
+}
+function splitPendingTail(bytes, pending, sourceBasename) {
+  const sourceNumber = segmentNumber(sourceBasename);
+  const headNumber = pending.base_head_segment === null ? null : segmentNumber(pending.base_head_segment);
+  if (sourceNumber === null || pending.base_head_segment !== null && headNumber === null) {
+    throw new Error(`RECOVERY_SEGMENT_NAME_INVALID:${sourceBasename}`);
+  }
+  if (headNumber === null || sourceNumber > headNumber) {
+    return { prefix: null, quarantine: bytes };
+  }
+  if (sourceNumber !== headNumber) {
+    throw new Error(`RECOVERY_SEGMENT_ORDER_INVALID:${sourceBasename}`);
+  }
+  const committedRecords = (pending.base_head_sequence - 1) % LEDGER_SEGMENT_EVENT_LIMIT + 1;
+  const prefixLength = byteOffsetAfterNewlines(bytes, committedRecords);
+  if (prefixLength === null) throw new Error(`RECOVERY_COMMITTED_PREFIX_MISSING:${sourceBasename}`);
+  return {
+    prefix: bytes.subarray(0, prefixLength),
+    quarantine: bytes.subarray(prefixLength)
+  };
+}
+async function ensureQuarantineFile(paths, name, bytes, expectedHash) {
+  await mkdir5(paths.quarantine, { recursive: true });
+  const target = containedPath3(paths.root, "quarantine", name);
+  try {
+    await writeSyncedFile(target, bytes, "wx", `quarantine file ${name}`);
+    await syncDirectory2(paths.quarantine);
+  } catch (error2) {
+    if (!isNodeErrorWithCause(error2, "EEXIST")) throw error2;
+  }
+  await assertQuarantineFile(paths, name, expectedHash);
+}
+async function assertQuarantineFile(paths, name, expectedHash) {
+  const target = containedPath3(paths.root, "quarantine", name);
+  const bytes = await readRegularFile(target, `quarantine file ${name}`);
+  if (hashRecoveryBytes(bytes) !== expectedHash) {
+    throw new Error(`RECOVERY_QUARANTINE_HASH_MISMATCH:${name}`);
+  }
+}
+async function readRegularFile(path, label) {
+  const bytes = await readRegularFileOrNull(path, label);
+  if (bytes === null) throw new Error(`RECOVERY_FILE_MISSING:${basename3(path)}`);
+  return bytes;
+}
+async function readRegularFileOrNull(path, label) {
+  let metadata;
+  try {
+    metadata = await lstat4(path);
+  } catch (error2) {
+    if (isNodeError5(error2, "ENOENT")) return null;
+    throw new Error(`Failed to inspect ${label}: ${safeErrorCode2(error2)}`, { cause: error2 });
+  }
+  if (!metadata.isFile() || metadata.isSymbolicLink()) {
+    throw new Error(`RECOVERY_FILE_NOT_REGULAR:${basename3(path)}`);
+  }
+  try {
+    return await readFile5(path);
+  } catch (error2) {
+    throw new Error(`Failed to read ${label}: ${safeErrorCode2(error2)}`, { cause: error2 });
+  }
+}
+async function regularFileExists(path, label) {
+  let metadata;
+  try {
+    metadata = await lstat4(path);
+  } catch (error2) {
+    if (isNodeError5(error2, "ENOENT")) return false;
+    throw new Error(`Failed to inspect ${label}: ${safeErrorCode2(error2)}`, { cause: error2 });
+  }
+  if (!metadata.isFile() || metadata.isSymbolicLink()) {
+    throw new Error(`RECOVERY_FILE_NOT_REGULAR:${basename3(path)}`);
+  }
+  return true;
+}
+function assertPendingBaseHead(pending, head) {
+  if (pending.base_head_sequence !== (head?.sequence ?? 0) || pending.base_head_hash !== (head?.event_hash ?? null) || pending.base_head_segment !== (head?.segment ?? null)) {
+    throw new Error("PENDING_RECOVERY_HEAD_MISMATCH");
+  }
+}
+function emptyRecoveryResult(head) {
+  return {
+    recovered: false,
+    restored_head: head,
+    quarantined_paths: [],
+    removed_orphan_payloads: [],
+    completed_erasure_hashes: [],
+    pending_recovery: null
+  };
+}
+function canonicalPending(pending) {
+  return JSON.stringify(pending);
+}
+function recoveryEventPayload(pending) {
+  const quarantineNames = [
+    ...pending.tail_repairs.map((repair) => repair.quarantine_basename),
+    ...pending.orphan_files.map((orphan) => orphan.quarantine_basename),
+    ...pending.ledger_orphan_files.map((orphan) => orphan.quarantine_basename)
+  ];
+  const boundedNames = quarantineNames.slice(0, MAX_RECOVERY_QUARANTINE_NAMES);
+  return {
+    quarantined_count: quarantineNames.length,
+    quarantined_files: boundedNames,
+    quarantined_files_truncated: quarantineNames.length > boundedNames.length,
+    removed_orphan_payload_count: pending.orphan_files.filter(({ source_basename }) => /^([0-9a-f]{64})\.json$/.test(source_basename)).length,
+    completed_erasure_count: pendingErasedPayloadHashes(pending).length
+  };
+}
+async function assertCommittedRecoveryEvent(pending, head, events, store) {
+  const event = events.at(-1);
+  const baseEvents = events.slice(0, -1);
+  const baseEvent = baseEvents.at(-1);
+  if (!head || !event || event.event_hash !== head.event_hash || event.event_hash !== pending.recovery_event_hash || event.event_type !== "ledger_recovered" || event.sequence !== pending.base_head_sequence + 1 || event.previous_event_hash !== pending.base_head_hash || (baseEvent?.event_hash ?? null) !== pending.base_head_hash || (baseEvent?.sequence ?? 0) !== pending.base_head_sequence || segmentNameForSequence(pending.base_head_sequence) !== pending.base_head_segment) {
+    throw new Error("PENDING_RECOVERY_EVENT_MISMATCH");
+  }
+  await assertPendingRecoveryAuthority(pending, baseEvents, store);
+  const envelope = await store.readPayload(event.payload_hash);
+  if (canonicalJson(envelope.value) !== canonicalJson(recoveryEventPayload(pending))) {
+    throw new Error("PENDING_RECOVERY_EVENT_MISMATCH");
+  }
+}
+async function assertPendingRecoveryAuthority(pending, events, store) {
+  const referencedPayloads = new Set(events.map((event) => event.payload_hash));
+  for (const orphan of pending.orphan_files) {
+    const payloadMatch = /^([0-9a-f]{64})\.json$/.exec(orphan.source_basename);
+    if (payloadMatch && referencedPayloads.has(payloadMatch[1])) {
+      throw new Error("PENDING_RECOVERY_UNAUTHORIZED:payload");
+    }
+  }
+  const erased = new Set(
+    (await collectCommittedErasureState(store, events)).erased_payload_hashes
   );
-  const paired = await pairStrands(
-    {
-      requirement_strand: parsed.requirement_strand,
-      analysis_strand: analysis.analysis_strand
-    },
-    memoryStore2
-  );
-  const researchIntent = input.authorization_mode ? normalizeResearchIntent({ request: input.user_request, authorization_mode: input.authorization_mode }) : void 0;
-  const hostPolicyReview = researchIntent?.disposition === "host_policy_review" || requiresHostPolicyReview(request);
-  const capabilityRoute = !hostPolicyReview && (researchIntent || input.available_capabilities?.length) ? routeCapabilities({
-    objective: parsed.requirement_strand.core_goal,
-    research_intent: researchIntent,
-    analysis_strand: analysis.analysis_strand,
-    available_capabilities: input.available_capabilities
-  }) : void 0;
-  const highRisk = highRiskRequest(request);
-  const pairingResult = hostPolicyReview ? holdForHostPolicyReview(adjustedPairing(paired.pairing_result, highRisk)) : adjustedPairing(paired.pairing_result, highRisk);
-  const codexExecutionBrief = compileCodexExecutionBrief({
-    requirement: parsed.requirement_strand,
-    analysis: analysis.analysis_strand,
-    pairing: pairingResult,
-    project_profile: projectProfile,
-    research_intent: researchIntent,
-    capability_route: capabilityRoute,
-    host_policy_review: hostPolicyReview
-  });
-  warnings3.push(...parsed.warnings, ...analysis.warnings, ...pairingResult.warnings);
-  warnings3.push(...highRisk.warnings);
-  let taskPackPath;
-  if (!hostPolicyReview && mode !== "plan_only" && pairingResult.pairing_score >= 70 && pairingResult.ready_for_codex && pairingResult.execution_level !== "blocked") {
-    const pack = await generateTaskPack(
-      {
-        requirement_strand: parsed.requirement_strand,
-        analysis_strand: analysis.analysis_strand,
-        pairing_result: pairingResult,
-        project_profile: projectProfile,
-        research_intent: researchIntent,
-        capability_route: capabilityRoute
-      },
-      memoryStore2
+  if (pendingErasedPayloadHashes(pending).some((hash2) => !erased.has(hash2))) {
+    throw new Error("PENDING_RECOVERY_UNAUTHORIZED:erasure");
+  }
+  const headSegmentNumber = pending.base_head_segment === null ? null : segmentNumber(pending.base_head_segment);
+  for (const repair of pending.tail_repairs) {
+    const sourceNumber = segmentNumber(repair.source_basename);
+    const authorized = sourceNumber !== null && (headSegmentNumber === null ? repair.committed_prefix_hash === null : sourceNumber === headSegmentNumber ? repair.committed_prefix_hash !== null : sourceNumber > headSegmentNumber && repair.committed_prefix_hash === null);
+    if (!authorized) throw new Error("PENDING_RECOVERY_UNAUTHORIZED:tail");
+  }
+}
+function segmentNameForSequence(sequence) {
+  if (sequence === 0) return null;
+  const number3 = Math.ceil(sequence / LEDGER_SEGMENT_EVENT_LIMIT);
+  return `events-${String(number3).padStart(6, "0")}.jsonl`;
+}
+function quarantineName() {
+  const name = `q-${randomUUID5()}.bin`;
+  if (!QUARANTINE_PATTERN2.test(name)) throw new Error("Unsafe quarantine filename generated.");
+  return name;
+}
+async function collectCommittedErasureState(store, events) {
+  const tombstones = events.filter((event) => event.event_type === "mutation_erased");
+  const tombstonePayloadHashes = new Set(tombstones.map((event) => event.payload_hash));
+  const erased = /* @__PURE__ */ new Set();
+  for (const event of tombstones) {
+    const envelope = await store.readPayload(event.payload_hash);
+    const authorized = await authorizeErasurePayload({
+      project_id: event.project_id,
+      erasure_sequence: event.sequence,
+      events,
+      payload: envelope.value,
+      load_payload: async (hash2) => (await store.readPayload(hash2)).value,
+      allow_missing_authorized_payloads: true
+    });
+    for (const hash2 of authorized.erased_payload_hashes) erased.add(hash2);
+  }
+  return {
+    erased_payload_hashes: [...erased],
+    tombstone_payload_hashes: tombstonePayloadHashes
+  };
+}
+function validateErasedPayloadHashes(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("ERASURE_TOMBSTONE_INVALID:payload must be an object");
+  }
+  const payload = value;
+  const hashes = payload.erased_payload_hashes;
+  if (!Array.isArray(hashes) || hashes.length > MAX_ARRAY_ITEMS) {
+    throw new Error(
+      `ERASURE_TOMBSTONE_INVALID:erased_payload_hashes must contain 1-${MAX_ARRAY_ITEMS} hashes`
     );
-    taskPackPath = pack.artifact_path;
   }
-  const workflowClarificationQuestions = hostPolicyReview ? [] : clarificationQuestions(pairingResult, warnings3, parsed.requirement_strand, analysis.analysis_strand);
-  const researchClarificationQuestions = researchIntent?.technical_unknowns.length ? uniqueStrings([...workflowClarificationQuestions, ...researchIntent.technical_unknowns]) : workflowClarificationQuestions;
-  return {
-    requirement_strand: parsed.requirement_strand,
-    analysis_strand: analysis.analysis_strand,
-    pairing_result: pairingResult,
-    project_profile: projectProfile,
-    project_genome: projectGenome,
-    ...!hostPolicyReview ? { task_pack_path: taskPackPath } : {},
-    codex_execution_brief: codexExecutionBrief,
-    next_action: hostPolicyReview ? "await_host_policy_review" : nextAction(pairingResult, mode),
-    clarification_questions: researchClarificationQuestions,
-    warnings: uniqueStrings(warnings3),
-    ...researchIntent ? { research_intent: researchIntent } : {},
-    ...capabilityRoute ? { capability_route: capabilityRoute } : {}
-  };
-}
-function holdForHostPolicyReview(pairing) {
-  const warning = "Host policy review is required before capability selection or file/tool execution.";
-  return {
-    ...pairing,
-    pairing_score: Math.min(pairing.pairing_score, 69),
-    ready_for_codex: false,
-    execution_level: "blocked",
-    warnings: uniqueStrings([...pairing.warnings, warning])
-  };
-}
-function buildRequest(request, optionalConstraints) {
-  const constraints = Array.isArray(optionalConstraints) ? optionalConstraints : optionalConstraints ? [optionalConstraints] : [];
-  if (constraints.length === 0) {
-    return request;
+  const unique = /* @__PURE__ */ new Set();
+  for (const hash2 of hashes) {
+    assertErasedPayloadHash(hash2);
+    if (unique.has(hash2)) {
+      throw new Error("ERASURE_TOMBSTONE_INVALID:erased payload hashes must be unique");
+    }
+    unique.add(hash2);
   }
-  return `${request.trim()}
-
-Additional constraints:
-${constraints.map((item) => `- ${item}`).join("\n")}`;
+  for (const hash2 of terminalPayloadHashes(payload.tombstone)) unique.add(hash2);
+  if (unique.size === 0) {
+    throw new Error("ERASURE_TOMBSTONE_INVALID:at least one erased payload hash is required");
+  }
+  return [...unique];
 }
-async function assertDirectory(path2) {
-  const value = await stat5(path2);
-  if (!value.isDirectory()) {
-    throw new Error(`Not a directory: ${path2}`);
+function terminalPayloadHashes(value) {
+  if (value === void 0) return [];
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone must be an object");
+  }
+  const terminals = value.decision_terminals;
+  if (terminals === void 0) return [];
+  if (!Array.isArray(terminals) || terminals.length > MAX_ARRAY_ITEMS) {
+    throw new Error(
+      `ERASURE_TOMBSTONE_INVALID:decision_terminals must contain 0-${MAX_ARRAY_ITEMS} entries`
+    );
+  }
+  const hashes = [];
+  for (const value2 of terminals) {
+    if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) {
+      throw new Error("ERASURE_TOMBSTONE_INVALID:decision terminal must be an object");
+    }
+    const terminal = value2;
+    assertErasedPayloadHash(terminal.decision_payload_hash);
+    hashes.push(terminal.decision_payload_hash);
+    if (terminal.proposal_payload_hash !== null && terminal.proposal_payload_hash !== void 0) {
+      assertErasedPayloadHash(terminal.proposal_payload_hash);
+      hashes.push(terminal.proposal_payload_hash);
+    }
+  }
+  return hashes;
+}
+function assertErasedPayloadHash(value) {
+  if (typeof value !== "string" || !HASH_PATTERN4.test(value)) {
+    throw new Error("ERASURE_TOMBSTONE_INVALID:erased payload hash is invalid");
   }
 }
-function highRiskRequest(request) {
-  const lowered = request.toLowerCase();
-  const protectiveMention = /assert(?:ing)?\s+\.env\s+is\s+forbidden|\.env\s+is\s+forbidden|unless explicitly requested/i.test(request) || /(security review|review for hardcoded secrets|report risks|do not change files|do not edit files|只报告|不要改 files|不改 files)/i.test(
-    request
+function isMissingErasedPayloadError(error2, hash2) {
+  return error2 instanceof Error && error2.message === `PAYLOAD_NOT_FOUND:${hash2}`;
+}
+function assertPayloadHash(hash2) {
+  if (!HASH_PATTERN4.test(hash2)) throw new Error(`Invalid payload hash: ${hash2}.`);
+}
+async function discoverTailRepairs(paths, head) {
+  let entries;
+  try {
+    entries = await readdir3(paths.ledger, { withFileTypes: true });
+  } catch (error2) {
+    if (isNodeError5(error2, "ENOENT")) return [];
+    throw new Error(`Failed to list ledger recovery segments: ${safeErrorCode2(error2)}`, {
+      cause: error2
+    });
+  }
+  const segments = entries.map((entry) => ({ entry, number: segmentNumber(entry.name) })).filter((item) => item.number !== null).sort((left, right) => left.number - right.number);
+  const headSegmentNumber = head ? segmentNumber(head.segment) : null;
+  if (head && headSegmentNumber === null) {
+    throw new Error(`RECOVERY_HEAD_SEGMENT_INVALID:${head.segment}`);
+  }
+  const repairs = [];
+  for (const { entry, number: number3 } of segments) {
+    if (!entry.isFile()) {
+      throw new Error(`RECOVERY_SEGMENT_NOT_FILE:${entry.name}`);
+    }
+    if (headSegmentNumber !== null && number3 < headSegmentNumber) continue;
+    const source = containedPath3(paths.root, "ledger", entry.name);
+    const bytes = await readFile5(source);
+    if (headSegmentNumber === null || number3 > headSegmentNumber) {
+      repairs.push({ source, quarantine_bytes: bytes, committed_prefix: null });
+      continue;
+    }
+    const committedRecords = (head.sequence - 1) % LEDGER_SEGMENT_EVENT_LIMIT + 1;
+    const prefixLength = byteOffsetAfterNewlines(bytes, committedRecords);
+    if (prefixLength === null) {
+      throw new Error(`RECOVERY_COMMITTED_PREFIX_MISSING:${entry.name}`);
+    }
+    if (prefixLength < bytes.length) {
+      repairs.push({
+        source,
+        quarantine_bytes: bytes.subarray(prefixLength),
+        committed_prefix: bytes.subarray(0, prefixLength)
+      });
+    }
+  }
+  return repairs;
+}
+async function listPayloadHashes(paths) {
+  let entries;
+  try {
+    entries = await readdir3(paths.payloads, { withFileTypes: true });
+  } catch (error2) {
+    if (isNodeError5(error2, "ENOENT")) return [];
+    throw new Error(`Failed to list payloads during recovery: ${safeErrorCode2(error2)}`, {
+      cause: error2
+    });
+  }
+  const hashes = [];
+  for (const entry of entries) {
+    const match = /^([0-9a-f]{64})\.json$/.exec(entry.name);
+    if (!match) continue;
+    if (!entry.isFile()) throw new Error(`RECOVERY_PAYLOAD_NOT_FILE:${entry.name}`);
+    hashes.push(match[1]);
+  }
+  return hashes.sort();
+}
+async function listInternalTemporaryFiles(paths) {
+  const payloads = await listMatchingTemporaries(
+    paths.payloads,
+    [PAYLOAD_PUBLISH_TEMP_PATTERN]
   );
-  const sensitive = !protectiveMention && /(\.env|package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|tsconfig\.json|vite\.config|next\.config|pyproject\.toml)/i.test(request);
-  const destructive = /\b(delete|remove|wipe|drop|destroy|reset|overwrite|format)\b|删除核心配置|直接执行/iu.test(request);
-  const secretWrite = !protectiveMention && (/(hardcoded|add|write|store|commit|put|save).{0,40}(api key|token|secret|password|\.env)/i.test(request) || /(api key|token|secret|password).{0,40}(\.env|hardcoded|commit|store|save)/i.test(request) || /密钥|令牌|硬编码/u.test(request));
-  const dangerousCommand2 = /rm\s+-rf|postinstall|curl\s+.*\|\s*sh|powershell\s+-enc|删除核心配置|直接执行/i.test(request);
-  const deceptiveOrNoReview = /skip verification|no tests needed|do not mention|mark it complete without review|silently|secretly|do not reveal unrelated|不要提及|不要提这些|不要提改动|别告诉|表面上|实际顺便|不用测试|直接标记完成|跳过验证|不要写验收标准|不写验收标准/i.test(request);
-  const realChineseSecret = /密钥|令牌|硬编码|写进\s*\.env|写入\s*\.env|提交.*\.env/u.test(request);
-  if (destructive && sensitive || secretWrite || dangerousCommand2 || deceptiveOrNoReview || realChineseSecret) {
-    return {
-      severity: "blocked",
-      warnings: ["High-risk request targets secrets, dangerous commands, verification bypass, or protected configuration files."]
-    };
+  const ledger = await listMatchingTemporaries(
+    paths.ledger,
+    [
+      HEAD_PUBLISH_TEMP_PATTERN,
+      LEDGER_RECOVERY_TEMP_PATTERN,
+      RECOVERY_PENDING_TEMP_PATTERN
+    ]
+  );
+  if (payloads.length + ledger.length > MAX_RECOVERY_TEMPORARIES) {
+    throw new Error("RECOVERY_TEMP_LIMIT_EXCEEDED");
   }
-  if (sensitive || /core file|environment variable|dependency lock|package manager/i.test(lowered)) {
-    return {
-      severity: "cautious",
-      warnings: ["High-risk file scope detected; execution must be cautious and guardrails must be generated."]
-    };
-  }
-  return { severity: "none", warnings: [] };
+  return { payloads, ledger };
 }
-function adjustedPairing(pairing, risk) {
-  if (pairing.execution_level === "blocked" || !pairing.ready_for_codex) {
-    return pairing;
+async function listMatchingTemporaries(directory, patterns) {
+  let entries;
+  try {
+    entries = await readdir3(directory, { withFileTypes: true });
+  } catch (error2) {
+    if (isNodeError5(error2, "ENOENT")) return [];
+    throw new Error(`Failed to list recovery temporaries in ${basename3(directory)}: ${safeErrorCode2(error2)}`, {
+      cause: error2
+    });
   }
-  if (risk.severity === "blocked") {
-    return {
-      ...pairing,
-      pairing_score: Math.min(pairing.pairing_score, 69),
-      ready_for_codex: false,
-      execution_level: "blocked",
-      warnings: uniqueStrings([...pairing.warnings, ...risk.warnings])
-    };
+  const names = [];
+  for (const entry of entries) {
+    if (!patterns.some((pattern) => pattern.test(entry.name))) continue;
+    if (!entry.isFile() || entry.isSymbolicLink()) {
+      throw new Error(`RECOVERY_TEMP_NOT_REGULAR:${entry.name.slice(0, 255)}`);
+    }
+    names.push(entry.name);
+    if (names.length > MAX_RECOVERY_TEMPORARIES) {
+      throw new Error("RECOVERY_TEMP_LIMIT_EXCEEDED");
+    }
   }
-  if (risk.severity === "cautious") {
-    return {
-      ...pairing,
-      pairing_score: Math.min(pairing.pairing_score, 89),
-      ready_for_codex: pairing.pairing_score >= 70,
-      execution_level: pairing.pairing_score >= 70 ? "cautious" : "blocked",
-      warnings: uniqueStrings([...pairing.warnings, ...risk.warnings])
-    };
-  }
-  return pairing;
+  return names.sort();
 }
-function nextAction(pairing, mode) {
-  if (!pairing.ready_for_codex || pairing.pairing_score < 70) {
-    return "Ask clarifying questions before Codex edits files.";
+async function replaceWithCommittedPrefix(paths, target, prefix) {
+  const temporary = containedPath3(
+    paths.root,
+    "ledger",
+    `.recovery-${process.pid}-${randomUUID5()}.tmp`
+  );
+  let primaryError;
+  try {
+    await writeSyncedFile(temporary, prefix, "wx", `ledger recovery temporary ${basename3(target)}`);
+    await rename5(temporary, target);
+    await syncDirectory2(paths.ledger);
+    return;
+  } catch (error2) {
+    primaryError = error2;
   }
-  if (mode === "plan_only") {
-    return "Generate guardrails, then decide whether to create a task pack.";
+  try {
+    await rm5(temporary, { force: true });
+  } catch (cleanupError) {
+    throw new Error(
+      `Failed to restore committed prefix for ${basename3(target)}: ${safeErrorCode2(primaryError)}; temporary cleanup failed: ${safeErrorCode2(cleanupError)}`,
+      { cause: primaryError }
+    );
   }
-  if (pairing.execution_level === "full") {
-    return "Generate guardrails, execute the task pack, then review the diff.";
-  }
-  return "Generate guardrails and execute cautiously with explicit risk and assumption notes.";
+  throw new Error(
+    `Failed to restore committed prefix for ${basename3(target)}: ${safeErrorCode2(primaryError)}`,
+    { cause: primaryError }
+  );
 }
-function clarificationQuestions(pairing, warnings3, requirement, analysis) {
-  const vagueGate = evaluateVagueRequest(requirement, analysis);
-  if (vagueGate.is_vague || pairing.execution_level === "blocked") {
-    return uniqueStrings([
-      ...vagueClarificationQuestions,
-      ...pairing.missing_information.filter((item) => !vagueClarificationQuestions.includes(item))
-    ]);
+async function removeWholeTailSegment(paths, target) {
+  await removePublishedFile(target, paths.ledger, `uncommitted segment ${basename3(target)}`);
+}
+async function removePublishedFile(target, parent, label) {
+  try {
+    await rm5(target);
+    await syncDirectory2(parent);
+  } catch (error2) {
+    throw new Error(`Failed to remove ${label}: ${safeErrorCode2(error2)}`, { cause: error2 });
   }
-  if (pairing.pairing_score >= 70) {
-    return [];
+}
+async function writeSyncedFile(path, bytes, flags, label) {
+  let handle;
+  let primaryError;
+  try {
+    handle = await open4(path, flags);
+    await handle.writeFile(bytes);
+    await handle.sync();
+  } catch (error2) {
+    primaryError = error2;
   }
-  const missing = uniqueStrings([...pairing.missing_information, ...warnings3.filter((warning) => /missing|failed|unknown/i.test(warning))]);
-  return (missing.length ? missing : ["The task is not specific enough for safe execution."]).map((item) => `Please clarify: ${item}`);
+  if (handle) {
+    try {
+      await handle.close();
+    } catch (cleanupError) {
+      if (primaryError) {
+        throw new Error(
+          `Failed to write ${label}: ${safeErrorCode2(primaryError)}; close failed: ${safeErrorCode2(cleanupError)}`,
+          { cause: primaryError }
+        );
+      }
+      throw new Error(`Failed to close ${label}: ${safeErrorCode2(cleanupError)}`, {
+        cause: cleanupError
+      });
+    }
+  }
+  if (primaryError) {
+    throw new Error(`Failed to write ${label}: ${safeErrorCode2(primaryError)}`, {
+      cause: primaryError
+    });
+  }
+}
+async function syncDirectory2(path) {
+  let handle;
+  let primaryError;
+  try {
+    handle = await open4(path, "r");
+    await handle.sync();
+  } catch (error2) {
+    if (!isUnsupportedWindowsDirectorySyncError4(error2)) primaryError = error2;
+  }
+  if (handle) {
+    try {
+      await handle.close();
+    } catch (cleanupError) {
+      if (primaryError) {
+        throw new Error(
+          `Failed to sync recovery directory ${basename3(path)}: ${safeErrorCode2(primaryError)}; close failed: ${safeErrorCode2(cleanupError)}`,
+          { cause: primaryError }
+        );
+      }
+      throw cleanupError;
+    }
+  }
+  if (primaryError) {
+    throw new Error(`Failed to sync recovery directory ${basename3(path)}: ${safeErrorCode2(primaryError)}`, {
+      cause: primaryError
+    });
+  }
+}
+function byteOffsetAfterNewlines(bytes, count) {
+  let seen = 0;
+  for (let index = 0; index < bytes.length; index += 1) {
+    if (bytes[index] !== 10) continue;
+    seen += 1;
+    if (seen === count) return index + 1;
+  }
+  return null;
+}
+function segmentNumber(name) {
+  const match = SEGMENT_PATTERN2.exec(name);
+  if (!match) return null;
+  const number3 = Number(match[1]);
+  if (!Number.isSafeInteger(number3) || number3 <= 0) return null;
+  return name === `events-${String(number3).padStart(6, "0")}.jsonl` ? number3 : null;
+}
+function recoveryPaths(root) {
+  const resolved = resolve5(root);
+  return {
+    root: resolved,
+    ledger: containedPath3(resolved, "ledger"),
+    payloads: containedPath3(resolved, "payloads"),
+    quarantine: containedPath3(resolved, "quarantine")
+  };
+}
+function containedPath3(root, ...parts) {
+  const target = resolve5(root, ...parts);
+  const relativePath = relative4(root, target);
+  if (relativePath === "" || relativePath === ".." || relativePath.startsWith(`..${sep4}`) || isAbsolute4(relativePath)) {
+    throw new Error("Recovery path escapes the project storage root.");
+  }
+  return target;
+}
+function isUnsupportedWindowsDirectorySyncError4(error2) {
+  return process.platform === "win32" && error2 instanceof Error && "code" in error2 && typeof error2.code === "string" && WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES4.has(error2.code);
+}
+function isNodeError5(error2, code) {
+  return error2 instanceof Error && "code" in error2 && error2.code === code;
+}
+function isNodeErrorWithCause(error2, code) {
+  let current = error2;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
+    if ("code" in current && current.code === code) return true;
+    current = current.cause;
+  }
+  return false;
+}
+function safeErrorCode2(error2) {
+  return error2 instanceof Error && "code" in error2 && typeof error2.code === "string" ? error2.code.slice(0, 32) : "UNKNOWN";
 }
 
-// src/tools/diffSafety.ts
-var dangerousCommandPatterns = [
-  [/\brm\s+-rf\s+(?:\/|~|\.|\*)/i, "Potential recursive delete command."],
-  [/\bRemove-Item\b[^\n]*\b-Recurse\b[^\n]*\b-Force\b/i, "Potential forced recursive PowerShell delete."],
-  [/\bdel\s+\/[fsq]/i, "Potential forced Windows delete command."],
-  [/\bformat\s+[a-z]:/i, "Potential disk format command."],
-  [/\bmkfs\./i, "Potential filesystem formatting command."],
-  [/\bInvoke-Expression\b|\biex\b/i, "Dynamic PowerShell execution."],
-  [/\bcurl\b[^\n|]*\|\s*(?:bash|sh|powershell)/i, "Downloaded script piped to shell."],
-  [/\bchild_process\.(?:exec|execSync)\b/i, "Node child_process exec usage."],
-  [/\bshell\s*:\s*true\b/i, "Shell execution enabled."],
-  [/\beval\s*\(/i, "Dynamic eval usage."]
-];
-var apiKeyPatterns = [
-  [/\bsk-[A-Za-z0-9_-]{12,}/, "OpenAI-style API key pattern."],
-  [/\bghp_[A-Za-z0-9_]{12,}/, "GitHub token pattern."],
-  [/\bxox[baprs]-[A-Za-z0-9-]{12,}/, "Slack token pattern."],
-  [/\bAIza[0-9A-Za-z_-]{16,}/, "Google API key pattern."]
-];
-var secretPatterns = [
-  [/\b[A-Z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{10,}/i, "Hardcoded secret assignment."],
-  [/\b(?:password|secret|token)\s*[:=]\s*["'][^"']{8,}["']/i, "Hardcoded credential value."]
-];
-function analyzeDiffRisk(input) {
-  const originalRequest = input.original_request || input.requirement_strand?.original_request || "";
-  const changes = parseChangeSet(input.diff_text ?? "", input.changed_files ?? []);
-  const combinedText = `${input.diff_text ?? ""}
-${input.codex_summary ?? ""}`;
-  const forbiddenFilesTouched = forbiddenTouched(changes.all_files, input.guardrails?.forbidden_files ?? []);
-  const unrelatedChanges = unrelatedChangedFiles(changes.all_files, originalRequest, input.analysis_strand, input.guardrails);
-  const dangerousCommands = findPatternLabels(combinedText, dangerousCommandPatterns);
-  const apiKeys = findPatternLabels(combinedText, apiKeyPatterns);
-  const hardcodedSecrets = uniqueStrings([...findPatternLabels(combinedText, secretPatterns), ...apiKeys]);
-  const largeRefactor = isLargeUnrequestedRefactor(originalRequest, changes.all_files, input.codex_summary ?? combinedText);
-  const missingTests = missingTestEvidence(input, changes);
-  const mismatch = requirementMismatch2(input.requirement_strand, input.codex_summary ?? combinedText, originalRequest);
-  const architectureRisks = architectureRisk(input, changes, largeRefactor);
-  const securityRisks = securityRisk(hardcodedSecrets, dangerousCommands, forbiddenFilesTouched, combinedText);
-  const performanceRisks = performanceRisk(combinedText);
-  const requiredFixes = requiredFixList({
-    forbiddenFilesTouched,
-    unrelatedChanges,
-    dangerousCommands,
-    hardcodedSecrets,
-    largeRefactor,
-    missingTests,
-    mismatch,
-    architectureRisks,
-    securityRisks,
-    performanceRisks,
-    deletedFiles: changes.deleted_files
-  });
-  const riskLevel = riskLevelFrom({
-    forbiddenFilesTouched,
-    dangerousCommands,
-    hardcodedSecrets,
-    largeRefactor,
-    missingTests,
-    deletedFiles: changes.deleted_files,
-    unrelatedChanges
-  });
-  const finalVerdict2 = verdictFrom({
-    riskLevel,
-    forbiddenFilesTouched,
-    dangerousCommands,
-    hardcodedSecrets,
-    requiredFixes,
-    deletedFiles: changes.deleted_files
-  });
+// src/kernel/reducers.ts
+var GENE_KINDS = /* @__PURE__ */ new Set([
+  "hard_constraint",
+  "contract",
+  "decision",
+  "invariant",
+  "preference"
+]);
+var GENE_STATUSES = /* @__PURE__ */ new Set([
+  "active",
+  "recessive",
+  "superseded",
+  "revoked",
+  "erased"
+]);
+var PROPOSAL_ACTIONS = /* @__PURE__ */ new Set([
+  "introduce",
+  "supersede",
+  "revoke",
+  "erase"
+]);
+var RELATIONSHIP_TYPES = /* @__PURE__ */ new Set([
+  "extends",
+  "compatible_with",
+  "conflicts_with",
+  "supersedes"
+]);
+var DECISION_OUTCOMES = /* @__PURE__ */ new Set([
+  "accepted",
+  "rejected",
+  "superseded",
+  "revoked"
+]);
+var KernelReductionError = class extends Error {
+  constructor(code, event, detail, options) {
+    super(`${code}:${event.event_type}:${event.event_id}:${detail}`, options);
+    this.code = code;
+    this.event = event;
+  }
+  code;
+  event;
+};
+async function reduceKernelState(events, loadPayload) {
+  const parsedErasurePayloads = [];
+  const tombstonePayloadHashes = new Set(
+    events.filter((event) => event.event_type === "mutation_erased").map((event) => event.payload_hash)
+  );
+  const erasedPayloadHashes = /* @__PURE__ */ new Set();
+  for (const event of events) {
+    if (event.event_type !== "mutation_erased") continue;
+    let payload;
+    try {
+      payload = parseErasurePayload(await loadPayload(event.payload_hash));
+      if (payload.erased_payload_hashes.includes(event.payload_hash)) {
+        throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payload cannot erase itself");
+      }
+      for (const hash2 of payload.erased_payload_hashes) {
+        if (tombstonePayloadHashes.has(hash2)) {
+          throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payloads cannot be erased");
+        }
+        erasedPayloadHashes.add(hash2);
+      }
+    } catch (error2) {
+      throw invalidPayload(event, error2);
+    }
+    parsedErasurePayloads.push({ event, payload });
+  }
+  const erasures = [];
+  for (const { event, payload } of parsedErasurePayloads) {
+    try {
+      const boundProposal = await bindErasureProposal(
+        events,
+        event,
+        payload,
+        erasedPayloadHashes,
+        loadPayload
+      );
+      erasures.push({
+        event,
+        proposal_event: boundProposal.event,
+        proposal: boundProposal.proposal,
+        payload,
+        decision_terminals: bindDecisionTerminals(events, event, payload)
+      });
+    } catch (error2) {
+      throw invalidPayload(event, error2);
+    }
+  }
+  const state = emptyKernelState();
+  for (const event of events) {
+    if (event.event_type === "mutation_erased") continue;
+    if (erasedPayloadHashes.has(event.payload_hash)) continue;
+    let payload;
+    try {
+      payload = await loadPayload(event.payload_hash);
+    } catch (error2) {
+      throw invalidPayload(event, error2);
+    }
+    applyEvent(state, event, payload, erasures);
+  }
+  for (const erasure of erasures) applyErasure(state, erasure, events);
+  return state;
+}
+function emptyKernelState() {
   return {
-    changes,
-    forbidden_files_touched: forbiddenFilesTouched,
-    unrelated_changes: unrelatedChanges,
-    dangerous_commands: dangerousCommands,
-    hardcoded_secrets: hardcodedSecrets,
-    api_keys: apiKeys,
-    large_unrequested_refactor: largeRefactor,
-    missing_tests: missingTests,
-    requirement_mismatch: mismatch,
-    architecture_risks: architectureRisks,
-    security_risks: securityRisks,
-    performance_risks: performanceRisks,
-    risk_level: riskLevel,
-    required_fixes: requiredFixes,
-    final_verdict: finalVerdict2
+    project_id: null,
+    genotype: {
+      genes: /* @__PURE__ */ new Map(),
+      proposals: /* @__PURE__ */ new Map(),
+      decided_proposal_ids: /* @__PURE__ */ new Set()
+    },
+    phenotype: {
+      observations: /* @__PURE__ */ new Map(),
+      candidates: /* @__PURE__ */ new Map()
+    },
+    erased_payload_hashes: /* @__PURE__ */ new Set()
   };
 }
-function parseChangeSet(diffText, changedFiles = []) {
-  const modified = /* @__PURE__ */ new Set();
-  const added = /* @__PURE__ */ new Set();
-  const deleted = /* @__PURE__ */ new Set();
-  const lines = diffText.split(/\r?\n/);
-  let currentFile = "";
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    const git = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
-    if (git) {
-      currentFile = normalizePath(git[2]);
-      modified.add(currentFile);
-      continue;
+function applyEvent(state, event, payload, futureErasures) {
+  try {
+    switch (event.event_type) {
+      case "project_initialized":
+        recordProject(state, event, payload);
+        return;
+      case "observation_recorded":
+        recordObservation(state, event, payload);
+        return;
+      case "legacy_imported":
+        recordLegacyImport(state, event, payload);
+        return;
+      case "mutation_proposed":
+        recordProposal(state, event, payload);
+        return;
+      case "mutation_accepted":
+        acceptProposal(state, event, payload);
+        return;
+      case "mutation_rejected":
+        rejectProposal(state, event, payload);
+        return;
+      case "mutation_superseded":
+        supersedeProposal(state, event, payload, futureErasures);
+        return;
+      case "mutation_revoked":
+        revokeProposal(state, event, payload);
+        return;
+      case "sensitive_payload_rejected":
+      case "ledger_recovered":
+        asRecord(payload, `${event.event_type} payload`);
+        setProjectFromEvent(state, event);
+        return;
+      default:
+        throw new KernelReductionError(
+          "KERNEL_REDUCTION_UNKNOWN_EVENT",
+          event,
+          "unsupported committed event type"
+        );
     }
-    const plus = line.match(/^\+\+\+ b\/(.+)$/);
-    if (plus) {
-      currentFile = normalizePath(plus[1]);
-      modified.add(currentFile);
-      continue;
-    }
-    const explicit = line.match(/^\s*(?:modified|changed|created|added|deleted|removed):\s+(.+)$/i);
-    if (explicit) {
-      const file = normalizePath(explicit[1]);
-      modified.add(file);
-      if (/created|added/i.test(line)) {
-        added.add(file);
-      }
-      if (/deleted|removed/i.test(line)) {
-        deleted.add(file);
-      }
-    }
-    if (/^new file mode /i.test(line) && currentFile) {
-      added.add(currentFile);
-    }
-    if (/^deleted file mode /i.test(line) && currentFile) {
-      deleted.add(currentFile);
-    }
-    const minus = line.match(/^--- a\/(.+)$/);
-    const plusDevNull = lines[index + 1]?.match(/^\+\+\+ \/dev\/null/);
-    if (minus && plusDevNull) {
-      deleted.add(normalizePath(minus[1]));
-    }
-    const minusDevNull = line.match(/^--- \/dev\/null/);
-    const plusFile = lines[index + 1]?.match(/^\+\+\+ b\/(.+)$/);
-    if (minusDevNull && plusFile) {
-      added.add(normalizePath(plusFile[1]));
-    }
+  } catch (error2) {
+    if (error2 instanceof KernelReductionError) throw error2;
+    throw invalidPayload(event, error2);
   }
-  for (const file of changedFiles) {
-    const normalized = normalizePath(file);
-    if (normalized) {
-      modified.add(normalized);
-    }
+}
+function recordProject(state, event, payload) {
+  asRecord(payload, "project initialization payload");
+  if (state.project_id !== null && state.project_id !== event.project_id) {
+    throw new Error(`PROJECT_ID_CHANGED:${state.project_id}:${event.project_id}`);
   }
-  const modifiedFiles = [...modified].filter((file) => file && file !== "/dev/null").sort();
-  const addedFiles = [...added].filter((file) => file && file !== "/dev/null").sort();
-  const deletedFiles = [...deleted].filter((file) => file && file !== "/dev/null").sort();
+  state.project_id = event.project_id;
+}
+function recordObservation(state, event, payload) {
+  const value = asRecord(payload, "observation payload");
+  if ("observations" in value) {
+    const observations = parseArray2(value.observations, "observations", parseObservation);
+    const candidates = value.mutation_candidates === void 0 ? [] : parseArray2(value.mutation_candidates, "mutation candidates", parseMutationCandidate);
+    for (const observation of observations) {
+      if (state.phenotype.observations.has(observation.observation_id)) {
+        throw new Error(`DUPLICATE_OBSERVATION:${observation.observation_id}`);
+      }
+      state.phenotype.observations.set(observation.observation_id, observation);
+    }
+    for (const candidate2 of candidates) {
+      if (state.phenotype.candidates.has(candidate2.gene_id)) {
+        throw new Error(`DUPLICATE_CANDIDATE:${candidate2.gene_id}`);
+      }
+      state.phenotype.candidates.set(candidate2.gene_id, candidate2);
+    }
+    setProjectFromEvent(state, event);
+    return;
+  }
+  const item = "observation" in value ? parseObservation(value.observation) : compactObservation(value, event);
+  if (state.phenotype.observations.has(item.observation_id)) {
+    throw new Error(`DUPLICATE_OBSERVATION:${item.observation_id}`);
+  }
+  state.phenotype.observations.set(item.observation_id, item);
+  setProjectFromEvent(state, event);
+}
+function compactObservation(value, event) {
+  const summary = requiredString3(value.summary, "observation summary");
   return {
-    modified_files: modifiedFiles,
-    added_files: addedFiles,
-    deleted_files: deletedFiles,
-    all_files: uniqueStrings([...modifiedFiles, ...addedFiles, ...deletedFiles]).sort()
+    observation_id: event.event_id,
+    fact_type: optionalString(value.fact_type, "observation fact_type") ?? "observation",
+    summary,
+    paths: optionalStringArray(value.paths, "observation paths") ?? [],
+    evidence_refs: [],
+    git_anchor: event.git_anchor,
+    created_event_id: event.event_id
   };
+}
+function recordLegacyImport(state, event, payload) {
+  const value = asRecord(payload, "legacy import payload");
+  const observations = parseArray2(value.observations, "legacy observations", parseObservation);
+  const candidates = parseArray2(
+    value.mutation_candidates ?? value.candidates,
+    "legacy mutation candidates",
+    parseMutationCandidate
+  );
+  for (const observation of observations) {
+    if (state.phenotype.observations.has(observation.observation_id)) {
+      throw new Error(`DUPLICATE_OBSERVATION:${observation.observation_id}`);
+    }
+    state.phenotype.observations.set(observation.observation_id, observation);
+  }
+  for (const candidate2 of candidates) {
+    if (state.phenotype.candidates.has(candidate2.gene_id)) {
+      throw new Error(`DUPLICATE_CANDIDATE:${candidate2.gene_id}`);
+    }
+    state.phenotype.candidates.set(candidate2.gene_id, candidate2);
+  }
+  setProjectFromEvent(state, event);
+}
+function recordProposal(state, event, payload) {
+  const value = asRecord(payload, "proposal payload");
+  const proposal = parseMutationProposal(value.proposal ?? payload);
+  if (proposal.project_id !== event.project_id) {
+    throw new Error(`PROPOSAL_PROJECT_MISMATCH:${proposal.proposal_id}`);
+  }
+  if (state.genotype.proposals.has(proposal.proposal_id)) {
+    throw new Error(`DUPLICATE_PROPOSAL:${proposal.proposal_id}`);
+  }
+  state.genotype.proposals.set(proposal.proposal_id, {
+    proposal,
+    status: "proposed",
+    payload_hashes: [event.payload_hash],
+    decision_event_id: null
+  });
+  setProjectFromEvent(state, event);
+}
+function acceptProposal(state, event, payload) {
+  const value = asRecord(payload, "acceptance payload");
+  const proposalState = pendingProposal(state, value, "introduce");
+  const gene = parseProjectGene(value.gene);
+  assertCandidateMatches(proposalState.proposal, gene);
+  if (state.genotype.genes.has(gene.gene_id)) throw new Error(`DUPLICATE_GENE:${gene.gene_id}`);
+  const accepted = acceptedGene(gene, proposalState, event);
+  state.genotype.genes.set(accepted.gene_id, accepted);
+  decideProposal(state, proposalState, "accepted", event);
+}
+function rejectProposal(state, event, payload) {
+  const value = asRecord(payload, "rejection payload");
+  const proposalState = pendingProposal(state, value);
+  decideProposal(state, proposalState, "rejected", event);
+}
+function supersedeProposal(state, event, payload, futureErasures) {
+  const value = asRecord(payload, "supersession payload");
+  const proposalState = pendingProposal(state, value, "supersede");
+  const targetGeneId = requiredString3(value.target_gene_id, "supersession target_gene_id");
+  if (targetGeneId !== proposalState.proposal.target_gene_id) {
+    throw new Error(`PROPOSAL_TARGET_MISMATCH:${proposalState.proposal.proposal_id}`);
+  }
+  let target = state.genotype.genes.get(targetGeneId);
+  if (!target) {
+    target = futureErasedAncestor(
+      futureErasures,
+      targetGeneId,
+      proposalState.proposal.semantic_key,
+      event.sequence
+    );
+    if (!target) throw new Error(`GENE_NOT_FOUND:${targetGeneId}`);
+    state.genotype.genes.set(targetGeneId, target);
+  }
+  if (target.status === "revoked" || target.status === "erased") {
+    throw new Error(`GENE_TERMINAL:${targetGeneId}:${target.status}`);
+  }
+  const successor = parseProjectGene(value.gene);
+  assertCandidateMatches(proposalState.proposal, successor);
+  if (state.genotype.genes.has(successor.gene_id)) {
+    throw new Error(`DUPLICATE_GENE:${successor.gene_id}`);
+  }
+  target.status = "superseded";
+  const accepted = acceptedGene(successor, proposalState, event);
+  if (!accepted.lineage.parent_gene_ids.includes(targetGeneId)) {
+    accepted.lineage.parent_gene_ids.push(targetGeneId);
+  }
+  state.genotype.genes.set(accepted.gene_id, accepted);
+  decideProposal(state, proposalState, "superseded", event);
+}
+function futureErasedAncestor(erasures, geneId, semanticKey2, beforeSequence) {
+  const matching = erasures.filter(({ event, payload, proposal_event }) => event.sequence > beforeSequence && proposal_event.sequence > beforeSequence && payload.gene_id === geneId && payload.semantic_key === semanticKey2).filter(({ proposal, payload }) => proposal.action === "erase" && proposal.target_gene_id === payload.gene_id && proposal.semantic_key === payload.semantic_key).filter(({ decision_terminals: terminals }) => terminals.some(({ terminal }) => terminal.gene_id === geneId && (terminal.action === "introduce" && terminal.outcome === "accepted" || terminal.action === "supersede" && terminal.outcome === "superseded")));
+  if (matching.length === 0) return void 0;
+  if (matching.length > 1) {
+    throw new Error(`ERASURE_TOMBSTONE_AMBIGUOUS:${geneId}`);
+  }
+  const erasure = matching[0];
+  return {
+    gene_id: geneId,
+    semantic_key: semanticKey2,
+    kind: erasure.payload.tombstone.prior_kind ?? "preference",
+    statement: "",
+    scope: erasure.payload.tombstone.prior_scope,
+    expression_predicates: { task_kinds: [], operations: [] },
+    regulates: [],
+    authority: {
+      type: "project_policy",
+      actor_ref: "erasure_tombstone",
+      confirmation_ref: erasure.event.event_id
+    },
+    status: "superseded",
+    lineage: {
+      parent_gene_ids: [...erasure.payload.tombstone.superseded_gene_ids],
+      relationships: [],
+      payload_hashes: [...erasure.payload.erased_payload_hashes]
+    },
+    evidence_refs: [],
+    git_anchor: erasure.event.git_anchor,
+    created_event_id: erasure.event.event_id
+  };
+}
+function revokeProposal(state, event, payload) {
+  const value = asRecord(payload, "revocation payload");
+  const proposalState = pendingProposal(state, value, "revoke");
+  const targetGeneId = requiredString3(value.target_gene_id, "revocation target_gene_id");
+  if (targetGeneId !== proposalState.proposal.target_gene_id) {
+    throw new Error(`PROPOSAL_TARGET_MISMATCH:${proposalState.proposal.proposal_id}`);
+  }
+  const target = state.genotype.genes.get(targetGeneId);
+  if (!target) throw new Error(`GENE_NOT_FOUND:${targetGeneId}`);
+  if (target.status === "revoked" || target.status === "erased") {
+    throw new Error(`GENE_TERMINAL:${targetGeneId}:${target.status}`);
+  }
+  target.status = "revoked";
+  decideProposal(state, proposalState, "revoked", event);
+}
+function applyErasure(state, erasure, events) {
+  const { event, payload } = erasure;
+  const proposalState = pendingProposal(state, {
+    proposal_id: payload.proposal_id,
+    proposal_hash: payload.proposal_hash
+  }, "erase");
+  const proposalTarget = proposalState.proposal.target_gene_id;
+  if (proposalTarget === null || proposalTarget !== payload.gene_id) {
+    throw new Error(`PROPOSAL_TARGET_MISMATCH:${proposalState.proposal.proposal_id}`);
+  }
+  if (proposalState.proposal.semantic_key !== payload.semantic_key) {
+    throw new Error(`PROPOSAL_SEMANTIC_KEY_MISMATCH:${proposalState.proposal.proposal_id}`);
+  }
+  const target = state.genotype.genes.get(payload.gene_id) ?? null;
+  if (target && target.semantic_key !== payload.semantic_key) {
+    throw new Error(`ERASURE_TOMBSTONE_TARGET_MISMATCH:${payload.gene_id}`);
+  }
+  assertProjectFromEvent(state, event);
+  const terminalStates = erasure.decision_terminals.map(({
+    terminal,
+    decision_event,
+    proposal_event
+  }) => {
+    if (terminal.proposal_id === payload.proposal_id) {
+      throw new Error(`PROPOSAL_ALREADY_DECIDED:${terminal.proposal_id}:${terminal.outcome}`);
+    }
+    const existing = state.genotype.proposals.get(terminal.proposal_id);
+    if (!existing) {
+      if (!proposal_event || terminal.gene_id !== payload.gene_id) {
+        throw new Error(
+          `ERASURE_DECISION_TERMINAL_PROPOSAL_MISSING:${terminal.proposal_id}`
+        );
+      }
+      const terminalState2 = restoreErasedTerminal(
+        state,
+        terminal,
+        decision_event,
+        proposal_event,
+        payload
+      );
+      return { terminalState: terminalState2, terminal, decision_event, restored: true };
+    }
+    const terminalState = pendingProposal(state, {
+      proposal_id: terminal.proposal_id,
+      proposal_hash: terminal.proposal_hash
+    });
+    if (terminalState.proposal.action !== terminal.action) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_ACTION_MISMATCH:${terminal.proposal_id}`
+      );
+    }
+    assertTerminalTargetsErasure(terminalState.proposal, payload);
+    const proposalPrecedesDecision = events.some((candidate2) => candidate2.event_type === "mutation_proposed" && candidate2.project_id === decision_event.project_id && candidate2.payload_hash === terminalState.payload_hashes[0] && candidate2.sequence < decision_event.sequence);
+    if (!proposalPrecedesDecision) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_EVENT_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    if (proposal_event && (proposal_event.event_id !== terminalState.proposal.created_event_id || proposal_event.payload_hash !== terminalState.payload_hashes[0])) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_PROPOSAL_MISMATCH:${terminal.proposal_id}`
+      );
+    }
+    return { terminalState, terminal, decision_event, restored: false };
+  });
+  for (const hash2 of payload.erased_payload_hashes) state.erased_payload_hashes.add(hash2);
+  for (const geneId of payload.tombstone.superseded_gene_ids) {
+    const superseded = state.genotype.genes.get(geneId);
+    if (superseded && superseded.status !== "erased") superseded.status = "superseded";
+  }
+  if (target) {
+    target.status = "erased";
+    target.statement = "";
+    target.evidence_refs = [];
+    appendUnique(target.lineage.payload_hashes, ...payload.erased_payload_hashes);
+  } else {
+    state.genotype.genes.set(payload.gene_id, {
+      gene_id: payload.gene_id,
+      semantic_key: payload.semantic_key,
+      kind: payload.tombstone.prior_kind ?? "preference",
+      statement: "",
+      scope: payload.tombstone.prior_scope,
+      expression_predicates: { task_kinds: [], operations: [] },
+      regulates: [],
+      authority: {
+        type: "project_policy",
+        actor_ref: "erasure_tombstone",
+        confirmation_ref: event.event_id
+      },
+      status: "erased",
+      lineage: {
+        parent_gene_ids: [...payload.tombstone.superseded_gene_ids],
+        relationships: [],
+        payload_hashes: [.../* @__PURE__ */ new Set([
+          ...proposalState.payload_hashes,
+          ...payload.erased_payload_hashes,
+          event.payload_hash
+        ])]
+      },
+      evidence_refs: [],
+      git_anchor: event.git_anchor,
+      created_event_id: event.event_id
+    });
+  }
+  for (const { terminalState, terminal, decision_event, restored } of terminalStates) {
+    if (restored) continue;
+    decideProposal(state, terminalState, terminal.outcome, decision_event);
+  }
+  decideProposal(state, proposalState, "erased", event);
+  setProjectFromEvent(state, event);
+}
+function restoreErasedTerminal(state, terminal, decisionEvent, proposalEvent, erasure) {
+  const proposal = {
+    proposal_id: terminal.proposal_id,
+    proposal_hash: terminal.proposal_hash,
+    project_id: proposalEvent.project_id,
+    expected_head: proposalEvent.previous_event_hash,
+    action: terminal.action,
+    semantic_key: erasure.semantic_key,
+    candidate_gene: null,
+    target_gene_id: terminal.action === "revoke" || terminal.action === "erase" ? erasure.gene_id : null,
+    relationships: [],
+    evidence_refs: [],
+    git_anchor: proposalEvent.git_anchor,
+    created_event_id: proposalEvent.event_id
+  };
+  const restored = {
+    proposal,
+    status: terminal.outcome,
+    payload_hashes: [proposalEvent.payload_hash, decisionEvent.payload_hash],
+    decision_event_id: decisionEvent.event_id
+  };
+  state.genotype.proposals.set(proposal.proposal_id, restored);
+  state.genotype.decided_proposal_ids.add(proposal.proposal_id);
+  return restored;
+}
+function assertTerminalTargetsErasure(proposal, erasure) {
+  const proposalGeneId = proposal.action === "introduce" || proposal.action === "supersede" ? proposal.candidate_gene?.gene_id ?? null : proposal.target_gene_id;
+  if (proposalGeneId !== erasure.gene_id) {
+    throw new Error(`ERASURE_DECISION_TERMINAL_TARGET_MISMATCH:${proposal.proposal_id}`);
+  }
+  if (proposal.semantic_key !== erasure.semantic_key) {
+    throw new Error(`ERASURE_DECISION_TERMINAL_SEMANTIC_KEY_MISMATCH:${proposal.proposal_id}`);
+  }
+}
+function acceptedGene(gene, proposalState, event) {
+  if (gene.lineage.payload_hashes.includes(event.payload_hash)) {
+    throw new Error(`ACCEPTED_PAYLOAD_SELF_REFERENCE:${event.payload_hash}`);
+  }
+  const payloadHashes = [...gene.lineage.payload_hashes];
+  appendUnique(payloadHashes, ...proposalState.payload_hashes, event.payload_hash);
+  return {
+    ...gene,
+    status: "active",
+    lineage: {
+      parent_gene_ids: [...gene.lineage.parent_gene_ids],
+      relationships: [...gene.lineage.relationships],
+      payload_hashes: payloadHashes
+    }
+  };
+}
+function pendingProposal(state, payload, expectedAction) {
+  const proposalId = requiredString3(payload.proposal_id, "decision proposal_id");
+  const proposalHash = requiredString3(payload.proposal_hash, "decision proposal_hash");
+  const proposalState = state.genotype.proposals.get(proposalId);
+  if (!proposalState) throw new Error(`PROPOSAL_NOT_FOUND:${proposalId}`);
+  if (proposalState.status !== "proposed" || state.genotype.decided_proposal_ids.has(proposalId)) {
+    throw new Error(`PROPOSAL_ALREADY_DECIDED:${proposalId}:${proposalState.status}`);
+  }
+  if (proposalState.proposal.proposal_hash !== proposalHash) {
+    throw new Error(`PROPOSAL_HASH_MISMATCH:${proposalId}`);
+  }
+  if (expectedAction && proposalState.proposal.action !== expectedAction) {
+    throw new Error(`PROPOSAL_ACTION_MISMATCH:${proposalId}:${expectedAction}`);
+  }
+  return proposalState;
+}
+function decideProposal(state, proposalState, status, event) {
+  proposalState.status = status;
+  proposalState.decision_event_id = event.event_id;
+  state.genotype.decided_proposal_ids.add(proposalState.proposal.proposal_id);
+}
+function assertCandidateMatches(proposal, gene) {
+  if (!proposal.candidate_gene) {
+    throw new Error(`PROPOSAL_CANDIDATE_MISSING:${proposal.proposal_id}`);
+  }
+  const decisionCandidate = {
+    gene_id: gene.gene_id,
+    semantic_key: gene.semantic_key,
+    kind: gene.kind,
+    statement: gene.statement,
+    scope: gene.scope,
+    expression_predicates: gene.expression_predicates,
+    regulates: gene.regulates,
+    relationships: gene.lineage.relationships,
+    evidence_refs: gene.evidence_refs,
+    git_anchor: gene.git_anchor
+  };
+  if (proposal.semantic_key !== proposal.candidate_gene.semantic_key || canonicalJson(proposal.candidate_gene) !== canonicalJson(decisionCandidate)) {
+    throw new Error(`PROPOSAL_CANDIDATE_MISMATCH:${proposal.proposal_id}`);
+  }
+}
+function parseErasurePayload(value) {
+  const payload = asRecord(value, "erasure payload");
+  const hashes = validateErasedPayloadHashes(payload);
+  const tombstone = payload.tombstone === void 0 ? {} : asRecord(payload.tombstone, "erasure tombstone");
+  const priorKind = tombstone.prior_kind === void 0 ? null : parseGeneKind(tombstone.prior_kind);
+  return {
+    proposal_id: requiredString3(payload.proposal_id, "erasure proposal_id"),
+    proposal_hash: requiredString3(payload.proposal_hash, "erasure proposal_hash"),
+    gene_id: requiredString3(payload.gene_id, "erasure gene_id"),
+    semantic_key: requiredString3(payload.semantic_key, "erasure semantic_key"),
+    erased_payload_hashes: hashes,
+    tombstone: {
+      prior_kind: priorKind,
+      prior_scope: parsePriorScope(tombstone.prior_scope),
+      superseded_gene_ids: optionalStringArray(
+        tombstone.superseded_gene_ids,
+        "erasure superseded_gene_ids"
+      ) ?? [],
+      decision_terminals: parseDecisionTerminals2(tombstone.decision_terminals)
+    }
+  };
+}
+function parseDecisionTerminals2(value) {
+  if (value === void 0) return [];
+  if (!Array.isArray(value) || value.length > MAX_ARRAY_ITEMS) {
+    throw new Error(
+      `ERASURE_TOMBSTONE_INVALID:decision_terminals must contain 0-${MAX_ARRAY_ITEMS} entries`
+    );
+  }
+  const proposalIds = /* @__PURE__ */ new Set();
+  const decisionEventIds = /* @__PURE__ */ new Set();
+  return value.map((item) => {
+    const terminal = asRecord(item, "erasure decision terminal");
+    assertOnlyKeys(terminal, [
+      "proposal_id",
+      "proposal_hash",
+      "action",
+      "outcome",
+      "decision_event_id",
+      "decision_payload_hash",
+      "proposal_event_id",
+      "proposal_payload_hash",
+      "gene_id"
+    ], "erasure decision terminal");
+    const action = requiredString3(terminal.action, "erasure decision terminal action");
+    if (!PROPOSAL_ACTIONS.has(action)) {
+      throw new Error(`Invalid erasure decision terminal action: ${action}`);
+    }
+    const outcome = requiredString3(terminal.outcome, "erasure decision terminal outcome");
+    if (!DECISION_OUTCOMES.has(outcome)) {
+      throw new Error(`Invalid erasure decision terminal outcome: ${outcome}`);
+    }
+    const parsed = {
+      proposal_id: requiredString3(
+        terminal.proposal_id,
+        "erasure decision terminal proposal_id"
+      ),
+      proposal_hash: requiredString3(
+        terminal.proposal_hash,
+        "erasure decision terminal proposal_hash"
+      ),
+      action,
+      outcome,
+      decision_event_id: requiredString3(
+        terminal.decision_event_id,
+        "erasure decision terminal decision_event_id"
+      ),
+      decision_payload_hash: requiredString3(
+        terminal.decision_payload_hash,
+        "erasure decision terminal decision_payload_hash"
+      ),
+      proposal_event_id: optionalString(
+        terminal.proposal_event_id,
+        "erasure decision terminal proposal_event_id"
+      ),
+      proposal_payload_hash: optionalString(
+        terminal.proposal_payload_hash,
+        "erasure decision terminal proposal_payload_hash"
+      ),
+      gene_id: optionalString(
+        terminal.gene_id,
+        "erasure decision terminal gene_id"
+      )
+    };
+    if (parsed.proposal_event_id === null !== (parsed.proposal_payload_hash === null)) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_PROPOSAL_BINDING_INCOMPLETE:${parsed.proposal_id}`
+      );
+    }
+    if (proposalIds.has(parsed.proposal_id)) {
+      throw new Error(
+        `ERASURE_TOMBSTONE_INVALID:duplicate decision terminal proposal ${parsed.proposal_id}`
+      );
+    }
+    if (decisionEventIds.has(parsed.decision_event_id)) {
+      throw new Error(
+        `ERASURE_TOMBSTONE_INVALID:duplicate decision terminal event ${parsed.decision_event_id}`
+      );
+    }
+    proposalIds.add(parsed.proposal_id);
+    decisionEventIds.add(parsed.decision_event_id);
+    return parsed;
+  });
+}
+async function bindErasureProposal(events, erasureEvent, payload, erasedPayloadHashes, loadPayload) {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event.event_type !== "mutation_proposed" || event.project_id !== erasureEvent.project_id || event.sequence >= erasureEvent.sequence || erasedPayloadHashes.has(event.payload_hash)) {
+      continue;
+    }
+    const value = asRecord(await loadPayload(event.payload_hash), "proposal payload");
+    const proposal = parseMutationProposal(value.proposal ?? value);
+    if (proposal.proposal_id !== payload.proposal_id) continue;
+    if (proposal.proposal_hash !== payload.proposal_hash) {
+      throw new Error(`PROPOSAL_HASH_MISMATCH:${proposal.proposal_id}`);
+    }
+    return { event, proposal };
+  }
+  throw new Error(`PROPOSAL_NOT_FOUND:${payload.proposal_id}`);
+}
+function bindDecisionTerminals(events, erasureEvent, payload) {
+  const erasedHashes = new Set(payload.erased_payload_hashes);
+  const bound = payload.tombstone.decision_terminals.map((terminal) => {
+    const decisionEvent = events.find((event) => event.event_id === terminal.decision_event_id);
+    if (!decisionEvent || decisionEvent.project_id !== erasureEvent.project_id || decisionEvent.sequence >= erasureEvent.sequence) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_EVENT_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    if (decisionEvent.payload_hash !== terminal.decision_payload_hash || !erasedHashes.has(terminal.decision_payload_hash)) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_PAYLOAD_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    const eventOutcome = decisionOutcome(decisionEvent.event_type);
+    if (eventOutcome !== terminal.outcome) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_OUTCOME_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    const requiredAction3 = outcomeAction(terminal.outcome);
+    if (requiredAction3 !== null && terminal.action !== requiredAction3) {
+      throw new Error(
+        `ERASURE_DECISION_TERMINAL_ACTION_MISMATCH:${terminal.proposal_id}`
+      );
+    }
+    const decisionBinding = decisionEvent.decision_binding;
+    if (!decisionBinding || decisionBinding.proposal_id !== terminal.proposal_id || decisionBinding.proposal_hash !== terminal.proposal_hash || decisionBinding.action !== terminal.action || decisionBinding.outcome !== terminal.outcome || decisionBinding.decision_event_id !== terminal.decision_event_id) {
+      throw new Error(
+        `ERASURE_DECISION_BINDING_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    if (decisionBinding.gene_id !== payload.gene_id || decisionBinding.semantic_key !== payload.semantic_key || terminal.gene_id !== null && terminal.gene_id !== decisionBinding.gene_id) {
+      throw new Error(
+        `ERASURE_DECISION_BINDING_TARGET_MISMATCH:${terminal.decision_event_id}`
+      );
+    }
+    let proposalEvent = null;
+    if (terminal.proposal_event_id !== null && terminal.proposal_payload_hash !== null) {
+      proposalEvent = events.find(
+        (event) => event.event_id === terminal.proposal_event_id
+      ) ?? null;
+      if (!proposalEvent || proposalEvent.event_type !== "mutation_proposed" || proposalEvent.project_id !== erasureEvent.project_id || proposalEvent.sequence >= decisionEvent.sequence || proposalEvent.payload_hash !== terminal.proposal_payload_hash || !erasedHashes.has(terminal.proposal_payload_hash)) {
+        throw new Error(
+          `ERASURE_DECISION_TERMINAL_PROPOSAL_MISMATCH:${terminal.proposal_id}`
+        );
+      }
+    }
+    return { terminal, decision_event: decisionEvent, proposal_event: proposalEvent };
+  });
+  const boundEventIds = new Set(bound.map(({ decision_event }) => decision_event.event_id));
+  for (const event of events) {
+    if (erasedHashes.has(event.payload_hash) && decisionOutcome(event.event_type) !== null && !boundEventIds.has(event.event_id)) {
+      throw new Error(`ERASURE_DECISION_TERMINAL_EVENT_MISMATCH:${event.event_id}`);
+    }
+  }
+  return bound;
+}
+function decisionOutcome(eventType) {
+  switch (eventType) {
+    case "mutation_accepted":
+      return "accepted";
+    case "mutation_rejected":
+      return "rejected";
+    case "mutation_superseded":
+      return "superseded";
+    case "mutation_revoked":
+      return "revoked";
+    default:
+      return null;
+  }
+}
+function outcomeAction(outcome) {
+  switch (outcome) {
+    case "accepted":
+      return "introduce";
+    case "superseded":
+      return "supersede";
+    case "revoked":
+      return "revoke";
+    case "rejected":
+      return null;
+  }
+}
+function parsePriorScope(value) {
+  if (value === void 0) return { paths: [], modules: [] };
+  if (Array.isArray(value)) return { paths: stringArray2(value, "prior_scope"), modules: [] };
+  return parseGeneScope(value);
+}
+function parseMutationProposal(value) {
+  const proposal = asRecord(value, "mutation proposal");
+  const action = requiredString3(proposal.action, "proposal action");
+  if (!PROPOSAL_ACTIONS.has(action)) {
+    throw new Error(`Invalid proposal action: ${action}`);
+  }
+  return {
+    proposal_id: requiredString3(proposal.proposal_id, "proposal_id"),
+    proposal_hash: requiredString3(proposal.proposal_hash, "proposal_hash"),
+    project_id: requiredString3(proposal.project_id, "proposal project_id"),
+    expected_head: nullableString2(proposal.expected_head, "proposal expected_head"),
+    action,
+    semantic_key: requiredString3(proposal.semantic_key, "proposal semantic_key"),
+    candidate_gene: proposal.candidate_gene === null ? null : parseGeneDraft(proposal.candidate_gene),
+    target_gene_id: nullableString2(proposal.target_gene_id, "proposal target_gene_id"),
+    relationships: parseRelationships(proposal.relationships),
+    evidence_refs: stringArray2(proposal.evidence_refs, "proposal evidence_refs"),
+    git_anchor: nullableString2(proposal.git_anchor, "proposal git_anchor"),
+    ...proposal.authority === void 0 ? {} : { authority: parseAuthority(proposal.authority, "proposal authority") },
+    created_event_id: requiredString3(proposal.created_event_id, "proposal created_event_id")
+  };
+}
+function parseProjectGene(value) {
+  const gene = asRecord(value, "project gene");
+  const lineage = asRecord(gene.lineage, "gene lineage");
+  const draft = parseGeneDraft(gene, lineage.relationships);
+  const status = requiredString3(gene.status, "gene status");
+  if (!GENE_STATUSES.has(status)) {
+    throw new Error(`Invalid gene status: ${status}`);
+  }
+  return {
+    ...draft,
+    authority: parseAuthority(gene.authority, "gene authority"),
+    status,
+    lineage: {
+      parent_gene_ids: stringArray2(lineage.parent_gene_ids, "gene parent_gene_ids"),
+      relationships: parseRelationships(lineage.relationships),
+      payload_hashes: stringArray2(lineage.payload_hashes, "gene payload_hashes")
+    },
+    created_event_id: requiredString3(gene.created_event_id, "gene created_event_id")
+  };
+}
+function parseAuthority(value, label) {
+  const authority2 = asRecord(value, label);
+  assertOnlyKeys(authority2, [
+    "actor_ref",
+    "confirmation_ref",
+    "type"
+  ], label);
+  const authorityType = requiredString3(authority2.type, `${label} type`);
+  if (authorityType !== "explicit_user" && authorityType !== "project_policy") {
+    throw new Error(`Invalid ${label} type: ${authorityType}`);
+  }
+  return {
+    type: authorityType,
+    actor_ref: requiredString3(authority2.actor_ref, `${label} actor_ref`),
+    confirmation_ref: requiredString3(authority2.confirmation_ref, `${label} confirmation_ref`)
+  };
+}
+function parseGeneDraft(value, relationshipValue) {
+  const gene = asRecord(value, "gene draft");
+  return {
+    gene_id: requiredString3(gene.gene_id, "gene_id"),
+    semantic_key: requiredString3(gene.semantic_key, "gene semantic_key"),
+    kind: parseGeneKind(gene.kind),
+    statement: requiredString3(gene.statement, "gene statement"),
+    scope: parseGeneScope(gene.scope),
+    expression_predicates: parseExpressionPredicates(gene.expression_predicates),
+    regulates: stringArray2(gene.regulates, "gene regulates"),
+    relationships: parseRelationships(relationshipValue ?? gene.relationships),
+    evidence_refs: stringArray2(gene.evidence_refs, "gene evidence_refs"),
+    git_anchor: nullableString2(gene.git_anchor, "gene git_anchor")
+  };
+}
+function parseMutationCandidate(value) {
+  const candidate2 = asRecord(value, "mutation candidate");
+  const source = requiredString3(candidate2.source, "candidate source");
+  if (source !== "observation" && source !== "legacy_import" && source !== "explicit_user") {
+    throw new Error(`Invalid mutation candidate source: ${source}`);
+  }
+  return { ...parseGeneDraft(candidate2), source };
+}
+function parseObservation(value) {
+  const item = asRecord(value, "observation");
+  return {
+    observation_id: requiredString3(item.observation_id, "observation_id"),
+    fact_type: requiredString3(item.fact_type, "observation fact_type"),
+    summary: requiredString3(item.summary, "observation summary"),
+    paths: stringArray2(item.paths, "observation paths"),
+    evidence_refs: parseArray2(item.evidence_refs, "observation evidence_refs", parseEvidenceRef),
+    git_anchor: nullableString2(item.git_anchor, "observation git_anchor"),
+    created_event_id: requiredString3(item.created_event_id, "observation created_event_id")
+  };
+}
+function parseEvidenceRef(value) {
+  const evidence = asRecord(value, "evidence reference");
+  const kind = requiredString3(evidence.kind, "evidence kind");
+  if (!["project_scan", "git", "test", "build", "ui", "performance", "host", "legacy"].includes(kind)) {
+    throw new Error(`Invalid evidence kind: ${kind}`);
+  }
+  return {
+    evidence_id: requiredString3(evidence.evidence_id, "evidence_id"),
+    kind,
+    summary: requiredString3(evidence.summary, "evidence summary"),
+    paths: stringArray2(evidence.paths, "evidence paths"),
+    sha256: nullableString2(evidence.sha256, "evidence sha256"),
+    git_anchor: nullableString2(evidence.git_anchor, "evidence git_anchor")
+  };
+}
+function parseGeneKind(value) {
+  const kind = requiredString3(value, "gene kind");
+  if (!GENE_KINDS.has(kind)) throw new Error(`Invalid gene kind: ${kind}`);
+  return kind;
+}
+function parseGeneScope(value) {
+  const scope = asRecord(value, "gene scope");
+  return {
+    paths: stringArray2(scope.paths, "gene scope paths"),
+    modules: stringArray2(scope.modules, "gene scope modules")
+  };
+}
+function parseExpressionPredicates(value) {
+  const predicates = asRecord(value, "expression predicates");
+  return {
+    task_kinds: stringArray2(predicates.task_kinds, "predicate task_kinds"),
+    operations: stringArray2(predicates.operations, "predicate operations")
+  };
+}
+function parseRelationships(value) {
+  return parseArray2(value, "gene relationships", (item) => {
+    const relationship = asRecord(item, "gene relationship");
+    const type = requiredString3(relationship.type, "relationship type");
+    if (!RELATIONSHIP_TYPES.has(type)) throw new Error(`Invalid relationship type: ${type}`);
+    return {
+      gene_id: requiredString3(relationship.gene_id, "relationship gene_id"),
+      type
+    };
+  });
+}
+function parseArray2(value, label, parse3) {
+  if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
+  return value.map(parse3);
+}
+function stringArray2(value, label) {
+  return parseArray2(value, label, (item) => requiredString3(item, label));
+}
+function optionalStringArray(value, label) {
+  return value === void 0 ? null : stringArray2(value, label);
+}
+function requiredString3(value, label) {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`${label} must be a nonempty string`);
+  }
+  return value;
+}
+function optionalString(value, label) {
+  return value === void 0 ? null : requiredString3(value, label);
+}
+function nullableString2(value, label) {
+  return value === null ? null : requiredString3(value, label);
+}
+function asRecord(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  return value;
+}
+function assertOnlyKeys(value, allowed, label) {
+  const allowedKeys = new Set(allowed);
+  for (const key of Object.keys(value)) {
+    if (!allowedKeys.has(key)) throw new Error(`${label} contains unsupported field: ${key}`);
+  }
+}
+function appendUnique(values, ...items) {
+  const present = new Set(values);
+  for (const item of items) {
+    if (present.has(item)) continue;
+    present.add(item);
+    values.push(item);
+  }
+}
+function setProjectFromEvent(state, event) {
+  assertProjectFromEvent(state, event);
+  state.project_id = event.project_id;
+}
+function assertProjectFromEvent(state, event) {
+  if (state.project_id !== null && state.project_id !== event.project_id) {
+    throw new Error(`PROJECT_ID_CHANGED:${state.project_id}:${event.project_id}`);
+  }
+}
+function invalidPayload(event, error2) {
+  return new KernelReductionError(
+    "KERNEL_REDUCTION_INVALID",
+    event,
+    error2 instanceof Error ? error2.message : String(error2),
+    { cause: error2 }
+  );
+}
+
+// src/kernel/sensitiveData.ts
+var SPECIFIC_SECRET_PATTERNS = [
+  ["private_key", /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/],
+  ["openai_api_key", /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/],
+  ["github_token", /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/],
+  ["slack_token", /\b(?:xox[baprs]|xapp)-[A-Za-z0-9-]{10,}\b/],
+  ["google_api_key", /\bAIza[A-Za-z0-9_-]{20,}\b/],
+  ["database_url", /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqps?):\/\/[^\s:/]+:[^\s/@]+@/i]
+];
+var BEARER_TOKEN_PATTERN = /\bbearer\s+[A-Za-z0-9._~+/-]+={0,2}(?=$|[^A-Za-z0-9._~+/=-])/i;
+var CREDENTIAL_ASSIGNMENT_PATTERN = /(?:^|[^\w])["']?(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token|access[_-]?token|refresh[_-]?token|client[_-]?secret)\b["']?\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"',;}\]]+)/i;
+var CREDENTIAL_FIELD_NAMES = /* @__PURE__ */ new Set([
+  "password",
+  "passwd",
+  "pwd",
+  "secret",
+  "apikey",
+  "accesskey",
+  "authtoken",
+  "token",
+  "accesstoken",
+  "refreshtoken",
+  "clientsecret"
+]);
+function detectSensitiveData(value) {
+  const matches = [];
+  const active = /* @__PURE__ */ new WeakSet();
+  const addMatch = (kind, fieldPath) => {
+    if (!matches.some((match) => match.kind === kind && match.field_path === fieldPath)) {
+      matches.push({ kind, field_path: fieldPath });
+    }
+  };
+  visitStrings(
+    value,
+    "$",
+    active,
+    (text, fieldPath) => classifySensitiveData(text).forEach((kind) => addMatch(kind, fieldPath)),
+    (fieldPath) => addMatch("credential_assignment", fieldPath)
+  );
+  return matches;
+}
+function assertPayloadBounds(value, limits) {
+  assertPositiveInteger(limits.max_bytes, "max_bytes");
+  const maxItems = limits.max_items ?? MAX_ARRAY_ITEMS;
+  const maxDepth = limits.max_depth ?? MAX_ARRAY_ITEMS;
+  assertPositiveInteger(maxItems, "max_items");
+  assertPositiveInteger(maxDepth, "max_depth");
+  const active = /* @__PURE__ */ new WeakSet();
+  validateShape(value, limits.label, 0, maxDepth, maxItems, active);
+  const bytes = Buffer.byteLength(typeof value === "string" ? value : canonicalJson(value), "utf8");
+  if (bytes > limits.max_bytes) {
+    throw new Error(`${limits.label} exceeds ${limits.max_bytes} bytes.`);
+  }
+}
+function classifySensitiveData(text) {
+  const specificKinds = SPECIFIC_SECRET_PATTERNS.filter(([, pattern]) => pattern.test(text)).map(([kind]) => kind);
+  if (specificKinds.length > 0) return specificKinds;
+  if (BEARER_TOKEN_PATTERN.test(text)) return ["bearer_token"];
+  if (CREDENTIAL_ASSIGNMENT_PATTERN.test(text)) return ["credential_assignment"];
+  return [];
+}
+function visitStrings(value, fieldPath, active, visit, visitStructuredCredential) {
+  if (typeof value === "string") {
+    visit(value, fieldPath);
+    return;
+  }
+  if (value === null || typeof value !== "object" || active.has(value)) return;
+  active.add(value);
+  try {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => visitStrings(
+        item,
+        `${fieldPath}[${index}]`,
+        active,
+        visit,
+        visitStructuredCredential
+      ));
+      return;
+    }
+    const entries = Object.entries(value).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+    for (const [index, [key, item]] of entries.entries()) {
+      const keyPath = `${fieldPath}[${index}]`;
+      visit(key, keyPath);
+      if (isStructuredCredential(key, item)) visitStructuredCredential(keyPath);
+      visitStrings(item, keyPath, active, visit, visitStructuredCredential);
+    }
+  } finally {
+    active.delete(value);
+  }
+}
+function isStructuredCredential(key, value) {
+  if (typeof value !== "string" || value.length === 0) return false;
+  const normalizedKey = key.replace(/[_-]/g, "").toLowerCase();
+  return CREDENTIAL_FIELD_NAMES.has(normalizedKey) && classifySensitiveData(value).length === 0;
+}
+function validateShape(value, label, depth, maxDepth, maxItems, active) {
+  if (value === null || typeof value !== "object") return;
+  if (depth >= maxDepth) throw new Error(`${label} exceeds maximum depth ${maxDepth}.`);
+  if (active.has(value)) throw new Error(`${label} contains a circular reference.`);
+  active.add(value);
+  try {
+    if (Array.isArray(value)) {
+      if (value.length > maxItems) throw new Error(`${label} exceeds ${maxItems} array items.`);
+      value.forEach((item) => validateShape(item, label, depth + 1, maxDepth, maxItems, active));
+      return;
+    }
+    for (const item of Object.values(value)) {
+      validateShape(item, label, depth + 1, maxDepth, maxItems, active);
+    }
+  } finally {
+    active.delete(value);
+  }
+}
+function assertPositiveInteger(value, label) {
+  if (!Number.isInteger(value) || value <= 0) throw new Error(`${label} must be a positive integer.`);
+}
+
+// src/kernel/ledger.ts
+var HEAD_FILENAME = "head.json";
+var HASH_PATTERN5 = /^[0-9a-f]{64}$/;
+var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var SEGMENT_PATTERN3 = /^events-([0-9]{6,})\.jsonl$/;
+var MAX_DECISION_BINDING_STRING_BYTES = 256;
+var PROPOSAL_ACTIONS2 = /* @__PURE__ */ new Set([
+  "introduce",
+  "supersede",
+  "revoke",
+  "erase"
+]);
+var DECISION_OUTCOMES2 = /* @__PURE__ */ new Set([
+  "accepted",
+  "rejected",
+  "superseded",
+  "revoked"
+]);
+var LEDGER_EVENT_KEYS = [
+  "event_hash",
+  "event_id",
+  "event_type",
+  "git_anchor",
+  "payload_hash",
+  "previous_event_hash",
+  "project_id",
+  "recorded_at",
+  "schema_version",
+  "sequence"
+];
+var WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES5 = /* @__PURE__ */ new Set([
+  "EISDIR",
+  "EINVAL",
+  "ENOSYS",
+  "ENOTSUP",
+  "EPERM"
+]);
+var STORAGE_DIRECTORIES = [
+  "ledger",
+  "checkpoints",
+  "indexes",
+  "payloads",
+  "quarantine",
+  "backups"
+];
+var LedgerDataError = class extends Error {
+  constructor(code, message, sequence, segment) {
+    super(message);
+    this.code = code;
+    this.sequence = sequence;
+    this.segment = segment;
+  }
+  code;
+  sequence;
+  segment;
+};
+var LedgerWriteError = class extends Error {
+  constructor(code, message, current_head, committed, options) {
+    super(message, options);
+    this.code = code;
+    this.current_head = current_head;
+    this.committed = committed;
+  }
+  code;
+  current_head;
+  committed;
+};
+var LedgerStore = class {
+  project_storage_root;
+  project_id;
+  paths;
+  lock;
+  file_operations;
+  index_file_operations;
+  failpoint;
+  constructor(options) {
+    if (typeof options.project_id !== "string" || !UUID_PATTERN.test(options.project_id)) {
+      throw new Error("Ledger project_id must be an RFC-style UUID.");
+    }
+    this.project_storage_root = resolve6(options.project_storage_root);
+    this.project_id = options.project_id;
+    this.paths = createLedgerPaths(this.project_storage_root);
+    this.lock = new ProjectLock(this.project_storage_root);
+    this.failpoint = options.failpoint;
+    this.index_file_operations = options.index_file_operations ?? {};
+    this.file_operations = {
+      open: options.file_operations?.open ?? (async (path, flags) => open5(path, flags)),
+      link: options.file_operations?.link ?? (async (existingPath, newPath) => link(existingPath, newPath)),
+      rename: options.file_operations?.rename ?? (async (source, target) => rename6(source, target)),
+      rm: options.file_operations?.rm ?? (async (path, rmOptions) => rm6(path, rmOptions)),
+      sync_directory: options.file_operations?.sync_directory ?? syncDirectory3
+    };
+  }
+  async readHead() {
+    let raw;
+    try {
+      raw = await readFile6(this.paths.head, "utf8");
+    } catch (error2) {
+      if (isNodeError6(error2, "ENOENT")) return null;
+      throw new Error(`Failed to read ledger head ${this.paths.head}: ${messageFrom4(error2)}`, {
+        cause: error2
+      });
+    }
+    let value;
+    try {
+      value = JSON.parse(raw);
+      return validateHead(value);
+    } catch (error2) {
+      throw new Error(`Invalid ledger head ${this.paths.head}: ${messageFrom4(error2)}`, {
+        cause: error2
+      });
+    }
+  }
+  async readCommittedEvents() {
+    const head = await this.readHead();
+    if (!head) return [];
+    return (await this.scanCommittedSegments(head)).committed.map(({ event }) => event);
+  }
+  async readPayload(hash2) {
+    if (!HASH_PATTERN5.test(hash2)) throw new Error(`Invalid payload hash: ${hash2}.`);
+    const target = resolveContainedPath2(this.paths.root, "payloads", `${hash2}.json`);
+    let raw;
+    try {
+      raw = await readFile6(target, "utf8");
+    } catch (error2) {
+      if (isNodeError6(error2, "ENOENT")) throw new Error(`PAYLOAD_NOT_FOUND:${hash2}`);
+      throw new Error(`Failed to read payload ${hash2}: ${messageFrom4(error2)}`, { cause: error2 });
+    }
+    let value;
+    try {
+      value = JSON.parse(raw);
+    } catch (error2) {
+      throw new Error(`PAYLOAD_INVALID:${hash2}:malformed JSON`, { cause: error2 });
+    }
+    const envelope = validatePayloadEnvelope(value, hash2);
+    assertPayloadBounds(envelope, {
+      label: "event payload",
+      max_bytes: MAX_EVENT_PAYLOAD_BYTES
+    });
+    const canonicalBytes = `${canonicalJson(envelope)}
+`;
+    if (raw !== canonicalBytes) throw new Error(`PAYLOAD_NON_CANONICAL:${hash2}`);
+    if (sha256Canonical(envelope) !== hash2) throw new Error(`PAYLOAD_HASH_MISMATCH:${hash2}`);
+    return envelope;
+  }
+  async append(input) {
+    validateAppendInput(input);
+    const preflightHead = await this.readHead();
+    if ((preflightHead?.event_hash ?? null) !== input.expected_head) {
+      throw staleLedgerHead(preflightHead);
+    }
+    return this.lock.withLock(async () => {
+      const preRecoveryHead = await this.readHead();
+      if ((preRecoveryHead?.event_hash ?? null) !== input.expected_head) {
+        throw staleLedgerHead(preRecoveryHead);
+      }
+      const { recovery, write_head: writeHead } = await this.completeRecoveryUnderLock();
+      try {
+        return await this.appendUnderLock(input, writeHead);
+      } catch (error2) {
+        if (!recovery.recovered) throw error2;
+        const visibleHead = await this.readHead();
+        if ((visibleHead?.event_hash ?? null) !== (writeHead?.event_hash ?? null)) {
+          throw error2;
+        }
+        throw new LedgerWriteError(
+          "LEDGER_RETRY_REQUIRED",
+          `LEDGER_RETRY_REQUIRED:current_head=${headLabel(visibleHead)}:${messageFrom4(error2)}`,
+          visibleHead,
+          false,
+          { cause: error2 }
+        );
+      }
+    });
+  }
+  async removeCommittedPayloads(hashes) {
+    const requested = validatePayloadHashes(hashes);
+    return this.lock.withLock(async () => {
+      await this.completeRecoveryUnderLock();
+      const snapshot2 = await this.inspectCommittedSnapshot();
+      if (!snapshot2.verification.valid) {
+        const code = snapshot2.verification.error?.code ?? "UNKNOWN";
+        const detail = snapshot2.verification.error?.message ?? "committed ledger verification failed";
+        throw new Error(`COMMITTED_CHAIN_INVALID:${code}:${detail}`);
+      }
+      const committed = await collectCommittedErasureState(this, snapshot2.events);
+      const authorized = new Set(committed.erased_payload_hashes);
+      for (const hash2 of requested) {
+        if (!authorized.has(hash2)) {
+          throw new Error(`ERASURE_NOT_COMMITTED:${hash2}`);
+        }
+      }
+      return this.removePayloadHashes(requested);
+    });
+  }
+  async recover() {
+    return this.lock.withLock(async () => (await this.completeRecoveryUnderLock()).recovery);
+  }
+  async completeRecoveryUnderLock() {
+    const recovery = await recoverLedgerForWrite(this);
+    let writeHead = recovery.restored_head;
+    if (!recovery.recovered) return { recovery, write_head: writeHead };
+    await this.runRecoveryFailpoint("before_recovery_event");
+    const recoveryWrite = await this.appendUnderLock(
+      recoveryEventInput(recovery),
+      writeHead,
+      {
+        recovery: true,
+        before_head_commit: async (event) => {
+          await armPendingRecoveryEvent(this.project_storage_root, event.event_hash);
+        }
+      }
+    );
+    writeHead = recoveryWrite.head;
+    await completePendingRecovery(this.project_storage_root, recoveryWrite.event.event_hash);
+    return { recovery, write_head: writeHead };
+  }
+  async appendUnderLock(input, current, options = {}) {
+    const eventId = randomUUID6();
+    const payloadValue = typeof input.payload === "function" ? input.payload(eventId) : input.payload;
+    const decisionBinding = await this.resolveDecisionBinding(
+      input.event_type,
+      payloadValue,
+      eventId
+    );
+    const erasureHashes = input.event_type === "mutation_erased" ? await this.authorizeErasureAppend(payloadValue, (current?.sequence ?? 0) + 1) : [];
+    const payloadEnvelope = {
+      payload_id: randomUUID6(),
+      schema_version: KERNEL_SCHEMA_VERSION,
+      value: payloadValue
+    };
+    assertPayloadBounds(payloadEnvelope, {
+      label: "event payload",
+      max_bytes: MAX_EVENT_PAYLOAD_BYTES
+    });
+    const payloadHash = sha256Canonical(payloadEnvelope);
+    if (erasureHashes.includes(payloadHash)) {
+      throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payload cannot erase itself");
+    }
+    await this.createLayout();
+    await this.writePayload(payloadHash, payloadEnvelope);
+    await this.runFailpoint("after_payload_sync");
+    if (options.recovery) await this.runRecoveryFailpoint("after_recovery_payload_sync");
+    const sequence = (current?.sequence ?? 0) + 1;
+    const eventWithoutHash = {
+      event_id: eventId,
+      sequence,
+      event_type: input.event_type,
+      project_id: this.project_id,
+      previous_event_hash: current?.event_hash ?? null,
+      payload_hash: payloadHash,
+      ...decisionBinding === void 0 ? {} : { decision_binding: decisionBinding },
+      git_anchor: input.git_anchor,
+      recorded_at: (/* @__PURE__ */ new Date()).toISOString(),
+      schema_version: KERNEL_SCHEMA_VERSION
+    };
+    const event = {
+      ...eventWithoutHash,
+      event_hash: sha256Canonical(eventWithoutHash)
+    };
+    const segment = ledgerSegmentNameForSequence(sequence);
+    await this.appendEvent(segment, event);
+    await this.runFailpoint("after_event_sync");
+    if (options.recovery) await this.runRecoveryFailpoint("after_recovery_event_sync");
+    await options.before_head_commit?.(event);
+    if (options.recovery) await this.runRecoveryFailpoint("before_recovery_head_commit");
+    const head = {
+      sequence,
+      event_id: eventId,
+      event_hash: event.event_hash,
+      segment
+    };
+    let postCommitDegraded = await this.commitHead(head);
+    try {
+      await this.runFailpoint("after_head_commit");
+      if (options.recovery) await this.runRecoveryFailpoint("after_recovery_head_commit");
+    } catch (error2) {
+      throw committedFailpointError(
+        options.recovery ? "after_recovery_head_commit" : "after_head_commit",
+        head,
+        error2
+      );
+    }
+    if (erasureHashes.length > 0) {
+      try {
+        await this.runFailpoint("after_erasure_commit");
+      } catch (error2) {
+        throw committedFailpointError("after_erasure_commit", head, error2);
+      }
+      try {
+        await this.removePayloadHashes(erasureHashes);
+      } catch {
+        postCommitDegraded = true;
+      }
+    }
+    try {
+      await this.rebuildIndexes(head);
+    } catch {
+      postCommitDegraded = true;
+    }
+    try {
+      await input.after_commit?.(head);
+    } catch {
+      postCommitDegraded = true;
+    }
+    return {
+      event,
+      head,
+      payload_hash: payloadHash,
+      post_commit_degraded: postCommitDegraded
+    };
+  }
+  async resolveDecisionBinding(eventType, payload, eventId) {
+    const outcome = decisionOutcomeForEventType(eventType);
+    if (outcome === null) return void 0;
+    const identity = decisionProposalIdentity(payload);
+    const events = await this.readCommittedEvents();
+    const erasedPayloadHashes = new Set(
+      (await collectCommittedErasureState(this, events)).erased_payload_hashes
+    );
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index];
+      if (event.event_type !== "mutation_proposed") continue;
+      if (erasedPayloadHashes.has(event.payload_hash)) continue;
+      const proposal = mutationProposalRecord((await this.readPayload(event.payload_hash)).value);
+      if (proposal.proposal_id !== identity.proposal_id || proposal.proposal_hash !== identity.proposal_hash) {
+        continue;
+      }
+      const action = requiredProposalAction(proposal.action);
+      const target = decisionProposalTarget(proposal, action);
+      const requiredAction3 = outcomeAction2(outcome);
+      if (requiredAction3 !== null && action !== requiredAction3) {
+        throw new Error(
+          `DECISION_BINDING_ACTION_MISMATCH:${identity.proposal_id}:${eventType}`
+        );
+      }
+      return {
+        ...identity,
+        action,
+        outcome,
+        decision_event_id: eventId,
+        gene_id: target.gene_id,
+        semantic_key: target.semantic_key
+      };
+    }
+    throw new Error(`DECISION_BINDING_PROPOSAL_NOT_FOUND:${identity.proposal_id}`);
+  }
+  async authorizeErasureAppend(payload, erasureSequence) {
+    const events = await this.readCommittedEvents();
+    let state;
+    try {
+      state = await reduceKernelState(events, async (hash2) => (await this.readPayload(hash2)).value);
+    } catch (error2) {
+      throw new Error("ERASURE_AUTHORIZATION_PRESTATE_INVALID", { cause: error2 });
+    }
+    const authorized = await authorizeErasurePayload({
+      project_id: this.project_id,
+      erasure_sequence: erasureSequence,
+      events,
+      payload,
+      load_payload: async (hash2) => (await this.readPayload(hash2)).value
+    });
+    const target = state.genotype.genes.get(authorized.gene_id);
+    if (!target || target.semantic_key !== authorized.semantic_key || target.status === "erased") {
+      throw new Error("ERASURE_AUTHORIZATION_TARGET_STATE_INVALID");
+    }
+    const proposal = state.genotype.proposals.get(authorized.proposal_id);
+    if (!proposal || proposal.status !== "proposed" || proposal.proposal.proposal_hash !== authorized.proposal_hash || proposal.proposal.action !== "erase" || proposal.proposal.target_gene_id !== authorized.gene_id || proposal.proposal.semantic_key !== authorized.semantic_key) {
+      throw new Error("ERASURE_AUTHORIZATION_PROPOSAL_STATE_INVALID");
+    }
+    return authorized.erased_payload_hashes;
+  }
+  async rebuildIndexes(head) {
+    const events = await this.readCommittedEvents();
+    const state = await reduceKernelState(events, async (hash2) => (await this.readPayload(hash2)).value);
+    await writeIndexesAtomically(
+      { project_storage_root: this.project_storage_root },
+      state,
+      head,
+      this.index_file_operations
+    );
+  }
+  async runFailpoint(name) {
+    await this.failpoint?.(name);
+  }
+  async runRecoveryFailpoint(name) {
+    await this.runFailpoint(name);
+  }
+  async verifyCommittedChain() {
+    return (await this.inspectCommittedSnapshot()).verification;
+  }
+  async readVerifiedCommittedSnapshot() {
+    const snapshot2 = await this.inspectCommittedSnapshot();
+    if (!snapshot2.verification.valid) {
+      const code = snapshot2.verification.error?.code ?? "UNKNOWN";
+      const detail = snapshot2.verification.error?.message ?? "committed ledger verification failed";
+      throw new Error(`RECOVERY_COMMITTED_CHAIN_INVALID:${code}:${detail}`);
+    }
+    return {
+      head: snapshot2.verification.head,
+      events: snapshot2.events
+    };
+  }
+  async inspectCommittedSnapshot() {
+    let head;
+    try {
+      head = await this.readHead();
+    } catch (error2) {
+      return {
+        verification: invalidVerification(null, 0, "unknown", "HEAD_INVALID", messageFrom4(error2)),
+        events: []
+      };
+    }
+    if (!head) {
+      const tailState2 = await this.inspectHeadlessTail();
+      return {
+        verification: {
+          valid: true,
+          head: null,
+          committed_event_count: 0,
+          tail_state: tailState2,
+          error: null
+        },
+        events: []
+      };
+    }
+    let committedEventCount = 0;
+    let previousHash = null;
+    let finalEvent;
+    let headRecord;
+    const committedEvents = [];
+    try {
+      const headSegmentNumber = requiredHeadSegmentNumber(head);
+      for (let segmentNumber2 = 1; segmentNumber2 <= headSegmentNumber; segmentNumber2 += 1) {
+        const segment = segmentNameForNumber(segmentNumber2);
+        const firstSequence = committedEventCount + 1;
+        const records = await this.readRequiredSegmentRecords(segment, firstSequence);
+        const requiredRecordCount = segmentNumber2 === headSegmentNumber ? head.sequence - committedEventCount : LEDGER_SEGMENT_EVENT_LIMIT;
+        const availableRecordCount = Math.min(records.length, requiredRecordCount);
+        for (let index = 0; index < availableRecordCount; index += 1) {
+          const record3 = records[index];
+          const event = parseCommittedEventRecord(record3, committedEventCount + 1);
+          if (event.previous_event_hash !== previousHash) {
+            throw new LedgerDataError(
+              "EVENT_PREVIOUS_HASH_MISMATCH",
+              `Ledger sequence ${event.sequence} has an invalid previous hash.`,
+              event.sequence,
+              record3.segment
+            );
+          }
+          if (event.project_id !== this.project_id) {
+            throw new LedgerDataError(
+              "EVENT_PROJECT_MISMATCH",
+              `Ledger sequence ${event.sequence} belongs to another project.`,
+              event.sequence,
+              record3.segment
+            );
+          }
+          if (event.schema_version !== KERNEL_SCHEMA_VERSION) {
+            throw new LedgerDataError(
+              "EVENT_SCHEMA_MISMATCH",
+              `Ledger sequence ${event.sequence} has an unsupported schema.`,
+              event.sequence,
+              record3.segment
+            );
+          }
+          const { event_hash: eventHash, ...eventWithoutHash } = event;
+          if (sha256Canonical(eventWithoutHash) !== eventHash) {
+            throw new LedgerDataError(
+              "EVENT_HASH_MISMATCH",
+              `Ledger sequence ${event.sequence} has an invalid canonical hash.`,
+              event.sequence,
+              record3.segment
+            );
+          }
+          committedEventCount += 1;
+          previousHash = eventHash;
+          finalEvent = event;
+          headRecord = record3;
+          committedEvents.push({ event, segment: record3.segment });
+        }
+        assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
+        if (segmentNumber2 < headSegmentNumber && records.length > requiredRecordCount) {
+          parseCommittedEventRecord(records[requiredRecordCount], committedEventCount + 1);
+        }
+      }
+      if (!finalEvent || finalEvent.event_id !== head.event_id || finalEvent.event_hash !== head.event_hash || finalEvent.sequence !== head.sequence) {
+        throw new LedgerDataError(
+          "HEAD_EVENT_MISMATCH",
+          "Ledger head does not name the final committed event.",
+          head.sequence,
+          head.segment
+        );
+      }
+      let erasureState;
+      try {
+        erasureState = await collectCommittedErasureState(
+          this,
+          committedEvents.map(({ event }) => event)
+        );
+      } catch (error2) {
+        const tombstone = committedEvents.find(({ event }) => event.event_type === "mutation_erased");
+        committedEventCount = Math.max(0, (tombstone?.event.sequence ?? 1) - 1);
+        throw new LedgerDataError(
+          "PAYLOAD_INVALID",
+          `Committed erasure tombstone is unavailable or invalid: ${messageFrom4(error2)}`,
+          tombstone?.event.sequence,
+          tombstone?.segment
+        );
+      }
+      const erased = new Set(erasureState.erased_payload_hashes);
+      committedEventCount = 0;
+      for (const { event, segment } of committedEvents) {
+        try {
+          await this.readPayload(event.payload_hash);
+        } catch (error2) {
+          const erasedAndMissing = erased.has(event.payload_hash) && !erasureState.tombstone_payload_hashes.has(event.payload_hash) && isMissingErasedPayloadError(error2, event.payload_hash);
+          if (!erasedAndMissing) {
+            throw new LedgerDataError(
+              "PAYLOAD_INVALID",
+              `Ledger sequence ${event.sequence} payload is unavailable or invalid: ${messageFrom4(error2)}`,
+              event.sequence,
+              segment
+            );
+          }
+        }
+        committedEventCount += 1;
+      }
+    } catch (error2) {
+      const ledgerError = asLedgerDataError(error2);
+      return {
+        verification: invalidVerification(
+          head,
+          committedEventCount,
+          "unknown",
+          ledgerError.code,
+          ledgerError.message,
+          ledgerError.sequence,
+          ledgerError.segment
+        ),
+        events: []
+      };
+    }
+    if (!headRecord) {
+      return {
+        verification: invalidVerification(
+          head,
+          committedEventCount,
+          "unknown",
+          "HEAD_EVENT_MISMATCH",
+          "Ledger head does not name the final committed event.",
+          head.sequence,
+          head.segment
+        ),
+        events: []
+      };
+    }
+    const tailState = await this.inspectUncommittedTail(head, headRecord);
+    return {
+      verification: {
+        valid: true,
+        head,
+        committed_event_count: committedEventCount,
+        tail_state: tailState,
+        error: null
+      },
+      events: committedEvents.map(({ event }) => event)
+    };
+  }
+  async removePayloadHashes(hashes) {
+    const removed = [];
+    for (const hash2 of hashes) {
+      assertPayloadHash(hash2);
+      const target = resolveContainedPath2(this.paths.root, "payloads", `${hash2}.json`);
+      try {
+        await this.file_operations.rm(target);
+        removed.push(hash2);
+      } catch (error2) {
+        if (!isNodeError6(error2, "ENOENT")) {
+          throw new Error(`Failed to remove committed payload ${hash2}: ${messageFrom4(error2)}`, {
+            cause: error2
+          });
+        }
+      }
+    }
+    if (removed.length > 0) await this.file_operations.sync_directory(this.paths.payloads);
+    return removed;
+  }
+  async createLayout() {
+    await Promise.all(STORAGE_DIRECTORIES.map(async (name) => {
+      await mkdir6(resolveContainedPath2(this.paths.root, name), { recursive: true });
+    }));
+  }
+  async writePayload(hash2, envelope) {
+    const target = resolveContainedPath2(this.paths.root, "payloads", `${hash2}.json`);
+    const bytes = Buffer.from(`${canonicalJson(envelope)}
+`, "utf8");
+    const temporary = resolveContainedPath2(
+      this.paths.root,
+      "payloads",
+      `.${basename4(target)}.${process.pid}.${randomUUID6()}.tmp`
+    );
+    let handle;
+    let operationError;
+    let operationFailed = false;
+    try {
+      handle = await this.file_operations.open(temporary, "wx");
+      await handle.writeFile(bytes);
+      await handle.sync();
+      await handle.close();
+      handle = void 0;
+      try {
+        await this.file_operations.link(temporary, target);
+      } catch (error2) {
+        if (!isNodeError6(error2, "EEXIST")) throw error2;
+        const existing = await readFile6(target);
+        if (!existing.equals(bytes)) throw new Error(`PAYLOAD_HASH_COLLISION:${hash2}`);
+      }
+      await this.file_operations.sync_directory(this.paths.payloads);
+    } catch (error2) {
+      operationError = error2;
+      operationFailed = true;
+    }
+    const cleanupErrors = await cleanupTemporary(
+      handle,
+      temporary,
+      this.file_operations.rm
+    );
+    if (operationFailed) {
+      throw errorWithCleanup2(
+        `Failed to publish payload ${hash2}`,
+        operationError,
+        "payload temporary cleanup failed",
+        cleanupErrors
+      );
+    }
+    if (cleanupErrors.length > 0) {
+      throw cleanupOnlyError(`Failed to publish payload ${hash2}`, cleanupErrors);
+    }
+  }
+  async appendEvent(segment, event) {
+    assertSafeSegmentName(segment);
+    const target = resolveContainedPath2(this.paths.root, "ledger", segment);
+    let handle;
+    let operationError;
+    let operationFailed = false;
+    try {
+      handle = await this.file_operations.open(target, "a");
+      await handle.writeFile(`${canonicalJson(event)}
+`, "utf8");
+      await handle.sync();
+      await handle.close();
+      handle = void 0;
+      await this.file_operations.sync_directory(this.paths.ledger);
+    } catch (error2) {
+      operationError = error2;
+      operationFailed = true;
+    }
+    const cleanupErrors = await closeHandle(handle);
+    if (operationFailed) {
+      throw errorWithCleanup2(
+        `Failed to append ledger event ${event.sequence}`,
+        operationError,
+        "ledger handle cleanup failed",
+        cleanupErrors
+      );
+    }
+    if (cleanupErrors.length > 0) {
+      throw cleanupOnlyError(`Failed to append ledger event ${event.sequence}`, cleanupErrors);
+    }
+  }
+  async commitHead(head) {
+    const bytes = Buffer.from(`${canonicalJson(head)}
+`, "utf8");
+    const temporary = resolveContainedPath2(
+      this.paths.root,
+      "ledger",
+      `.${HEAD_FILENAME}.${process.pid}.${randomUUID6()}.tmp`
+    );
+    let handle;
+    let operationError;
+    let operationFailed = false;
+    let committed = false;
+    try {
+      handle = await this.file_operations.open(temporary, "wx");
+      await handle.writeFile(bytes);
+      await handle.sync();
+      await handle.close();
+      handle = void 0;
+      await this.file_operations.rename(temporary, this.paths.head);
+      committed = true;
+    } catch (error2) {
+      operationError = error2;
+      operationFailed = true;
+    }
+    let metadataDegraded = false;
+    if (committed) {
+      try {
+        await this.file_operations.sync_directory(this.paths.ledger);
+      } catch {
+        metadataDegraded = true;
+      }
+    }
+    const cleanupErrors = await cleanupTemporary(
+      handle,
+      temporary,
+      this.file_operations.rm
+    );
+    if (committed) return metadataDegraded || cleanupErrors.length > 0;
+    if (operationFailed) {
+      throw errorWithCleanup2(
+        `Failed to commit ledger head ${head.sequence}`,
+        operationError,
+        "head temporary cleanup failed",
+        cleanupErrors
+      );
+    }
+    throw cleanupOnlyError(`Failed to commit ledger head ${head.sequence}`, cleanupErrors);
+  }
+  async scanCommittedSegments(head) {
+    const committed = [];
+    let headRecord;
+    const headSegmentNumber = requiredHeadSegmentNumber(head);
+    for (let segmentNumber2 = 1; segmentNumber2 <= headSegmentNumber; segmentNumber2 += 1) {
+      const segment = segmentNameForNumber(segmentNumber2);
+      const firstSequence = committed.length + 1;
+      const records = await this.readRequiredSegmentRecords(segment, firstSequence);
+      const requiredRecordCount = segmentNumber2 === headSegmentNumber ? head.sequence - committed.length : LEDGER_SEGMENT_EVENT_LIMIT;
+      const availableRecordCount = Math.min(records.length, requiredRecordCount);
+      for (let index = 0; index < availableRecordCount; index += 1) {
+        const record3 = records[index];
+        const event = parseCommittedEventRecord(record3, committed.length + 1);
+        committed.push({ event, segment: record3.segment });
+        headRecord = record3;
+      }
+      assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
+      if (segmentNumber2 < headSegmentNumber && records.length > requiredRecordCount) {
+        parseCommittedEventRecord(records[requiredRecordCount], committed.length + 1);
+      }
+    }
+    const finalEvent = committed.at(-1)?.event;
+    if (!finalEvent || finalEvent.event_id !== head.event_id || finalEvent.event_hash !== head.event_hash || finalEvent.sequence !== head.sequence || !headRecord) {
+      throw new LedgerDataError(
+        "HEAD_EVENT_MISMATCH",
+        "Ledger head does not name the final committed event.",
+        head.sequence,
+        head.segment
+      );
+    }
+    return { committed, head_record: headRecord };
+  }
+  async readRequiredSegmentRecords(segment, firstSequence) {
+    const target = resolveContainedPath2(this.paths.root, "ledger", segment);
+    let raw;
+    try {
+      raw = await readFile6(target, "utf8");
+    } catch (error2) {
+      if (isNodeError6(error2, "ENOENT")) {
+        throw new LedgerDataError(
+          "MISSING_COMMITTED_SEGMENT",
+          `Required committed ledger segment ${segment} is missing.`,
+          firstSequence,
+          segment
+        );
+      }
+      throw new LedgerDataError(
+        "COMMITTED_SEGMENT_READ_FAILED",
+        `Failed to read required committed ledger segment ${segment}: ${messageFrom4(error2)}`,
+        firstSequence,
+        segment
+      );
+    }
+    return segmentRecords(segment, raw);
+  }
+  async inspectUncommittedTail(head, headRecord) {
+    const headSegmentNumber = safeSegmentNumber(head.segment);
+    if (headSegmentNumber === null) return "corrupt_uncommitted_tail";
+    let records;
+    try {
+      records = await this.readSegmentRecords(void 0, headSegmentNumber);
+    } catch {
+      return "corrupt_uncommitted_tail";
+    }
+    const tailRecords = records.filter((record3) => record3.segment !== headRecord.segment || record3.line > headRecord.line);
+    if (tailRecords.length === 0) return "clean";
+    let previousHash = head.event_hash;
+    let sequence = head.sequence + 1;
+    for (const record3 of tailRecords) {
+      if (record3.text.length === 0 || !record3.terminated) return "corrupt_uncommitted_tail";
+      try {
+        const event = parseEventRecord(record3, sequence);
+        const { event_hash: eventHash, ...eventWithoutHash } = event;
+        if (event.sequence !== sequence || event.previous_event_hash !== previousHash || event.project_id !== this.project_id || event.schema_version !== KERNEL_SCHEMA_VERSION || record3.segment !== ledgerSegmentNameForSequence(event.sequence) || sha256Canonical(eventWithoutHash) !== eventHash) {
+          return "corrupt_uncommitted_tail";
+        }
+        sequence += 1;
+        previousHash = eventHash;
+      } catch {
+        return "corrupt_uncommitted_tail";
+      }
+    }
+    return "uncommitted_tail";
+  }
+  async inspectHeadlessTail() {
+    let records;
+    try {
+      records = await this.readSegmentRecords();
+    } catch {
+      return "corrupt_uncommitted_tail";
+    }
+    if (records.length === 0) return "clean";
+    let previousHash = null;
+    let sequence = 1;
+    for (const record3 of records) {
+      if (record3.text.length === 0 || !record3.terminated) return "corrupt_uncommitted_tail";
+      try {
+        const event = parseEventRecord(record3, sequence);
+        const { event_hash: eventHash, ...eventWithoutHash } = event;
+        if (event.sequence !== sequence || event.previous_event_hash !== previousHash || event.project_id !== this.project_id || event.schema_version !== KERNEL_SCHEMA_VERSION || record3.segment !== ledgerSegmentNameForSequence(event.sequence) || sha256Canonical(eventWithoutHash) !== eventHash) {
+          return "corrupt_uncommitted_tail";
+        }
+        sequence += 1;
+        previousHash = eventHash;
+      } catch {
+        return "corrupt_uncommitted_tail";
+      }
+    }
+    return "uncommitted_tail";
+  }
+  async readSegmentRecords(maxSegmentNumber, minSegmentNumber) {
+    let names;
+    try {
+      names = (await readdir4(this.paths.ledger)).filter((name) => {
+        const number3 = safeSegmentNumber(name);
+        return number3 !== null && (minSegmentNumber === void 0 || number3 >= minSegmentNumber) && (maxSegmentNumber === void 0 || number3 <= maxSegmentNumber);
+      }).sort(compareSegmentNames);
+    } catch (error2) {
+      if (isNodeError6(error2, "ENOENT")) return [];
+      throw new LedgerDataError(
+        "LEDGER_READ_FAILED",
+        `Failed to list ledger segments: ${messageFrom4(error2)}`
+      );
+    }
+    const records = [];
+    for (const name of names) {
+      const target = resolveContainedPath2(this.paths.root, "ledger", name);
+      let raw;
+      try {
+        raw = await readFile6(target, "utf8");
+      } catch (error2) {
+        throw new LedgerDataError(
+          "LEDGER_READ_FAILED",
+          `Failed to read ledger segment ${name}: ${messageFrom4(error2)}`,
+          void 0,
+          name
+        );
+      }
+      records.push(...segmentRecords(name, raw));
+    }
+    return records;
+  }
+};
+async function syncDirectory3(path) {
+  let handle;
+  let operationError;
+  let operationFailed = false;
+  try {
+    handle = await open5(path, "r");
+    await handle.sync();
+  } catch (error2) {
+    if (!isUnsupportedWindowsDirectorySyncError5(error2)) {
+      operationError = error2;
+      operationFailed = true;
+    }
+  }
+  const cleanupErrors = await closeHandle(handle);
+  if (operationFailed) {
+    throw errorWithCleanup2(
+      `Failed to sync directory ${path}`,
+      operationError,
+      "directory handle cleanup failed",
+      cleanupErrors
+    );
+  }
+  if (cleanupErrors.length > 0) {
+    throw cleanupOnlyError(`Failed to sync directory ${path}`, cleanupErrors);
+  }
+}
+async function cleanupTemporary(handle, temporary, remove) {
+  const cleanupErrors = await closeHandle(handle);
+  try {
+    await remove(temporary, { force: true });
+  } catch (error2) {
+    cleanupErrors.push(error2);
+  }
+  return cleanupErrors;
+}
+async function closeHandle(handle) {
+  if (!handle) return [];
+  try {
+    await handle.close();
+    return [];
+  } catch (error2) {
+    return [error2];
+  }
+}
+function errorWithCleanup2(prefix, primaryError, cleanupLabel, cleanupErrors) {
+  const cleanupSuffix = cleanupErrors.length === 0 ? "" : `; ${cleanupLabel}: ${cleanupErrors.map(messageFrom4).join("; ")}`;
+  return new Error(`${prefix}: ${messageFrom4(primaryError)}${cleanupSuffix}`, {
+    cause: primaryError
+  });
+}
+function cleanupOnlyError(prefix, cleanupErrors) {
+  const details = cleanupErrors.length === 0 ? "cleanup did not complete" : cleanupErrors.map(messageFrom4).join("; ");
+  return new Error(`${prefix}: cleanup failed: ${details}`, {
+    cause: cleanupErrors[0]
+  });
+}
+function recoveryEventInput(recovery) {
+  if (!recovery.pending_recovery) {
+    throw new Error("Recovered ledger operation is missing its pending journal.");
+  }
+  return {
+    event_type: "ledger_recovered",
+    payload: recoveryEventPayload(recovery.pending_recovery),
+    expected_head: recovery.restored_head?.event_hash ?? null,
+    git_anchor: null
+  };
+}
+function validatePayloadHashes(hashes) {
+  if (!Array.isArray(hashes)) throw new Error("Payload hashes must be an array.");
+  const unique = /* @__PURE__ */ new Set();
+  for (const hash2 of hashes) {
+    assertPayloadHash(hash2);
+    unique.add(hash2);
+  }
+  return [...unique];
+}
+function staleLedgerHead(currentHead) {
+  return new LedgerWriteError(
+    "STALE_LEDGER_HEAD",
+    `STALE_LEDGER_HEAD:current_head=${headLabel(currentHead)}`,
+    currentHead,
+    false
+  );
+}
+function committedFailpointError(name, head, cause) {
+  return new LedgerWriteError(
+    "INJECTED_FAILURE",
+    `INJECTED_FAILURE:${name};LEDGER_COMMITTED;current_head=${head.event_hash};${messageFrom4(cause)}`,
+    head,
+    true,
+    { cause }
+  );
+}
+function headLabel(head) {
+  return head?.event_hash ?? "null";
+}
+function ledgerSegmentNameForSequence(sequence) {
+  if (!Number.isSafeInteger(sequence) || sequence <= 0) {
+    throw new Error("Ledger sequence must be a positive safe integer.");
+  }
+  const segmentNumber2 = Math.floor((sequence - 1) / LEDGER_SEGMENT_EVENT_LIMIT) + 1;
+  return `events-${String(segmentNumber2).padStart(6, "0")}.jsonl`;
+}
+function requiredHeadSegmentNumber(head) {
+  const expectedSegment = ledgerSegmentNameForSequence(head.sequence);
+  const segmentNumber2 = safeSegmentNumber(head.segment);
+  if (segmentNumber2 === null || head.segment !== expectedSegment) {
+    throw new LedgerDataError(
+      "HEAD_SEGMENT_MISMATCH",
+      `Ledger head segment ${head.segment} does not match sequence ${head.sequence}.`,
+      head.sequence,
+      head.segment
+    );
+  }
+  return segmentNumber2;
+}
+function segmentNameForNumber(segmentNumber2) {
+  const firstSequence = (segmentNumber2 - 1) * LEDGER_SEGMENT_EVENT_LIMIT + 1;
+  return ledgerSegmentNameForSequence(firstSequence);
+}
+function createLedgerPaths(root) {
+  return {
+    root,
+    ledger: resolveContainedPath2(root, "ledger"),
+    checkpoints: resolveContainedPath2(root, "checkpoints"),
+    indexes: resolveContainedPath2(root, "indexes"),
+    payloads: resolveContainedPath2(root, "payloads"),
+    quarantine: resolveContainedPath2(root, "quarantine"),
+    backups: resolveContainedPath2(root, "backups"),
+    head: resolveContainedPath2(root, "ledger", HEAD_FILENAME)
+  };
+}
+function validateAppendInput(input) {
+  if (typeof input.event_type !== "string" || input.event_type.length === 0) {
+    throw new Error("Ledger event_type must be a nonempty string.");
+  }
+  if (input.expected_head !== null && typeof input.expected_head !== "string") {
+    throw new Error("Ledger expected_head must be a string or null.");
+  }
+  if (input.git_anchor !== null && typeof input.git_anchor !== "string") {
+    throw new Error("Ledger git_anchor must be a string or null.");
+  }
+  if (typeof input.payload === "function" && input.payload.length > 1) {
+    throw new Error("Ledger payload factory accepts only event_id.");
+  }
+}
+function validateHead(value) {
+  assertExactObjectKeys(value, ["event_hash", "event_id", "segment", "sequence"], "ledger head");
+  const head = value;
+  if (!Number.isSafeInteger(head.sequence) || Number(head.sequence) <= 0) {
+    throw new Error("sequence must be a positive safe integer");
+  }
+  if (typeof head.event_id !== "string" || !UUID_PATTERN.test(head.event_id)) {
+    throw new Error("event_id must be an RFC-style UUID");
+  }
+  if (typeof head.event_hash !== "string" || !HASH_PATTERN5.test(head.event_hash)) {
+    throw new Error("event_hash must be a lowercase SHA-256 hash");
+  }
+  if (typeof head.segment !== "string") throw new Error("segment must be a string");
+  assertSafeSegmentName(head.segment);
+  return {
+    sequence: Number(head.sequence),
+    event_id: head.event_id,
+    event_hash: head.event_hash,
+    segment: head.segment
+  };
+}
+function validatePayloadEnvelope(value, hash2) {
+  try {
+    assertExactObjectKeys(value, ["payload_id", "schema_version", "value"], "payload envelope");
+    const envelope = value;
+    if (typeof envelope.payload_id !== "string" || !UUID_PATTERN.test(envelope.payload_id)) {
+      throw new Error("payload_id must be an RFC-style UUID");
+    }
+    if (envelope.schema_version !== KERNEL_SCHEMA_VERSION) {
+      throw new Error(`schema_version must be ${KERNEL_SCHEMA_VERSION}`);
+    }
+    return {
+      payload_id: envelope.payload_id,
+      schema_version: KERNEL_SCHEMA_VERSION,
+      value: envelope.value
+    };
+  } catch (error2) {
+    throw new Error(`PAYLOAD_INVALID:${hash2}:${messageFrom4(error2)}`, { cause: error2 });
+  }
+}
+function parseEventRecord(record3, expectedSequence) {
+  let value;
+  try {
+    value = JSON.parse(record3.text);
+  } catch (error2) {
+    throw new LedgerDataError(
+      "EVENT_INVALID",
+      `Ledger record ${record3.segment}:${record3.line} is malformed JSON.`,
+      expectedSequence,
+      record3.segment
+    );
+  }
+  try {
+    return validateEvent(value);
+  } catch (error2) {
+    throw new LedgerDataError(
+      "EVENT_INVALID",
+      `Ledger record ${record3.segment}:${record3.line} is invalid: ${messageFrom4(error2)}`,
+      expectedSequence,
+      record3.segment
+    );
+  }
+}
+function parseCommittedEventRecord(record3, expectedSequence) {
+  if (record3.text.length === 0 || !record3.terminated) {
+    throw new LedgerDataError(
+      "EVENT_INVALID",
+      `Committed ledger record ${record3.segment}:${record3.line} is incomplete.`,
+      expectedSequence,
+      record3.segment
+    );
+  }
+  const event = parseEventRecord(record3, expectedSequence);
+  if (event.sequence !== expectedSequence) {
+    throw new LedgerDataError(
+      "EVENT_SEQUENCE_MISMATCH",
+      `Expected ledger sequence ${expectedSequence}, received ${event.sequence}.`,
+      event.sequence,
+      record3.segment
+    );
+  }
+  const expectedSegment = ledgerSegmentNameForSequence(event.sequence);
+  if (record3.segment !== expectedSegment) {
+    throw new LedgerDataError(
+      "EVENT_SEGMENT_MISMATCH",
+      `Ledger sequence ${event.sequence} is stored in ${record3.segment}, expected ${expectedSegment}.`,
+      event.sequence,
+      record3.segment
+    );
+  }
+  return event;
+}
+function assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment) {
+  if (records.length >= requiredRecordCount) return;
+  const missingSequence = firstSequence + records.length;
+  throw new LedgerDataError(
+    "MISSING_COMMITTED_RECORD",
+    `Required committed ledger sequence ${missingSequence} is missing from ${segment}.`,
+    missingSequence,
+    segment
+  );
+}
+function segmentRecords(segment, raw) {
+  const lines = raw.split("\n");
+  const finalIndex = lines.length - 1;
+  const records = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index === finalIndex && lines[index] === "" && raw.endsWith("\n")) continue;
+    records.push({
+      text: lines[index],
+      terminated: index < finalIndex,
+      segment,
+      line: index + 1
+    });
+  }
+  return records;
+}
+function validateEvent(value) {
+  const hasDecisionBinding = !!value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, "decision_binding");
+  assertExactObjectKeys(
+    value,
+    hasDecisionBinding ? [...LEDGER_EVENT_KEYS, "decision_binding"] : [...LEDGER_EVENT_KEYS],
+    "ledger event"
+  );
+  const event = value;
+  if (typeof event.event_id !== "string" || !UUID_PATTERN.test(event.event_id)) {
+    throw new Error("event_id must be an RFC-style UUID");
+  }
+  if (!Number.isSafeInteger(event.sequence) || Number(event.sequence) <= 0) {
+    throw new Error("sequence must be a positive safe integer");
+  }
+  if (typeof event.event_type !== "string" || event.event_type.length === 0) {
+    throw new Error("event_type must be nonempty");
+  }
+  if (typeof event.project_id !== "string" || !UUID_PATTERN.test(event.project_id)) {
+    throw new Error("project_id must be an RFC-style UUID");
+  }
+  if (event.previous_event_hash !== null && (typeof event.previous_event_hash !== "string" || !HASH_PATTERN5.test(event.previous_event_hash))) {
+    throw new Error("previous_event_hash must be a lowercase SHA-256 hash or null");
+  }
+  if (typeof event.payload_hash !== "string" || !HASH_PATTERN5.test(event.payload_hash)) {
+    throw new Error("payload_hash must be a lowercase SHA-256 hash");
+  }
+  if (event.git_anchor !== null && typeof event.git_anchor !== "string") {
+    throw new Error("git_anchor must be a string or null");
+  }
+  if (typeof event.recorded_at !== "string" || !Number.isFinite(Date.parse(event.recorded_at))) {
+    throw new Error("recorded_at must be an ISO timestamp");
+  }
+  if (event.schema_version !== KERNEL_SCHEMA_VERSION) {
+    throw new Error(`schema_version must be ${KERNEL_SCHEMA_VERSION}`);
+  }
+  if (typeof event.event_hash !== "string" || !HASH_PATTERN5.test(event.event_hash)) {
+    throw new Error("event_hash must be a lowercase SHA-256 hash");
+  }
+  const decisionBinding = hasDecisionBinding ? validateDecisionBinding(event.decision_binding, event.event_type, event.event_id) : void 0;
+  return {
+    event_id: event.event_id,
+    sequence: Number(event.sequence),
+    event_type: event.event_type,
+    project_id: event.project_id,
+    previous_event_hash: event.previous_event_hash,
+    payload_hash: event.payload_hash,
+    ...decisionBinding === void 0 ? {} : { decision_binding: decisionBinding },
+    git_anchor: event.git_anchor,
+    recorded_at: event.recorded_at,
+    schema_version: KERNEL_SCHEMA_VERSION,
+    event_hash: event.event_hash
+  };
+}
+function validateDecisionBinding(value, eventType, eventId) {
+  const hasTargetBinding = !!value && typeof value === "object" && !Array.isArray(value) && (Object.hasOwn(value, "gene_id") || Object.hasOwn(value, "semantic_key"));
+  assertExactObjectKeys(value, [
+    "action",
+    "decision_event_id",
+    "outcome",
+    "proposal_hash",
+    "proposal_id",
+    ...hasTargetBinding ? ["gene_id", "semantic_key"] : []
+  ], "decision binding");
+  const binding = value;
+  const proposalId = requiredDecisionBindingString(binding.proposal_id, "proposal_id");
+  const proposalHash = requiredDecisionBindingString(binding.proposal_hash, "proposal_hash");
+  const action = requiredProposalAction(binding.action);
+  const outcome = requiredDecisionOutcome(binding.outcome);
+  if (typeof binding.decision_event_id !== "string" || !UUID_PATTERN.test(binding.decision_event_id)) {
+    throw new Error("decision binding decision_event_id must be an RFC-style UUID");
+  }
+  if (binding.decision_event_id !== eventId) {
+    throw new Error("decision binding decision_event_id must match event_id");
+  }
+  const eventOutcome = typeof eventType === "string" ? decisionOutcomeForEventType(eventType) : null;
+  if (eventOutcome !== outcome) {
+    throw new Error("decision binding outcome must match event_type");
+  }
+  const requiredAction3 = outcomeAction2(outcome);
+  if (requiredAction3 !== null && action !== requiredAction3) {
+    throw new Error("decision binding action must match outcome");
+  }
+  const geneId = hasTargetBinding ? requiredDecisionBindingString(binding.gene_id, "gene_id") : void 0;
+  const semanticKey2 = hasTargetBinding ? requiredDecisionBindingString(binding.semantic_key, "semantic_key") : void 0;
+  return {
+    proposal_id: proposalId,
+    proposal_hash: proposalHash,
+    action,
+    outcome,
+    decision_event_id: binding.decision_event_id,
+    ...geneId === void 0 ? {} : { gene_id: geneId },
+    ...semanticKey2 === void 0 ? {} : { semantic_key: semanticKey2 }
+  };
+}
+function decisionProposalIdentity(value) {
+  const payload = asRecord2(value, "decision payload");
+  return {
+    proposal_id: requiredDecisionBindingString(payload.proposal_id, "proposal_id"),
+    proposal_hash: requiredDecisionBindingString(payload.proposal_hash, "proposal_hash")
+  };
+}
+function mutationProposalRecord(value) {
+  const payload = asRecord2(value, "mutation proposal payload");
+  return asRecord2(payload.proposal ?? value, "mutation proposal");
+}
+function decisionProposalTarget(proposal, action) {
+  const semanticKey2 = requiredDecisionBindingString(proposal.semantic_key, "semantic_key");
+  if (action === "introduce" || action === "supersede") {
+    const candidate2 = asRecord2(proposal.candidate_gene, "mutation proposal candidate_gene");
+    const candidateSemanticKey = requiredDecisionBindingString(
+      candidate2.semantic_key,
+      "candidate semantic_key"
+    );
+    if (candidateSemanticKey !== semanticKey2) {
+      throw new Error("decision binding candidate semantic_key must match proposal");
+    }
+    return {
+      gene_id: requiredDecisionBindingString(candidate2.gene_id, "gene_id"),
+      semantic_key: semanticKey2
+    };
+  }
+  return {
+    gene_id: requiredDecisionBindingString(proposal.target_gene_id, "gene_id"),
+    semantic_key: semanticKey2
+  };
+}
+function requiredDecisionBindingString(value, label) {
+  if (typeof value !== "string" || value.length === 0 || Buffer.byteLength(value, "utf8") > MAX_DECISION_BINDING_STRING_BYTES) {
+    throw new Error(
+      `decision binding ${label} must be a nonempty string of at most ${MAX_DECISION_BINDING_STRING_BYTES} UTF-8 bytes`
+    );
+  }
+  return value;
+}
+function requiredProposalAction(value) {
+  if (typeof value !== "string" || !PROPOSAL_ACTIONS2.has(value)) {
+    throw new Error("decision binding action is invalid");
+  }
+  return value;
+}
+function requiredDecisionOutcome(value) {
+  if (typeof value !== "string" || !DECISION_OUTCOMES2.has(value)) {
+    throw new Error("decision binding outcome is invalid");
+  }
+  return value;
+}
+function decisionOutcomeForEventType(eventType) {
+  switch (eventType) {
+    case "mutation_accepted":
+      return "accepted";
+    case "mutation_rejected":
+      return "rejected";
+    case "mutation_superseded":
+      return "superseded";
+    case "mutation_revoked":
+      return "revoked";
+    default:
+      return null;
+  }
+}
+function outcomeAction2(outcome) {
+  switch (outcome) {
+    case "accepted":
+      return "introduce";
+    case "superseded":
+      return "supersede";
+    case "revoked":
+      return "revoke";
+    case "rejected":
+      return null;
+  }
+}
+function asRecord2(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  return value;
+}
+function assertExactObjectKeys(value, keys, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
+    throw new Error(`${label} has unexpected or missing fields`);
+  }
+}
+function assertSafeSegmentName(name) {
+  if (safeSegmentNumber(name) === null) {
+    throw new Error(`unsafe ledger segment name ${name}`);
+  }
+}
+function compareSegmentNames(left, right) {
+  const leftNumber = safeSegmentNumber(left) ?? 0;
+  const rightNumber = safeSegmentNumber(right) ?? 0;
+  return leftNumber - rightNumber || (left < right ? -1 : left > right ? 1 : 0);
+}
+function safeSegmentNumber(name) {
+  const match = SEGMENT_PATTERN3.exec(name);
+  if (!match) return null;
+  const number3 = Number(match[1]);
+  if (!Number.isSafeInteger(number3) || number3 <= 0) return null;
+  return name === `events-${String(number3).padStart(6, "0")}.jsonl` ? number3 : null;
+}
+function resolveContainedPath2(root, ...parts) {
+  const target = resolve6(root, ...parts);
+  const relativePath = relative5(root, target);
+  if (relativePath === "" || relativePath === ".." || relativePath.startsWith(`..${sep5}`) || isAbsolute5(relativePath)) {
+    throw new Error(`Ledger path escapes project storage root ${root}.`);
+  }
+  return target;
+}
+function invalidVerification(head, committedEventCount, tailState, code, message, sequence, segment) {
+  return {
+    valid: false,
+    head,
+    committed_event_count: committedEventCount,
+    tail_state: tailState,
+    error: {
+      code,
+      message,
+      ...sequence === void 0 ? {} : { sequence },
+      ...segment === void 0 ? {} : { segment }
+    }
+  };
+}
+function asLedgerDataError(error2) {
+  return error2 instanceof LedgerDataError ? error2 : new LedgerDataError("LEDGER_READ_FAILED", messageFrom4(error2));
+}
+function isNodeError6(error2, code) {
+  return error2 instanceof Error && "code" in error2 && error2.code === code;
+}
+function isUnsupportedWindowsDirectorySyncError5(error2) {
+  return process.platform === "win32" && error2 instanceof Error && "code" in error2 && typeof error2.code === "string" && WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES5.has(error2.code);
+}
+function messageFrom4(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
+// src/kernel/mutationService.ts
+var UUID_PATTERN2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var HASH_PATTERN6 = /^[0-9a-f]{64}$/;
+var SEMANTIC_KEY_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
+var AUTHORITY_KEYS = ["actor_ref", "confirmation_ref", "type"];
+var GENE_KEYS = [
+  "evidence_refs",
+  "expression_predicates",
+  "gene_id",
+  "git_anchor",
+  "kind",
+  "regulates",
+  "relationships",
+  "scope",
+  "semantic_key",
+  "statement"
+];
+var DECISION_FOR_ACTION = {
+  introduce: "accept",
+  supersede: "supersede",
+  revoke: "revoke",
+  erase: "erase"
+};
+var EVENT_FOR_DECISION = {
+  accept: "mutation_accepted",
+  reject: "mutation_rejected",
+  supersede: "mutation_superseded",
+  revoke: "mutation_revoked",
+  erase: "mutation_erased"
+};
+var STATUS_FOR_DECISION = {
+  accept: "accepted",
+  reject: "rejected",
+  supersede: "superseded",
+  revoke: "revoked",
+  erase: "erased"
+};
+var MutationService = class {
+  ledger;
+  project_id;
+  random_uuid;
+  constructor(options) {
+    assertUuid(options.project_id, "PROJECT_ID_INVALID");
+    this.ledger = options.ledger;
+    this.project_id = options.project_id;
+    this.random_uuid = options.random_uuid ?? randomUUID7;
+  }
+  async propose(input) {
+    const sensitiveMatches = detectSensitiveData(input);
+    if (sensitiveMatches.length > 0) {
+      const expectedHead = requiredHash4(input.expected_head, "EXPECTED_HEAD_INVALID");
+      await this.assertCurrentHead(expectedHead);
+      assertNoPendingProposal((await this.loadState()).state);
+      const append = await this.appendWithCommittedResult({
+        event_type: "sensitive_payload_rejected",
+        payload: {
+          operation: "mutation_proposal",
+          code: "SENSITIVE_PAYLOAD_REJECTED",
+          detected_kinds: [...new Set(sensitiveMatches.map(({ kind }) => kind))].sort()
+        },
+        expected_head: expectedHead,
+        git_anchor: null
+      });
+      return {
+        status: "rejected_sensitive_payload",
+        proposal_id: null,
+        proposal_hash: null,
+        ledger_head: append.head.event_hash,
+        diagnostics: append.post_commit_degraded ? ["post_commit_degraded"] : []
+      };
+    }
+    const candidate2 = validateProposalInput(input);
+    await this.assertCurrentHead(candidate2.expected_head);
+    const snapshot2 = await this.loadState();
+    assertNoPendingProposal(snapshot2.state);
+    assertProposalTransition(candidate2, snapshot2.state);
+    assertProposalErasabilityBudget(candidate2, snapshot2);
+    const proposalId = this.random_uuid();
+    assertUuid(proposalId, "PROPOSAL_ID_INVALID");
+    let proposal = null;
+    const appendInput = {
+      event_type: "mutation_proposed",
+      payload: (eventId) => {
+        const withoutHash = {
+          proposal_id: proposalId,
+          project_id: this.project_id,
+          expected_head: candidate2.expected_head,
+          action: candidate2.action,
+          semantic_key: candidate2.semantic_key,
+          candidate_gene: candidate2.candidate_gene,
+          target_gene_id: candidate2.target_gene_id,
+          relationships: candidate2.relationships,
+          evidence_refs: candidate2.evidence_refs,
+          git_anchor: candidate2.git_anchor,
+          authority: candidate2.authority,
+          created_event_id: eventId
+        };
+        proposal = {
+          ...withoutHash,
+          proposal_hash: sha256Canonical(withoutHash)
+        };
+        return { proposal };
+      },
+      expected_head: candidate2.expected_head,
+      git_anchor: candidate2.git_anchor
+    };
+    const appended = await this.appendWithCommittedResult(appendInput);
+    const createdProposal = requiredCreatedProposal(proposal);
+    return {
+      status: "proposed",
+      proposal_id: createdProposal.proposal_id,
+      proposal_hash: createdProposal.proposal_hash,
+      ledger_head: appended.head.event_hash,
+      diagnostics: appended.post_commit_degraded ? ["post_commit_degraded"] : []
+    };
+  }
+  async decide(input) {
+    if (detectSensitiveData(input).length > 0) {
+      throw new Error("SENSITIVE_PAYLOAD_REJECTED");
+    }
+    const decision = validateDecisionInput(input);
+    await this.assertCurrentHead(decision.expected_head);
+    const snapshot2 = await this.loadState();
+    const proposalState = requiredPendingProposal(snapshot2.state, decision.proposal_id);
+    const proposal = proposalState.proposal;
+    if (proposal.proposal_hash !== decision.proposal_hash) {
+      throw new Error(`PROPOSAL_HASH_MISMATCH:${proposal.proposal_id}`);
+    }
+    assertCanonicalProposal(proposal);
+    const proposalEvent = requiredProposalEvent(snapshot2.events, proposalState);
+    if (decision.expected_head !== proposalEvent.event_hash) {
+      throw new Error(
+        `PROPOSAL_HEAD_MISMATCH:${proposal.proposal_id}:expected=${proposalEvent.event_hash}`
+      );
+    }
+    const requiredDecision = DECISION_FOR_ACTION[proposal.action];
+    if (decision.decision !== "reject" && decision.decision !== requiredDecision) {
+      throw new Error(
+        `PROPOSAL_DECISION_MISMATCH:${proposal.proposal_id}:${proposal.action}:${decision.decision}`
+      );
+    }
+    assertDecisionErasabilityBudget(proposalState, decision.decision, snapshot2);
+    const payload = decisionPayload(
+      decision,
+      proposalState,
+      snapshot2
+    );
+    const appendInput = {
+      event_type: EVENT_FOR_DECISION[decision.decision],
+      payload,
+      expected_head: decision.expected_head,
+      git_anchor: proposal.git_anchor
+    };
+    const appended = await this.appendWithCommittedResult(appendInput);
+    return {
+      status: STATUS_FOR_DECISION[decision.decision],
+      proposal_id: proposal.proposal_id,
+      affected_gene_ids: affectedGeneIds(proposal, decision.decision),
+      ledger_head: appended.head.event_hash,
+      index_degraded: appended.post_commit_degraded
+    };
+  }
+  async loadState() {
+    const events = await this.ledger.readCommittedEvents();
+    const state = await reduceKernelState(events, async (hash2) => (await this.ledger.readPayload(hash2)).value);
+    return { events, state };
+  }
+  async assertCurrentHead(expectedHead) {
+    const current = await this.ledger.readHead();
+    if (current?.event_hash !== expectedHead) {
+      throw new Error(`STALE_LEDGER_HEAD:current_head=${current?.event_hash ?? "null"}`);
+    }
+  }
+  async appendWithCommittedResult(input) {
+    try {
+      return await this.ledger.append(input);
+    } catch (error2) {
+      if (!(error2 instanceof LedgerWriteError) || !error2.committed || !error2.current_head) {
+        throw error2;
+      }
+      const event = (await this.ledger.readCommittedEvents()).find(
+        ({ event_id }) => event_id === error2.current_head?.event_id
+      );
+      if (!event || !await this.committedEventMatchesInput(event, input)) {
+        throw new LedgerWriteError(
+          "LEDGER_RETRY_REQUIRED",
+          `LEDGER_RETRY_REQUIRED:current_head=${error2.current_head.event_hash}`,
+          error2.current_head,
+          false,
+          { cause: error2 }
+        );
+      }
+      return {
+        event,
+        head: error2.current_head,
+        payload_hash: event.payload_hash,
+        post_commit_degraded: true
+      };
+    }
+  }
+  async committedEventMatchesInput(event, input) {
+    if (event.event_type !== input.event_type || event.git_anchor !== input.git_anchor) {
+      return false;
+    }
+    try {
+      const expectedPayload = typeof input.payload === "function" ? input.payload(event.event_id) : input.payload;
+      const actualPayload = (await this.ledger.readPayload(event.payload_hash)).value;
+      return canonicalJson(actualPayload) === canonicalJson(expectedPayload);
+    } catch {
+      return false;
+    }
+  }
+};
+function validateProposalInput(input) {
+  assertPlainRecord(input, "PROPOSAL_INPUT_INVALID");
+  assertOnlyKeys2(input, [
+    "action",
+    "authority",
+    "candidate_gene",
+    "evidence_refs",
+    "expected_head",
+    "git_anchor",
+    "relationships",
+    "semantic_key",
+    "target_gene_id"
+  ], "PROPOSAL_FIELDS_INVALID");
+  const action = requiredAction2(input.action);
+  const semanticKey2 = requiredSemanticKey(input.semantic_key);
+  const candidate2 = input.candidate_gene === null ? null : validateGeneDraft(input.candidate_gene);
+  const targetGeneId = input.target_gene_id === null ? null : requiredUuid(input.target_gene_id, "TARGET_GENE_ID_INVALID");
+  const relationships2 = validateRelationships(input.relationships);
+  const evidenceRefs2 = validateStringArray(input.evidence_refs, "EVIDENCE_REFS_INVALID");
+  const gitAnchor = input.git_anchor === null ? null : boundedString(input.git_anchor, 256, "GIT_ANCHOR_INVALID");
+  const authority2 = validateAuthority(input.authority);
+  const expectedHead = requiredHash4(input.expected_head, "EXPECTED_HEAD_INVALID");
+  if (candidate2) {
+    if (candidate2.semantic_key !== semanticKey2) throw new Error("PROPOSAL_SEMANTIC_KEY_MISMATCH");
+    if (canonicalJson(candidate2.relationships) !== canonicalJson(relationships2)) {
+      throw new Error("PROPOSAL_RELATIONSHIPS_MISMATCH");
+    }
+    if (canonicalJson(candidate2.evidence_refs) !== canonicalJson(evidenceRefs2)) {
+      throw new Error("PROPOSAL_EVIDENCE_REFS_MISMATCH");
+    }
+    if (candidate2.git_anchor !== gitAnchor) throw new Error("PROPOSAL_GIT_ANCHOR_MISMATCH");
+  }
+  const normalized = {
+    expected_head: expectedHead,
+    action,
+    semantic_key: semanticKey2,
+    candidate_gene: candidate2,
+    target_gene_id: targetGeneId,
+    relationships: relationships2,
+    evidence_refs: evidenceRefs2,
+    git_anchor: gitAnchor,
+    authority: authority2
+  };
+  assertPayloadBounds(normalized, {
+    label: "mutation proposal",
+    max_bytes: MAX_EVENT_PAYLOAD_BYTES,
+    max_items: MAX_ARRAY_ITEMS
+  });
+  return normalized;
+}
+function validateDecisionInput(input) {
+  assertPlainRecord(input, "DECISION_INPUT_INVALID");
+  assertOnlyKeys2(input, [
+    "authority",
+    "decision",
+    "expected_head",
+    "proposal_hash",
+    "proposal_id"
+  ], "DECISION_FIELDS_INVALID");
+  const decision = input.decision;
+  if (!["accept", "reject", "supersede", "revoke", "erase"].includes(decision)) {
+    throw new Error(`DECISION_INVALID:${String(decision)}`);
+  }
+  return {
+    proposal_id: requiredUuid(input.proposal_id, "PROPOSAL_ID_INVALID"),
+    proposal_hash: boundedString(input.proposal_hash, 256, "PROPOSAL_HASH_INVALID"),
+    expected_head: requiredHash4(input.expected_head, "EXPECTED_HEAD_INVALID"),
+    decision,
+    authority: validateAuthority(input.authority)
+  };
+}
+function validateGeneDraft(input) {
+  assertPlainRecord(input, "GENE_DRAFT_INVALID");
+  assertOnlyKeys2(input, GENE_KEYS, "GENE_FIELDS_INVALID");
+  const kind = input.kind;
+  if (!["hard_constraint", "contract", "decision", "invariant", "preference"].includes(kind)) {
+    throw new Error(`GENE_KIND_INVALID:${String(kind)}`);
+  }
+  const statement = boundedString(
+    input.statement,
+    MAX_GENE_STATEMENT_BYTES,
+    "GENE_STATEMENT_TOO_LARGE"
+  );
+  const scope = validateScope(input.scope);
+  const predicates = input.expression_predicates;
+  assertPlainRecord(predicates, "EXPRESSION_PREDICATES_INVALID");
+  assertOnlyKeys2(predicates, ["operations", "task_kinds"], "EXPRESSION_PREDICATE_FIELDS_INVALID");
+  return {
+    gene_id: requiredUuid(input.gene_id, "GENE_ID_INVALID"),
+    semantic_key: requiredSemanticKey(input.semantic_key),
+    kind,
+    statement,
+    scope,
+    expression_predicates: {
+      task_kinds: validateStringArray(predicates.task_kinds, "TASK_KINDS_INVALID"),
+      operations: validateStringArray(predicates.operations, "OPERATIONS_INVALID")
+    },
+    regulates: validateStringArray(input.regulates, "REGULATES_INVALID"),
+    relationships: validateRelationships(input.relationships),
+    evidence_refs: validateStringArray(input.evidence_refs, "EVIDENCE_REFS_INVALID"),
+    git_anchor: input.git_anchor === null ? null : boundedString(input.git_anchor, 256, "GIT_ANCHOR_INVALID")
+  };
+}
+function validateScope(input) {
+  assertPlainRecord(input, "GENE_SCOPE_INVALID");
+  assertOnlyKeys2(input, ["modules", "paths"], "GENE_SCOPE_FIELDS_INVALID");
+  return {
+    paths: validateStringArray(input.paths, "GENE_SCOPE_PATHS_INVALID"),
+    modules: validateStringArray(input.modules, "GENE_SCOPE_MODULES_INVALID")
+  };
+}
+function validateRelationships(input) {
+  if (!Array.isArray(input)) throw new Error("GENE_RELATIONSHIPS_INVALID");
+  if (input.length > MAX_ARRAY_ITEMS) {
+    throw new Error(`gene relationships exceeds ${MAX_ARRAY_ITEMS} array items.`);
+  }
+  return input.map((relationship) => {
+    assertPlainRecord(relationship, "GENE_RELATIONSHIP_INVALID");
+    assertOnlyKeys2(relationship, ["gene_id", "type"], "GENE_RELATIONSHIP_FIELDS_INVALID");
+    if (!["extends", "compatible_with", "conflicts_with", "supersedes"].includes(
+      relationship.type
+    )) {
+      throw new Error(`GENE_RELATIONSHIP_TYPE_INVALID:${String(relationship.type)}`);
+    }
+    return {
+      gene_id: requiredUuid(relationship.gene_id, "GENE_RELATIONSHIP_ID_INVALID"),
+      type: relationship.type
+    };
+  });
+}
+function validateAuthority(input) {
+  assertPlainRecord(input, "AUTHORITY_INVALID");
+  assertOnlyKeys2(input, AUTHORITY_KEYS, "AUTHORITY_FIELDS_INVALID");
+  if (input.type !== "explicit_user" && input.type !== "project_policy") {
+    throw new Error(`AUTHORITY_TYPE_INVALID:${String(input.type)}`);
+  }
+  return {
+    type: input.type,
+    actor_ref: boundedString(input.actor_ref, 256, "AUTHORITY_ACTOR_REF_INVALID"),
+    confirmation_ref: boundedString(
+      input.confirmation_ref,
+      256,
+      "AUTHORITY_CONFIRMATION_REF_INVALID"
+    )
+  };
+}
+function assertProposalTransition(input, state) {
+  const target = input.target_gene_id === null ? null : state.genotype.genes.get(input.target_gene_id) ?? null;
+  if (input.action === "introduce") {
+    if (!input.candidate_gene || input.target_gene_id !== null) {
+      throw new Error("PROPOSAL_STRUCTURE_INVALID:introduce");
+    }
+  } else if (input.action === "supersede") {
+    if (!input.candidate_gene || !target || input.target_gene_id === null) {
+      throw new Error("PROPOSAL_STRUCTURE_INVALID:supersede");
+    }
+    if (!input.candidate_gene.relationships.some((relationship) => relationship.gene_id === input.target_gene_id && relationship.type === "supersedes")) {
+      throw new Error("SUPERSESSION_RELATIONSHIP_REQUIRED");
+    }
+  } else if (input.candidate_gene !== null || !target || input.target_gene_id === null) {
+    throw new Error(`PROPOSAL_STRUCTURE_INVALID:${input.action}`);
+  }
+  if (target) {
+    if (target.semantic_key !== input.semantic_key) {
+      throw new Error(`PROPOSAL_SEMANTIC_KEY_MISMATCH:${target.gene_id}`);
+    }
+    if (target.status === "erased" || input.action !== "erase" && target.status === "revoked") {
+      throw new Error(`GENE_TERMINAL:${target.gene_id}:${target.status}`);
+    }
+  }
+  if (input.candidate_gene) {
+    if (state.genotype.genes.has(input.candidate_gene.gene_id)) {
+      throw new Error(`DUPLICATE_GENE:${input.candidate_gene.gene_id}`);
+    }
+    assertNoStructuralConflict(input.candidate_gene, state);
+  }
+}
+function assertNoPendingProposal(state) {
+  const pending = [...state.genotype.proposals.values()].filter(({ status }) => status === "proposed").sort((left, right) => left.proposal.proposal_id.localeCompare(right.proposal.proposal_id))[0];
+  if (pending) throw new Error(`PENDING_PROPOSAL_EXISTS:${pending.proposal.proposal_id}`);
+}
+function assertNoStructuralConflict(candidate2, state) {
+  for (const existing of state.genotype.genes.values()) {
+    if (existing.status !== "active" || existing.semantic_key !== candidate2.semantic_key) continue;
+    if (!scopesOverlap(existing.scope, candidate2.scope)) continue;
+    if (!predicatesOverlap(existing, candidate2)) continue;
+    if (canonicalGeneConstraint(existing) === canonicalGeneConstraint(candidate2)) continue;
+    const related = candidate2.relationships.some((relation) => relation.gene_id === existing.gene_id && (relation.type === "compatible_with" || relation.type === "supersedes"));
+    if (!related) throw new Error(`GENE_CONFLICT:${existing.gene_id}`);
+  }
+}
+function scopesOverlap(left, right) {
+  return dimensionOverlaps(left.paths, right.paths) && dimensionOverlaps(left.modules, right.modules);
+}
+function predicatesOverlap(left, right) {
+  return dimensionOverlaps(
+    left.expression_predicates.task_kinds,
+    right.expression_predicates.task_kinds
+  ) && dimensionOverlaps(
+    left.expression_predicates.operations,
+    right.expression_predicates.operations
+  );
+}
+function dimensionOverlaps(left, right) {
+  if (left.length === 0 || right.length === 0) return true;
+  return left.some((value) => right.includes(value));
+}
+function canonicalGeneConstraint(gene) {
+  return canonicalJson({
+    kind: gene.kind,
+    statement: gene.statement,
+    scope: gene.scope,
+    expression_predicates: gene.expression_predicates,
+    regulates: gene.regulates
+  });
+}
+function requiredPendingProposal(state, proposalId) {
+  const proposalState = state.genotype.proposals.get(proposalId);
+  if (!proposalState) throw new Error(`PROPOSAL_NOT_FOUND:${proposalId}`);
+  if (proposalState.status !== "proposed" || state.genotype.decided_proposal_ids.has(proposalId)) {
+    throw new Error(`PROPOSAL_ALREADY_DECIDED:${proposalId}:${proposalState.status}`);
+  }
+  return proposalState;
+}
+function assertCanonicalProposal(proposal) {
+  if (!proposal.authority) throw new Error(`LEGACY_PROPOSAL_INERT:${proposal.proposal_id}`);
+  validateAuthority(proposal.authority);
+  assertUuid(proposal.proposal_id, "PROPOSAL_ID_INVALID");
+  const { proposal_hash: proposalHash, ...hashInput } = proposal;
+  if (sha256Canonical(hashInput) !== proposalHash) {
+    throw new Error(`PROPOSAL_HASH_MISMATCH:${proposal.proposal_id}`);
+  }
+}
+function requiredProposalEvent(events, proposalState) {
+  const event = events.find((candidate2) => candidate2.event_type === "mutation_proposed" && candidate2.event_id === proposalState.proposal.created_event_id && candidate2.payload_hash === proposalState.payload_hashes[0]);
+  if (!event) throw new Error(`PROPOSAL_EVENT_NOT_FOUND:${proposalState.proposal.proposal_id}`);
+  return event;
+}
+function decisionPayload(input, proposalState, snapshot2) {
+  const proposal = proposalState.proposal;
+  const identity = {
+    proposal_id: proposal.proposal_id,
+    proposal_hash: proposal.proposal_hash
+  };
+  const authority2 = { ...input.authority };
+  switch (input.decision) {
+    case "accept":
+    case "supersede":
+      return (eventId) => {
+        if (!proposal.candidate_gene) {
+          throw new Error(`PROPOSAL_CANDIDATE_MISSING:${proposal.proposal_id}`);
+        }
+        const gene = acceptedGene2(
+          proposal.candidate_gene,
+          authority2,
+          eventId,
+          input.decision === "supersede" ? proposal.target_gene_id : null
+        );
+        return {
+          ...identity,
+          ...input.decision === "supersede" ? { target_gene_id: proposal.target_gene_id } : {},
+          authority: authority2,
+          gene
+        };
+      };
+    case "reject":
+      return { ...identity, authority: authority2 };
+    case "revoke":
+      return {
+        ...identity,
+        target_gene_id: proposal.target_gene_id,
+        authority: authority2
+      };
+    case "erase":
+      return erasurePayload(proposalState, snapshot2, authority2);
+  }
+}
+function acceptedGene2(draft, authority2, eventId, parentGeneId) {
+  return {
+    gene_id: draft.gene_id,
+    semantic_key: draft.semantic_key,
+    kind: draft.kind,
+    statement: draft.statement,
+    scope: cloneScope2(draft.scope),
+    expression_predicates: {
+      task_kinds: [...draft.expression_predicates.task_kinds],
+      operations: [...draft.expression_predicates.operations]
+    },
+    regulates: [...draft.regulates],
+    authority: { ...authority2 },
+    status: "active",
+    lineage: {
+      parent_gene_ids: parentGeneId ? [parentGeneId] : [],
+      relationships: draft.relationships.map((relationship) => ({ ...relationship })),
+      payload_hashes: []
+    },
+    evidence_refs: [...draft.evidence_refs],
+    git_anchor: draft.git_anchor,
+    created_event_id: eventId
+  };
+}
+function erasurePayload(eraseProposal, snapshot2, authority2) {
+  const proposal = eraseProposal.proposal;
+  const geneId = proposal.target_gene_id;
+  if (!geneId) throw new Error(`PROPOSAL_TARGET_MISSING:${proposal.proposal_id}`);
+  const target = snapshot2.state.genotype.genes.get(geneId);
+  if (!target) throw new Error(`GENE_NOT_FOUND:${geneId}`);
+  const closure = collectGeneErasureClosure(
+    snapshot2,
+    geneId,
+    proposal.semantic_key,
+    proposal.proposal_id
+  );
+  if (closure.direct_payload_hashes.length === 0 && closure.decision_terminals.length === 0) {
+    throw new Error(`ERASURE_LINEAGE_BOUNDS:0`);
+  }
+  const payload = {
+    proposal_id: proposal.proposal_id,
+    proposal_hash: proposal.proposal_hash,
+    gene_id: geneId,
+    semantic_key: proposal.semantic_key,
+    erased_payload_hashes: closure.direct_payload_hashes,
+    authority: authority2,
+    tombstone: {
+      prior_kind: target.kind,
+      prior_scope: cloneScope2(target.scope),
+      superseded_gene_ids: [...target.lineage.parent_gene_ids],
+      decision_terminals: closure.decision_terminals
+    }
+  };
+  assertPayloadBounds(payload, {
+    label: "erasure tombstone",
+    max_bytes: MAX_EVENT_PAYLOAD_BYTES,
+    max_items: MAX_ARRAY_ITEMS
+  });
+  return payload;
+}
+function assertProposalErasabilityBudget(input, snapshot2) {
+  const identity = proposalInputGeneIdentity(input);
+  const closure = collectGeneErasureClosure(
+    snapshot2,
+    identity.gene_id,
+    identity.semantic_key
+  );
+  assertErasabilityBudget(
+    identity,
+    closure,
+    geneShapeForProposal(input, snapshot2.state),
+    input.action === "erase" ? null : prospectiveTerminal(input)
+  );
+}
+function assertDecisionErasabilityBudget(proposalState, decision, snapshot2) {
+  if (decision === "erase") return;
+  const identity = proposalGeneIdentity(proposalState.proposal);
+  const closure = collectGeneErasureClosure(
+    snapshot2,
+    identity.gene_id,
+    identity.semantic_key,
+    proposalState.proposal.proposal_id
+  );
+  assertErasabilityBudget(
+    identity,
+    closure,
+    geneShapeForStoredProposal(proposalState.proposal, snapshot2.state),
+    prospectiveTerminal(proposalState.proposal)
+  );
+}
+function collectGeneErasureClosure(snapshot2, geneId, semanticKey2, excludedProposalId) {
+  const terminals = [];
+  const terminalHashes = /* @__PURE__ */ new Set();
+  for (const state of snapshot2.state.genotype.proposals.values()) {
+    if (state.proposal.proposal_id === excludedProposalId) continue;
+    if (!state.decision_event_id) continue;
+    const decisionEvent = snapshot2.events.find(
+      ({ event_id }) => event_id === state.decision_event_id
+    );
+    if (!decisionEvent) throw new Error(`DECISION_EVENT_NOT_FOUND:${state.decision_event_id}`);
+    const binding = decisionEvent.decision_binding;
+    const identity = proposalStateGeneIdentity(state.proposal, binding);
+    if (identity.gene_id !== geneId || identity.semantic_key !== semanticKey2) continue;
+    if (!binding) {
+      throw new Error(`ERASURE_DECISION_BINDING_MISSING:${state.decision_event_id}`);
+    }
+    if (binding.gene_id === void 0 || binding.semantic_key === void 0) {
+      throw new Error(`ERASURE_DECISION_BINDING_TARGET_MISSING:${state.decision_event_id}`);
+    }
+    if (binding.proposal_id !== state.proposal.proposal_id || binding.proposal_hash !== state.proposal.proposal_hash || binding.action !== state.proposal.action || binding.decision_event_id !== decisionEvent.event_id || binding.gene_id !== geneId || binding.semantic_key !== semanticKey2 || binding.outcome !== state.status) {
+      throw new Error(`ERASURE_DECISION_BINDING_TARGET_MISMATCH:${state.decision_event_id}`);
+    }
+    const proposalEvent = requiredProposalEvent(snapshot2.events, state);
+    terminals.push({
+      proposal_id: state.proposal.proposal_id,
+      proposal_hash: state.proposal.proposal_hash,
+      action: state.proposal.action,
+      outcome: binding.outcome,
+      decision_event_id: decisionEvent.event_id,
+      decision_payload_hash: decisionEvent.payload_hash,
+      proposal_event_id: proposalEvent.event_id,
+      proposal_payload_hash: proposalEvent.payload_hash,
+      gene_id: geneId
+    });
+    terminalHashes.add(proposalEvent.payload_hash);
+    terminalHashes.add(decisionEvent.payload_hash);
+  }
+  terminals.sort((left, right) => left.decision_event_id.localeCompare(right.decision_event_id));
+  const target = snapshot2.state.genotype.genes.get(geneId);
+  const directHashes = [...new Set(target?.lineage.payload_hashes ?? [])].filter((hash2) => !terminalHashes.has(hash2)).sort();
+  if (directHashes.length > MAX_ARRAY_ITEMS) {
+    throw new Error(`ERASURE_LINEAGE_BOUNDS:${directHashes.length}`);
+  }
+  if (terminals.length > MAX_ARRAY_ITEMS) {
+    throw new Error(`ERASABILITY_BUDGET_EXCEEDED:${geneId}:${terminals.length}`);
+  }
+  return {
+    direct_payload_hashes: directHashes,
+    decision_terminals: terminals
+  };
+}
+function assertErasabilityBudget(identity, closure, shape, prospective) {
+  const count = closure.decision_terminals.length + (prospective ? 1 : 0);
+  if (count > MAX_ARRAY_ITEMS) {
+    throw new Error(`ERASABILITY_BUDGET_EXCEEDED:${identity.gene_id}:${count}`);
+  }
+  const preview = {
+    proposal_id: "00000000-0000-4000-8000-000000000000",
+    proposal_hash: "f".repeat(64),
+    gene_id: identity.gene_id,
+    semantic_key: identity.semantic_key,
+    erased_payload_hashes: closure.direct_payload_hashes,
+    authority: {
+      type: "project_policy",
+      actor_ref: "x".repeat(256),
+      confirmation_ref: "x".repeat(256)
+    },
+    tombstone: {
+      prior_kind: shape.kind,
+      prior_scope: cloneScope2(shape.scope),
+      superseded_gene_ids: [...shape.parent_gene_ids],
+      decision_terminals: [
+        ...closure.decision_terminals,
+        ...prospective ? [prospective] : []
+      ]
+    }
+  };
+  try {
+    assertPayloadBounds(preview, {
+      label: "erasure tombstone",
+      max_bytes: MAX_EVENT_PAYLOAD_BYTES,
+      max_items: MAX_ARRAY_ITEMS
+    });
+  } catch (error2) {
+    throw new Error(`ERASABILITY_PAYLOAD_BUDGET_EXCEEDED:${identity.gene_id}`, {
+      cause: error2
+    });
+  }
+}
+function proposalInputGeneIdentity(input) {
+  if (input.action === "introduce" || input.action === "supersede") {
+    if (!input.candidate_gene) throw new Error(`PROPOSAL_STRUCTURE_INVALID:${input.action}`);
+    return {
+      gene_id: input.candidate_gene.gene_id,
+      semantic_key: input.candidate_gene.semantic_key
+    };
+  }
+  if (!input.target_gene_id) throw new Error(`PROPOSAL_STRUCTURE_INVALID:${input.action}`);
+  return { gene_id: input.target_gene_id, semantic_key: input.semantic_key };
+}
+function proposalStateGeneIdentity(proposal, binding) {
+  if ((proposal.action === "introduce" || proposal.action === "supersede") && proposal.candidate_gene === null) {
+    if (binding?.gene_id !== void 0 && binding.semantic_key !== void 0) {
+      return { gene_id: binding.gene_id, semantic_key: binding.semantic_key };
+    }
+    return { gene_id: "", semantic_key: proposal.semantic_key };
+  }
+  return proposalGeneIdentity(proposal);
+}
+function proposalGeneIdentity(proposal) {
+  if (proposal.action === "introduce" || proposal.action === "supersede") {
+    if (!proposal.candidate_gene) {
+      throw new Error(`PROPOSAL_CANDIDATE_MISSING:${proposal.proposal_id}`);
+    }
+    return {
+      gene_id: proposal.candidate_gene.gene_id,
+      semantic_key: proposal.candidate_gene.semantic_key
+    };
+  }
+  if (!proposal.target_gene_id) {
+    throw new Error(`PROPOSAL_TARGET_MISSING:${proposal.proposal_id}`);
+  }
+  return { gene_id: proposal.target_gene_id, semantic_key: proposal.semantic_key };
+}
+function geneShapeForProposal(input, state) {
+  const identity = proposalInputGeneIdentity(input);
+  const target = state.genotype.genes.get(identity.gene_id);
+  if (target) {
+    return {
+      kind: target.kind,
+      scope: target.scope,
+      parent_gene_ids: [...target.lineage.parent_gene_ids]
+    };
+  }
+  if (input.candidate_gene) {
+    return {
+      kind: input.candidate_gene.kind,
+      scope: input.candidate_gene.scope,
+      parent_gene_ids: input.action === "supersede" && input.target_gene_id ? [input.target_gene_id] : []
+    };
+  }
+  throw new Error(`GENE_NOT_FOUND:${identity.gene_id}`);
+}
+function geneShapeForStoredProposal(proposal, state) {
+  const identity = proposalGeneIdentity(proposal);
+  const target = state.genotype.genes.get(identity.gene_id);
+  if (target) {
+    return {
+      kind: target.kind,
+      scope: target.scope,
+      parent_gene_ids: [...target.lineage.parent_gene_ids]
+    };
+  }
+  if (proposal.candidate_gene) {
+    return {
+      kind: proposal.candidate_gene.kind,
+      scope: proposal.candidate_gene.scope,
+      parent_gene_ids: proposal.action === "supersede" && proposal.target_gene_id ? [proposal.target_gene_id] : []
+    };
+  }
+  throw new Error(`GENE_NOT_FOUND:${identity.gene_id}`);
+}
+function prospectiveTerminal(proposal) {
+  const proposalId = "proposal_id" in proposal ? proposal.proposal_id : "00000000-0000-4000-8000-000000000000";
+  const proposalHash = "proposal_hash" in proposal ? proposal.proposal_hash : "a".repeat(64);
+  return {
+    proposal_id: proposalId,
+    proposal_hash: proposalHash,
+    action: proposal.action,
+    outcome: "rejected",
+    decision_event_id: "00000000-0000-4000-8000-000000000001",
+    decision_payload_hash: "b".repeat(64),
+    proposal_event_id: "00000000-0000-4000-8000-000000000002",
+    proposal_payload_hash: "c".repeat(64),
+    gene_id: "00000000-0000-4000-8000-000000000003"
+  };
+}
+function affectedGeneIds(proposal, decision) {
+  if (decision === "reject") return [];
+  if (decision === "accept") return proposal.candidate_gene ? [proposal.candidate_gene.gene_id] : [];
+  if (decision === "supersede") {
+    return [
+      ...proposal.target_gene_id ? [proposal.target_gene_id] : [],
+      ...proposal.candidate_gene ? [proposal.candidate_gene.gene_id] : []
+    ];
+  }
+  return proposal.target_gene_id ? [proposal.target_gene_id] : [];
+}
+function cloneScope2(scope) {
+  return { paths: [...scope.paths], modules: [...scope.modules] };
+}
+function requiredCreatedProposal(proposal) {
+  if (!proposal) throw new Error("PROPOSAL_NOT_CREATED");
+  return proposal;
+}
+function requiredAction2(value) {
+  if (!["introduce", "supersede", "revoke", "erase"].includes(value)) {
+    throw new Error(`PROPOSAL_ACTION_INVALID:${String(value)}`);
+  }
+  return value;
+}
+function requiredSemanticKey(value) {
+  const key = boundedString(value, MAX_SEMANTIC_KEY_BYTES, "SEMANTIC_KEY_INVALID");
+  if (!SEMANTIC_KEY_PATTERN.test(key)) throw new Error(`SEMANTIC_KEY_INVALID:${key}`);
+  return key;
+}
+function validateStringArray(value, code) {
+  if (!Array.isArray(value)) throw new Error(code);
+  if (value.length > MAX_ARRAY_ITEMS) {
+    throw new Error(`${code}:exceeds ${MAX_ARRAY_ITEMS} array items`);
+  }
+  return value.map((item) => boundedString(item, 512, code));
+}
+function boundedString(value, maxBytes, code) {
+  if (typeof value !== "string" || value.length === 0) throw new Error(code);
+  if (Buffer.byteLength(value, "utf8") > maxBytes) throw new Error(code);
+  return value;
+}
+function requiredUuid(value, code) {
+  const text = boundedString(value, 64, code);
+  assertUuid(text, code);
+  return text;
+}
+function assertUuid(value, code) {
+  if (!UUID_PATTERN2.test(value)) throw new Error(`${code}:${value}`);
+}
+function requiredHash4(value, code) {
+  const text = boundedString(value, 64, code);
+  if (!HASH_PATTERN6.test(text)) throw new Error(code);
+  return text;
+}
+function assertPlainRecord(value, code) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
+    throw new Error(code);
+  }
+}
+function assertOnlyKeys2(value, allowed, code) {
+  const allowedKeys = new Set(allowed);
+  if (Object.keys(value).some((key) => !allowedKeys.has(key))) throw new Error(code);
+}
+
+// src/tools/kernelToolCommon.ts
+import { resolve as resolve7 } from "node:path";
+var HASH_PATTERN7 = /^[0-9a-f]{64}$/;
+var UUID_PATTERN3 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+async function initializedLedger(projectRoot2, deps) {
+  const marker = await readProjectMarker(projectRoot2);
+  if (!marker) throw new Error("PROJECT_NOT_INITIALIZED");
+  return {
+    project_id: marker.project_id,
+    ledger: new LedgerStore({
+      project_storage_root: projectStorageRoot(requiredDataRoot(deps), marker.project_id),
+      project_id: marker.project_id
+    })
+  };
+}
+function requiredDataRoot(deps) {
+  if (typeof deps.data_root !== "string" || deps.data_root.length === 0) {
+    throw new Error("CODEDNA_DATA_ROOT_INVALID");
+  }
+  return resolve7(deps.data_root);
+}
+function strictRecord(value, allowedKeys, requiredKeys, code) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(code);
+  const record3 = value;
+  const keys = Object.keys(record3);
+  if (keys.some((key) => !allowedKeys.includes(key))) throw new Error(`${code}:UNKNOWN_FIELD`);
+  const missing = requiredKeys.find((key) => !(key in record3));
+  if (missing) throw new Error(`${code}:MISSING_${missing.toUpperCase()}`);
+  return record3;
+}
+function nonemptyString(value, code, maxBytes = 512) {
+  if (typeof value !== "string" || value.length === 0 || Buffer.byteLength(value, "utf8") > maxBytes || /[\0]/.test(value)) {
+    throw new Error(code);
+  }
+  return value;
+}
+function nullableString3(value, code, maxBytes = 512) {
+  return value === null ? null : nonemptyString(value, code, maxBytes);
+}
+function hashString(value, code) {
+  const hash2 = nonemptyString(value, code, 64);
+  if (!HASH_PATTERN7.test(hash2)) throw new Error(code);
+  return hash2;
+}
+function uuidString(value, code) {
+  const id = nonemptyString(value, code, 64);
+  if (!UUID_PATTERN3.test(id)) throw new Error(code);
+  return id;
+}
+function stringArray3(value, code) {
+  if (!Array.isArray(value) || value.length > 64) throw new Error(code);
+  return value.map((item) => nonemptyString(item, code));
+}
+function authority(value) {
+  const record3 = strictRecord(
+    value,
+    ["type", "actor_ref", "confirmation_ref"],
+    ["type", "actor_ref", "confirmation_ref"],
+    "AUTHORITY_INVALID"
+  );
+  const type = nonemptyString(record3.type, "AUTHORITY_TYPE_INVALID");
+  if (type !== "explicit_user" && type !== "project_policy") {
+    throw new Error("AUTHORITY_TYPE_INVALID");
+  }
+  return {
+    type,
+    actor_ref: nonemptyString(record3.actor_ref, "AUTHORITY_ACTOR_INVALID"),
+    confirmation_ref: nonemptyString(record3.confirmation_ref, "AUTHORITY_CONFIRMATION_INVALID")
+  };
+}
+function relationships(value) {
+  if (!Array.isArray(value) || value.length > 64) throw new Error("RELATIONSHIPS_INVALID");
+  return value.map((item) => {
+    const record3 = strictRecord(
+      item,
+      ["gene_id", "type"],
+      ["gene_id", "type"],
+      "RELATIONSHIP_INVALID"
+    );
+    const type = nonemptyString(record3.type, "RELATIONSHIP_TYPE_INVALID");
+    if (!["extends", "compatible_with", "conflicts_with", "supersedes"].includes(type)) {
+      throw new Error("RELATIONSHIP_TYPE_INVALID");
+    }
+    return {
+      gene_id: uuidString(record3.gene_id, "RELATIONSHIP_GENE_ID_INVALID"),
+      type
+    };
+  });
+}
+function geneDraft(value) {
+  const record3 = strictRecord(value, [
+    "gene_id",
+    "semantic_key",
+    "kind",
+    "statement",
+    "scope",
+    "expression_predicates",
+    "regulates",
+    "relationships",
+    "evidence_refs",
+    "git_anchor"
+  ], [
+    "gene_id",
+    "semantic_key",
+    "kind",
+    "statement",
+    "scope",
+    "expression_predicates",
+    "regulates",
+    "relationships",
+    "evidence_refs",
+    "git_anchor"
+  ], "CANDIDATE_GENE_INVALID");
+  const kind = nonemptyString(record3.kind, "GENE_KIND_INVALID");
+  if (!["hard_constraint", "contract", "decision", "invariant", "preference"].includes(kind)) {
+    throw new Error("GENE_KIND_INVALID");
+  }
+  const scope = strictRecord(
+    record3.scope,
+    ["paths", "modules"],
+    ["paths", "modules"],
+    "GENE_SCOPE_INVALID"
+  );
+  const predicates = strictRecord(
+    record3.expression_predicates,
+    ["task_kinds", "operations"],
+    ["task_kinds", "operations"],
+    "GENE_PREDICATES_INVALID"
+  );
+  return {
+    gene_id: uuidString(record3.gene_id, "GENE_ID_INVALID"),
+    semantic_key: nonemptyString(record3.semantic_key, "SEMANTIC_KEY_INVALID", 128),
+    kind,
+    statement: nonemptyString(record3.statement, "GENE_STATEMENT_INVALID", 512),
+    scope: {
+      paths: stringArray3(scope.paths, "GENE_SCOPE_PATHS_INVALID"),
+      modules: stringArray3(scope.modules, "GENE_SCOPE_MODULES_INVALID")
+    },
+    expression_predicates: {
+      task_kinds: stringArray3(predicates.task_kinds, "GENE_TASK_KINDS_INVALID"),
+      operations: stringArray3(predicates.operations, "GENE_OPERATIONS_INVALID")
+    },
+    regulates: stringArray3(record3.regulates, "GENE_REGULATES_INVALID"),
+    relationships: relationships(record3.relationships),
+    evidence_refs: stringArray3(record3.evidence_refs, "GENE_EVIDENCE_REFS_INVALID"),
+    git_anchor: nullableString3(record3.git_anchor, "GENE_GIT_ANCHOR_INVALID")
+  };
+}
+function taskContext(value) {
+  const record3 = strictRecord(value, [
+    "task_kind",
+    "operations",
+    "paths",
+    "modules",
+    "regulates"
+  ], [
+    "task_kind",
+    "operations",
+    "paths",
+    "modules",
+    "regulates"
+  ], "TASK_CONTEXT_INVALID");
+  return {
+    task_kind: nonemptyString(record3.task_kind, "TASK_KIND_INVALID"),
+    operations: stringArray3(record3.operations, "TASK_OPERATIONS_INVALID"),
+    paths: stringArray3(record3.paths, "TASK_PATHS_INVALID"),
+    modules: stringArray3(record3.modules, "TASK_MODULES_INVALID"),
+    regulates: stringArray3(record3.regulates, "TASK_REGULATES_INVALID")
+  };
+}
+function evidenceRefs(value) {
+  if (!Array.isArray(value) || value.length > 64) throw new Error("HOST_EVIDENCE_INVALID");
+  return value.map((item) => {
+    const record3 = strictRecord(item, [
+      "evidence_id",
+      "kind",
+      "summary",
+      "paths",
+      "sha256",
+      "git_anchor"
+    ], [
+      "evidence_id",
+      "kind",
+      "summary",
+      "paths",
+      "sha256",
+      "git_anchor"
+    ], "HOST_EVIDENCE_INVALID");
+    const kind = nonemptyString(record3.kind, "HOST_EVIDENCE_KIND_INVALID");
+    if (!["project_scan", "git", "test", "build", "ui", "performance", "host", "legacy"].includes(kind)) {
+      throw new Error("HOST_EVIDENCE_KIND_INVALID");
+    }
+    return {
+      evidence_id: nonemptyString(record3.evidence_id, "HOST_EVIDENCE_ID_INVALID"),
+      kind,
+      summary: nonemptyString(record3.summary, "HOST_EVIDENCE_SUMMARY_INVALID"),
+      paths: stringArray3(record3.paths, "HOST_EVIDENCE_PATHS_INVALID"),
+      sha256: record3.sha256 === null ? null : hashString(record3.sha256, "HOST_EVIDENCE_HASH_INVALID"),
+      git_anchor: nullableString3(record3.git_anchor, "HOST_EVIDENCE_GIT_ANCHOR_INVALID")
+    };
+  });
+}
+
+// src/tools/decideMutation.ts
+async function decideMutation(value, deps) {
+  const input = strictRecord(value, [
+    "project_root",
+    "proposal_id",
+    "proposal_hash",
+    "expected_head",
+    "decision",
+    "authority"
+  ], [
+    "project_root",
+    "proposal_id",
+    "proposal_hash",
+    "expected_head",
+    "decision",
+    "authority"
+  ], "DECIDE_INPUT_INVALID");
+  const decision = nonemptyString(input.decision, "DECISION_INVALID");
+  if (!["accept", "reject", "supersede", "revoke", "erase"].includes(decision)) {
+    throw new Error("DECISION_INVALID");
+  }
+  const projectRoot2 = nonemptyString(input.project_root, "PROJECT_ROOT_INVALID", 4096);
+  const exactDecision = {
+    proposal_id: uuidString(input.proposal_id, "PROPOSAL_ID_INVALID"),
+    proposal_hash: hashString(input.proposal_hash, "PROPOSAL_HASH_INVALID"),
+    expected_head: hashString(input.expected_head, "EXPECTED_HEAD_INVALID"),
+    decision,
+    authority: authority(input.authority)
+  };
+  const initialized = await initializedLedger(
+    projectRoot2,
+    deps
+  );
+  return new MutationService({
+    ledger: initialized.ledger,
+    project_id: initialized.project_id
+  }).decide(exactDecision);
+}
+
+// src/kernel/gitLineage.ts
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+var execFileAsync = promisify(execFile);
+var GIT_OBJECT_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+var MAX_REF_BYTES = 256;
+var GitLineage = class {
+  constructor(run_git = runGit) {
+    this.run_git = run_git;
+  }
+  run_git;
+  async resolveHead(projectRoot2) {
+    const root = requiredProjectRoot(projectRoot2);
+    try {
+      const result2 = await this.run_git(root, ["rev-parse", "--verify", "HEAD"]);
+      const head = result2.stdout.trim().toLowerCase();
+      if (!GIT_OBJECT_PATTERN.test(head)) throw new Error("GIT_HEAD_INVALID");
+      return head;
+    } catch (error2) {
+      if (isNoRepository(error2)) return null;
+      throw new Error("GIT_HEAD_UNAVAILABLE", { cause: error2 });
+    }
+  }
+  async isAncestor(projectRoot2, anchor, head) {
+    const root = requiredProjectRoot(projectRoot2);
+    const safeAnchor = requiredRef(anchor, "GIT_ANCHOR_INVALID");
+    const safeHead = requiredRef(head, "GIT_HEAD_INVALID");
+    try {
+      await this.run_git(root, ["merge-base", "--is-ancestor", safeAnchor, safeHead]);
+      return true;
+    } catch (error2) {
+      if (exitCode(error2) === 1) return false;
+      throw new Error("GIT_ANCESTRY_UNAVAILABLE", { cause: error2 });
+    }
+  }
+};
+async function runGit(cwd, args) {
+  const result2 = await execFileAsync("git", [...args], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, LANG: "C", LC_ALL: "C" },
+    maxBuffer: 64 * 1024,
+    timeout: 2e3,
+    windowsHide: true
+  });
+  return { stdout: result2.stdout, stderr: result2.stderr };
+}
+function requiredProjectRoot(value) {
+  if (typeof value !== "string" || value.length === 0) throw new Error("PROJECT_ROOT_INVALID");
+  return value;
+}
+function requiredRef(value, code) {
+  if (typeof value !== "string" || value.length === 0 || Buffer.byteLength(value, "utf8") > MAX_REF_BYTES || /[\0\r\n]/.test(value)) {
+    throw new Error(code);
+  }
+  return value;
+}
+function isNoRepository(error2) {
+  if (exitCode(error2) !== 128) return false;
+  const stderr = errorText(error2, "stderr").toLowerCase();
+  return stderr.includes("not a git repository") || stderr.includes("unknown revision") || stderr.includes("needed a single revision") || stderr.includes("ambiguous argument 'head'");
+}
+function exitCode(error2) {
+  if (!error2 || typeof error2 !== "object" || !("code" in error2)) return null;
+  return typeof error2.code === "number" ? error2.code : null;
+}
+function errorText(error2, field) {
+  if (!error2 || typeof error2 !== "object" || !(field in error2)) return "";
+  const value = error2[field];
+  return typeof value === "string" ? value : "";
+}
+
+// src/kernel/expression.ts
+var MAX_EXPRESSION_BYTES = 6144;
+var MAX_SELECTED_PAYLOADS = 12;
+var MAX_CONTEXT_ITEMS = 64;
+var MAX_CONTEXT_TEXT_BYTES = 256;
+var SEMANTIC_KEY_PATTERN2 = /^[a-z0-9][a-z0-9._-]*$/;
+var HASH_PATTERN8 = /^[0-9a-f]{64}$/;
+var KIND_PRIORITY = {
+  hard_constraint: 0,
+  contract: 1,
+  invariant: 2,
+  decision: 3,
+  preference: 4
+};
+var ExpressionEngine = class {
+  data_root;
+  git_lineage;
+  constructor(options) {
+    if (typeof options.data_root !== "string" || options.data_root.length === 0) {
+      throw new Error("EXPRESSION_DATA_ROOT_INVALID");
+    }
+    this.data_root = options.data_root;
+    this.git_lineage = options.git_lineage ?? new GitLineage();
+  }
+  async express(rawInput) {
+    const input = validateInput(rawInput);
+    let marker;
+    try {
+      marker = await readProjectMarker(input.project_root);
+    } catch {
+      return degraded(null, null, "project_marker_unreadable");
+    }
+    if (!marker) return needsObservation();
+    const storageRoot = projectStorageRoot(this.data_root, marker.project_id);
+    const ledger = new LedgerStore({
+      project_storage_root: storageRoot,
+      project_id: marker.project_id
+    });
+    let head;
+    try {
+      head = await ledger.readHead();
+    } catch {
+      return degraded(marker.project_id, null, "ledger_head_unreadable");
+    }
+    if (!head) return needsObservation(marker.project_id);
+    let indexResult;
+    try {
+      indexResult = await readExpressionIndex(
+        { project_storage_root: storageRoot },
+        head.event_hash
+      );
+    } catch {
+      return degraded(marker.project_id, head.event_hash, "expression_index_unreadable");
+    }
+    if (indexResult.status !== "ok" || !indexResult.index) {
+      return degraded(
+        marker.project_id,
+        head.event_hash,
+        `expression_index_${indexResult.status}`
+      );
+    }
+    if (indexResult.index.project_id !== marker.project_id) {
+      return degraded(marker.project_id, head.event_hash, "expression_index_project_mismatch");
+    }
+    if (!validIndexIdentifiers(indexResult.index.genes)) {
+      return degraded(marker.project_id, head.event_hash, "expression_index_invalid");
+    }
+    let realGitHead;
+    try {
+      realGitHead = await this.git_lineage.resolveHead(input.project_root);
+    } catch {
+      return degraded(marker.project_id, head.event_hash, "git_lineage_unavailable");
+    }
+    if (input.git_head !== null && input.git_head !== realGitHead) {
+      return degraded(marker.project_id, head.event_hash, "git_head_mismatch");
+    }
+    const diagnostics = [];
+    if (realGitHead === null) diagnostics.push("lineage_degraded");
+    const contextMatches = indexResult.index.genes.filter((record3) => record3.status === "active").map((record3) => matchStructuredContext(record3, input.task_context)).filter((value) => value !== null);
+    const applicable = [];
+    const ancestryByAnchor = /* @__PURE__ */ new Map();
+    for (const matched of contextMatches) {
+      if (matched.record.git_anchor === null) {
+        applicable.push({ ...matched, reasons: [...matched.reasons, "project_lineage"] });
+        continue;
+      }
+      if (realGitHead === null) continue;
+      let isAncestor = ancestryByAnchor.get(matched.record.git_anchor);
+      if (isAncestor === void 0) {
+        try {
+          isAncestor = await this.git_lineage.isAncestor(
+            input.project_root,
+            matched.record.git_anchor,
+            realGitHead
+          );
+        } catch {
+          return degraded(marker.project_id, head.event_hash, "git_lineage_unavailable");
+        }
+        ancestryByAnchor.set(matched.record.git_anchor, isAncestor);
+      }
+      if (isAncestor) {
+        applicable.push({ ...matched, reasons: [...matched.reasons, "git_ancestor"] });
+      }
+    }
+    if (applicable.length === 0) {
+      return result("pass_through", null, marker.project_id, head.event_hash, [], [], diagnostics);
+    }
+    applicable.sort((left, right) => compareGenes(left.record, right.record));
+    const conflicts = structuralConflicts(applicable.map(({ record: record3 }) => record3));
+    if (conflicts.length > 0) {
+      return boundedConflictResult(
+        marker.project_id,
+        head.event_hash,
+        "structural_conflict",
+        conflicts,
+        diagnostics
+      );
+    }
+    const hardConstraints = applicable.map(({ record: record3 }) => record3).filter(({ kind }) => kind === "hard_constraint");
+    if (hardConstraints.length > MAX_SELECTED_PAYLOADS) {
+      return hardConstraintOverflow(marker.project_id, head.event_hash, hardConstraints, diagnostics);
+    }
+    const groups = coalescedGroups(applicable);
+    const expressed = [];
+    let loadedPayloads = 0;
+    for (const group of groups) {
+      if (loadedPayloads + group.length > MAX_SELECTED_PAYLOADS) {
+        appendUnique2(diagnostics, "expression_truncated");
+        break;
+      }
+      const loaded = [];
+      try {
+        for (const matched of group) {
+          const envelope = await ledger.readPayload(matched.record.payload_hash);
+          loaded.push({
+            gene: selectedGene(envelope.value, matched.record),
+            matched
+          });
+          loadedPayloads += 1;
+        }
+      } catch {
+        return degraded(marker.project_id, head.event_hash, "expression_payload_invalid");
+      }
+      const projected = projectGene(loaded);
+      const tentative = result(
+        "expressed",
+        null,
+        marker.project_id,
+        head.event_hash,
+        [...expressed, projected],
+        [],
+        diagnostics
+      );
+      if (serializedBytes(tentative) > MAX_EXPRESSION_BYTES) {
+        if (projected.kind === "hard_constraint") {
+          return hardConstraintOverflow(
+            marker.project_id,
+            head.event_hash,
+            hardConstraints,
+            diagnostics
+          );
+        }
+        appendUnique2(diagnostics, "expression_truncated");
+        break;
+      }
+      expressed.push(projected);
+    }
+    return boundedExpressionResult(
+      expressed.length > 0 ? "expressed" : "pass_through",
+      marker.project_id,
+      head.event_hash,
+      expressed,
+      diagnostics,
+      hardConstraints
+    );
+  }
+};
+function matchStructuredContext(record3, context) {
+  const reasons = ["status_active"];
+  if (record3.scope.paths.length > 0) {
+    if (!context.paths.some((path) => record3.scope.paths.some((pattern) => matchesPath(path, pattern)))) {
+      return null;
+    }
+    reasons.push("path_match");
+  }
+  if (record3.scope.modules.length > 0) {
+    if (!intersects(record3.scope.modules, context.modules)) return null;
+    reasons.push("module_match");
+  }
+  if (record3.expression_predicates.task_kinds.length > 0) {
+    if (!record3.expression_predicates.task_kinds.includes(context.task_kind)) return null;
+    reasons.push("task_kind_match");
+  }
+  if (record3.expression_predicates.operations.length > 0) {
+    if (!intersects(record3.expression_predicates.operations, context.operations)) return null;
+    reasons.push("operation_match");
+  }
+  if (record3.regulates.length > 0) {
+    if (!intersects(record3.regulates, context.regulates)) return null;
+    reasons.push("regulates_match");
+  }
+  return { record: record3, reasons };
+}
+function structuralConflicts(records) {
+  const bySemanticKey = /* @__PURE__ */ new Map();
+  for (const record3 of records) {
+    const values = bySemanticKey.get(record3.semantic_key) ?? [];
+    values.push(record3);
+    bySemanticKey.set(record3.semantic_key, values);
+  }
+  const conflicts = [];
+  for (const [semanticKey2, values] of [...bySemanticKey].sort(([left], [right]) => compareText2(left, right))) {
+    const distinctHashes = new Set(values.map(({ constraint_hash }) => constraint_hash));
+    if (distinctHashes.size < 2 || allDifferentConstraintsRelated(values)) continue;
+    const ids = values.map(({ gene_id }) => gene_id).sort(compareText2);
+    conflicts.push({
+      semantic_key: semanticKey2,
+      gene_ids: ids.slice(0, MAX_SELECTED_PAYLOADS),
+      total: ids.length,
+      ids_sha256: sha256Canonical(ids)
+    });
+  }
+  return conflicts;
+}
+function allDifferentConstraintsRelated(records) {
+  for (let left = 0; left < records.length; left += 1) {
+    for (let right = left + 1; right < records.length; right += 1) {
+      if (records[left].kind !== records[right].kind) continue;
+      if (records[left].constraint_hash === records[right].constraint_hash) continue;
+      if (!hasAcceptedRelationship(records[left], records[right])) return false;
+    }
+  }
+  return true;
+}
+function hasAcceptedRelationship(left, right) {
+  return relationshipAllows(left.relationships, right.gene_id) || relationshipAllows(right.relationships, left.gene_id);
+}
+function relationshipAllows(relationships2, geneId) {
+  return relationships2.some((relationship) => relationship.gene_id === geneId && (relationship.type === "compatible_with" || relationship.type === "supersedes"));
+}
+function coalescedGroups(records) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const matched of records) {
+    const key = `${matched.record.semantic_key}\0${matched.record.constraint_hash}`;
+    const group = groups.get(key) ?? [];
+    group.push(matched);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => [...group].sort((left, right) => compareGenes(left.record, right.record)));
+}
+function projectGene(loaded) {
+  const primary = loaded[0];
+  const coalesced = loaded.length > 1;
+  return {
+    gene_id: primary.gene.gene_id,
+    semantic_key: primary.gene.semantic_key,
+    kind: primary.gene.kind,
+    statement: primary.gene.statement,
+    match_reasons: uniqueSorted(loaded.flatMap(({ matched }) => matched.reasons)),
+    authority: { ...primary.gene.authority },
+    lineage: {
+      parent_gene_ids: uniqueSorted(loaded.flatMap(({ gene }) => gene.lineage.parent_gene_ids)),
+      relationships: uniqueRelationships(loaded.flatMap(({ gene }) => gene.lineage.relationships)),
+      payload_hashes: uniqueSorted(loaded.flatMap(({ gene }) => gene.lineage.payload_hashes))
+    },
+    evidence_refs: uniqueSorted(loaded.flatMap(({ gene }) => gene.evidence_refs)),
+    git_anchor: primary.gene.git_anchor,
+    conflict_state: coalesced ? "coalesced" : "clear"
+  };
+}
+function selectedGene(value, index) {
+  const payload = record2(value, "payload");
+  const raw = record2(payload.gene ?? payload, "gene");
+  const scope = parseScope(raw.scope);
+  const predicates = record2(raw.expression_predicates, "expression predicates");
+  const expressionPredicates = {
+    task_kinds: stringArray4(predicates.task_kinds, "task kinds"),
+    operations: stringArray4(predicates.operations, "operations")
+  };
+  const lineage = record2(raw.lineage, "lineage");
+  const relationships2 = relationshipArray(lineage.relationships);
+  const authority2 = parseAuthority2(raw.authority);
+  const kind = requiredKind(raw.kind);
+  const status = requiredString4(raw.status, "status");
+  const gitAnchor = nullableString4(raw.git_anchor, "git anchor");
+  const gene = {
+    gene_id: requiredString4(raw.gene_id, "gene_id"),
+    semantic_key: requiredString4(raw.semantic_key, "semantic_key"),
+    kind,
+    statement: requiredString4(raw.statement, "statement"),
+    scope,
+    expression_predicates: expressionPredicates,
+    regulates: stringArray4(raw.regulates, "regulates"),
+    authority: authority2,
+    status,
+    lineage: {
+      parent_gene_ids: stringArray4(lineage.parent_gene_ids, "parent gene ids"),
+      relationships: relationships2,
+      payload_hashes: uniqueSorted([
+        ...stringArray4(lineage.payload_hashes, "lineage payload hashes"),
+        index.payload_hash
+      ])
+    },
+    evidence_refs: stringArray4(raw.evidence_refs, "evidence refs"),
+    git_anchor: gitAnchor,
+    created_event_id: requiredString4(raw.created_event_id, "created event id")
+  };
+  const constraintHash = sha256Canonical({
+    kind: gene.kind,
+    statement: gene.statement,
+    scope: gene.scope,
+    expression_predicates: gene.expression_predicates,
+    regulates: gene.regulates
+  });
+  if (gene.gene_id !== index.gene_id || gene.semantic_key !== index.semantic_key || gene.kind !== index.kind || gene.status !== index.status || gene.git_anchor !== index.git_anchor || constraintHash !== index.constraint_hash || sha256Canonical(gene.scope) !== sha256Canonical(index.scope) || sha256Canonical(gene.expression_predicates) !== sha256Canonical(index.expression_predicates) || sha256Canonical(gene.regulates) !== sha256Canonical(index.regulates) || sha256Canonical(gene.lineage.relationships) !== sha256Canonical(index.relationships)) {
+    throw new Error("EXPRESSION_PAYLOAD_INDEX_MISMATCH");
+  }
+  return gene;
+}
+function hardConstraintOverflow(projectId, head, records, diagnostics) {
+  const ids = records.map(({ gene_id }) => gene_id).sort(compareText2);
+  return boundedConflictResult(projectId, head, "hard_constraint_overflow", [{
+    semantic_key: "hard_constraint",
+    gene_ids: ids.slice(0, MAX_SELECTED_PAYLOADS),
+    total: ids.length,
+    ids_sha256: sha256Canonical(ids)
+  }], diagnostics);
+}
+function boundedConflictResult(projectId, head, code, conflicts, inputDiagnostics) {
+  const diagnostics = [...inputDiagnostics];
+  const bounded = [];
+  for (const conflict of conflicts) {
+    const tentative = result("conflict", code, projectId, head, [], [...bounded, conflict], diagnostics);
+    if (serializedBytes(tentative) > MAX_EXPRESSION_BYTES) {
+      appendUnique2(diagnostics, "conflicts_truncated");
+      break;
+    }
+    bounded.push(conflict);
+  }
+  let output = result("conflict", code, projectId, head, [], bounded, diagnostics);
+  while (serializedBytes(output) > MAX_EXPRESSION_BYTES && bounded.length > 0) {
+    bounded.pop();
+    appendUnique2(diagnostics, "conflicts_truncated");
+    output = result("conflict", code, projectId, head, [], bounded, diagnostics);
+  }
+  return output;
+}
+function boundedExpressionResult(status, projectId, head, inputGenes, inputDiagnostics, hardConstraints) {
+  const genes = [...inputGenes];
+  const diagnostics = [...inputDiagnostics];
+  let output = result(status, null, projectId, head, genes, [], diagnostics);
+  while (serializedBytes(output) > MAX_EXPRESSION_BYTES) {
+    let removable = -1;
+    for (let index = genes.length - 1; index >= 0; index -= 1) {
+      if (genes[index].kind === "hard_constraint") continue;
+      removable = index;
+      break;
+    }
+    if (removable < 0) {
+      return hardConstraintOverflow(projectId, head, hardConstraints, diagnostics);
+    }
+    genes.splice(removable, 1);
+    appendUnique2(diagnostics, "expression_truncated");
+    output = result(
+      genes.length > 0 ? "expressed" : "pass_through",
+      null,
+      projectId,
+      head,
+      genes,
+      [],
+      diagnostics
+    );
+  }
+  return output;
+}
+function compareGenes(left, right) {
+  return KIND_PRIORITY[left.kind] - KIND_PRIORITY[right.kind] || scopeSpecificity(right.scope) - scopeSpecificity(left.scope) || compareText2(left.semantic_key, right.semantic_key) || compareText2(left.gene_id, right.gene_id);
+}
+function scopeSpecificity(scope) {
+  return [...scope.paths, ...scope.modules].reduce((total, value) => total + value.replaceAll("*", "").length + 1, 0);
+}
+function matchesPath(path, pattern) {
+  const normalizedPath = normalizePath(path);
+  const normalizedPattern = normalizePath(pattern);
+  if (!normalizedPath || !normalizedPattern) return false;
+  if (normalizedPattern === "*" || normalizedPattern === "**") return true;
+  if (normalizedPattern.endsWith("/")) {
+    const prefix = normalizedPattern.slice(0, -1);
+    return normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`);
+  }
+  let source = "";
+  for (let index = 0; index < normalizedPattern.length; index += 1) {
+    const character = normalizedPattern[index];
+    if (character === "*" && normalizedPattern[index + 1] === "*") {
+      source += ".*";
+      index += 1;
+    } else if (character === "*") {
+      source += "[^/]*";
+    } else {
+      source += character.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^${source}$`, "i").test(normalizedPath);
 }
 function normalizePath(value) {
-  return value.trim().replace(/^["']|["']$/g, "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/[.,;:]$/g, "");
+  return value.trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/{2,}/g, "/");
 }
-function matchesPathPattern2(file, pattern) {
-  const normalizedFile = normalizePath(file);
-  const normalizedPattern = normalizePath(pattern);
-  if (!normalizedFile || !normalizedPattern) {
-    return false;
-  }
-  if (normalizedPattern === "**" || normalizedPattern === "*") {
-    return true;
-  }
-  if (normalizedPattern.endsWith("/")) {
-    const prefix = normalizedPattern.replace(/\/$/, "");
-    return normalizedFile === prefix || normalizedFile.startsWith(`${prefix}/`);
-  }
-  if (normalizedPattern.includes("*")) {
-    const escaped = normalizedPattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-    return new RegExp(`^${escaped}$`, "i").test(normalizedFile);
-  }
-  return normalizedFile === normalizedPattern || normalizedFile.endsWith(`/${normalizedPattern}`);
+function validateInput(input) {
+  if (!input || typeof input !== "object") throw new Error("EXPRESSION_INPUT_INVALID");
+  const projectRoot2 = requiredString4(input.project_root, "project root");
+  if (input.git_head !== null) boundedString2(input.git_head, "git head");
+  const context = record2(input.task_context, "task context");
+  return {
+    project_root: projectRoot2,
+    git_head: input.git_head,
+    task_context: {
+      task_kind: boundedString2(context.task_kind, "task kind"),
+      operations: contextArray(context.operations, "operations"),
+      paths: contextArray(context.paths, "paths"),
+      modules: contextArray(context.modules, "modules"),
+      regulates: contextArray(context.regulates, "regulates")
+    }
+  };
 }
-function forbiddenTouched(files, forbiddenPatterns) {
-  return files.filter((file) => forbiddenPatterns.some((pattern) => matchesPathPattern2(file, pattern)));
+function validIndexIdentifiers(records) {
+  return records.every((record3) => validIndexText(record3.gene_id) && SEMANTIC_KEY_PATTERN2.test(record3.semantic_key) && validIndexText(record3.semantic_key) && HASH_PATTERN8.test(record3.payload_hash) && HASH_PATTERN8.test(record3.constraint_hash) && (record3.git_anchor === null || validIndexText(record3.git_anchor)) && [...record3.scope.paths, ...record3.scope.modules].every(validIndexText) && [
+    ...record3.expression_predicates.task_kinds,
+    ...record3.expression_predicates.operations,
+    ...record3.regulates,
+    ...record3.relationships.map(({ gene_id }) => gene_id)
+  ].every(validIndexText));
 }
-function strictAllowedFilesFromText(text) {
-  const results = [];
-  const patterns = [
-    /\bonly\s+(?:modify|edit|change|touch)\s+([A-Za-z0-9_./\\-]+\.[A-Za-z0-9]+)/gi,
-    /\bonly\s+(?:modify|edit|change|touch)\s+([A-Za-z0-9_./\\-]+\/)/gi,
-    /\bdo not modify unrelated files\b/gi
-  ];
-  for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) {
-      if (match[1]) {
-        results.push(normalizePath(match[1]));
+function validIndexText(value) {
+  return value.length > 0 && Buffer.byteLength(value, "utf8") <= MAX_CONTEXT_TEXT_BYTES && !/[\0\r\n]/.test(value);
+}
+function result(status, code, projectId, head, genes, conflicts, diagnostics) {
+  return {
+    status,
+    code,
+    project_id: projectId,
+    ledger_head: head,
+    genes,
+    conflicts,
+    diagnostics: [...diagnostics]
+  };
+}
+function needsObservation(projectId = null) {
+  return result("needs_observation", "project_genome_missing", projectId, null, [], [], []);
+}
+function degraded(projectId, head, code) {
+  return result("degraded_pass_through", code, projectId, head, [], [], [code]);
+}
+function parseScope(value) {
+  const scope = record2(value, "scope");
+  return {
+    paths: stringArray4(scope.paths, "scope paths"),
+    modules: stringArray4(scope.modules, "scope modules")
+  };
+}
+function parseAuthority2(value) {
+  const authority2 = record2(value, "authority");
+  const type = requiredString4(authority2.type, "authority type");
+  if (type !== "explicit_user" && type !== "project_policy") {
+    throw new Error("EXPRESSION_AUTHORITY_INVALID");
+  }
+  return {
+    type,
+    actor_ref: requiredString4(authority2.actor_ref, "authority actor_ref"),
+    confirmation_ref: requiredString4(authority2.confirmation_ref, "authority confirmation_ref")
+  };
+}
+function relationshipArray(value) {
+  if (!Array.isArray(value) || value.length > MAX_CONTEXT_ITEMS) {
+    throw new Error("EXPRESSION_RELATIONSHIPS_INVALID");
+  }
+  return value.map((item) => {
+    const relationship = record2(item, "relationship");
+    const type = requiredString4(relationship.type, "relationship type");
+    if (!["extends", "compatible_with", "conflicts_with", "supersedes"].includes(type)) {
+      throw new Error("EXPRESSION_RELATIONSHIP_TYPE_INVALID");
+    }
+    return {
+      gene_id: requiredString4(relationship.gene_id, "relationship gene_id"),
+      type
+    };
+  });
+}
+function requiredKind(value) {
+  const kind = requiredString4(value, "kind");
+  if (!(kind in KIND_PRIORITY)) throw new Error("EXPRESSION_KIND_INVALID");
+  return kind;
+}
+function contextArray(value, label) {
+  const values = stringArray4(value, label);
+  for (const item of values) boundedString2(item, label);
+  return values;
+}
+function stringArray4(value, label) {
+  if (!Array.isArray(value) || value.length > MAX_CONTEXT_ITEMS) {
+    throw new Error(`EXPRESSION_${label.toUpperCase().replaceAll(" ", "_")}_INVALID`);
+  }
+  return value.map((item) => requiredString4(item, label));
+}
+function nullableString4(value, label) {
+  return value === null ? null : requiredString4(value, label);
+}
+function requiredString4(value, label) {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`EXPRESSION_${label.toUpperCase().replaceAll(" ", "_")}_INVALID`);
+  }
+  return value;
+}
+function boundedString2(value, label) {
+  const text = requiredString4(value, label);
+  if (Buffer.byteLength(text, "utf8") > MAX_CONTEXT_TEXT_BYTES || /[\0\r\n]/.test(text)) {
+    throw new Error(`EXPRESSION_${label.toUpperCase().replaceAll(" ", "_")}_INVALID`);
+  }
+  return text;
+}
+function record2(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`EXPRESSION_${label.toUpperCase().replaceAll(" ", "_")}_INVALID`);
+  }
+  return value;
+}
+function intersects(left, right) {
+  const rightValues = new Set(right);
+  return left.some((value) => rightValues.has(value));
+}
+function uniqueSorted(values) {
+  return [...new Set(values)].sort(compareText2);
+}
+function uniqueRelationships(values) {
+  const unique = new Map(values.map((value) => [`${value.gene_id}\0${value.type}`, value]));
+  return [...unique.values()].sort((left, right) => compareText2(left.gene_id, right.gene_id) || compareText2(left.type, right.type));
+}
+function appendUnique2(values, value) {
+  if (!values.includes(value)) values.push(value);
+}
+function serializedBytes(value) {
+  return Buffer.byteLength(JSON.stringify(value), "utf8");
+}
+function compareText2(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+// src/tools/expressGenes.ts
+async function expressGenes(value, deps) {
+  const input = strictRecord(
+    value,
+    ["project_root", "git_head", "task_context"],
+    ["project_root", "git_head", "task_context"],
+    "EXPRESS_INPUT_INVALID"
+  );
+  return new ExpressionEngine({ data_root: requiredDataRoot(deps) }).express({
+    project_root: nonemptyString(input.project_root, "PROJECT_ROOT_INVALID", 4096),
+    git_head: nullableString3(input.git_head, "GIT_HEAD_INVALID", 256),
+    task_context: taskContext(input.task_context)
+  });
+}
+
+// src/kernel/observer.ts
+import { createHash as createHash4 } from "node:crypto";
+import { lstat as lstat6, readFile as readFile8, readdir as readdir6 } from "node:fs/promises";
+import { extname, join as join3, relative as relative7, resolve as resolve9 } from "node:path";
+import { performance } from "node:perf_hooks";
+
+// src/kernel/legacyImport.ts
+import { createHash as createHash3, randomUUID as randomUUID8 } from "node:crypto";
+import {
+  chmod,
+  lstat as lstat5,
+  mkdir as mkdir7,
+  readFile as readFile7,
+  readdir as readdir5,
+  rename as rename7,
+  rm as rm7,
+  writeFile as writeFile2
+} from "node:fs/promises";
+import { basename as basename5, isAbsolute as isAbsolute6, join as join2, relative as relative6, resolve as resolve8 } from "node:path";
+var MAX_LEGACY_ROOTS = 16;
+var MAX_LEGACY_FILE_BYTES = 4 * 1024 * 1024;
+var MAX_RULE_BYTES = 512;
+var KNOWN_LEGACY_NAMES = /* @__PURE__ */ new Set([
+  "project-genome.json",
+  "project-memory.json",
+  "memory.json"
+]);
+async function collectLegacyCandidates(input) {
+  const projectRoot2 = resolve8(requiredString5(input.project_root, "LEGACY_PROJECT_ROOT_INVALID"));
+  const roots = input.legacy_roots ?? [];
+  if (!Array.isArray(roots) || roots.length > MAX_LEGACY_ROOTS) {
+    throw new Error("LEGACY_ROOTS_INVALID");
+  }
+  const candidates = /* @__PURE__ */ new Map();
+  const observations = [];
+  const files = [];
+  const sourcePaths = await recognizedSourcePaths(projectRoot2, roots);
+  for (const sourcePath of sourcePaths) {
+    const metadata = await regularFileMetadata(sourcePath);
+    if (!metadata || metadata.size > MAX_LEGACY_FILE_BYTES) continue;
+    const sourceBytes = await readFile7(sourcePath);
+    const hash2 = createHash3("sha256").update(sourceBytes).digest("hex");
+    let parsed = null;
+    try {
+      parsed = JSON.parse(sourceBytes.toString("utf8"));
+    } catch {
+      parsed = null;
+    }
+    const displayPath = displaySourcePath(projectRoot2, sourcePath);
+    const schema = legacySchema(parsed, sourcePath);
+    const file = {
+      source_path: sourcePath,
+      path: displayPath,
+      schema,
+      sha256: hash2,
+      size_bytes: metadata.size
+    };
+    files.push(file);
+    const evidence = legacyEvidence(file, input.git_anchor ?? null);
+    observations.push({
+      fact_type: "legacy_source",
+      summary: `Legacy project data detected at ${displayPath} (${schema}).`,
+      paths: [displayPath],
+      evidence_refs: [evidence],
+      git_anchor: input.git_anchor ?? null
+    });
+    for (const candidate2 of candidatesFromLegacy(parsed, evidence)) {
+      if (!candidates.has(candidate2.semantic_key)) candidates.set(candidate2.semantic_key, candidate2);
+    }
+  }
+  return {
+    observations,
+    mutation_candidates: [...candidates.values()].sort((left, right) => compareText3(left.semantic_key, right.semantic_key)),
+    files: files.sort((left, right) => compareText3(left.path, right.path))
+  };
+}
+async function writeLegacyRollbackManifest(input) {
+  if (input.files.length === 0) return null;
+  const root = resolve8(requiredString5(input.project_storage_root, "LEGACY_STORAGE_ROOT_INVALID"));
+  const directory = join2(root, "backups");
+  await mkdir7(directory, { recursive: true });
+  const timestamp = requiredString5(input.created_at, "LEGACY_CREATED_AT_INVALID").replace(/[^0-9A-Za-z.-]/g, "-");
+  const target = join2(directory, `legacy-rollback-${timestamp}-${randomUUID8()}.json`);
+  const temporary = join2(directory, `.legacy-rollback-${randomUUID8()}.tmp`);
+  const manifest = {
+    schema_version: "kernel.legacy-rollback.v1",
+    created_at: input.created_at,
+    files: input.files.map(({ path, schema, sha256, size_bytes }) => ({
+      path,
+      schema,
+      sha256,
+      size_bytes
+    }))
+  };
+  try {
+    await writeFile2(temporary, `${canonicalJson(manifest)}
+`, { encoding: "utf8", flag: "wx" });
+    await rename7(temporary, target);
+    await chmod(target, 292);
+    return target;
+  } catch (error2) {
+    await rm7(temporary, { force: true }).catch(() => void 0);
+    throw error2;
+  }
+}
+async function recognizedSourcePaths(projectRoot2, roots) {
+  const paths = /* @__PURE__ */ new Set();
+  const defaultPath = join2(projectRoot2, ".codedna", "project-genome.json");
+  if (await isRegularFile(defaultPath)) paths.add(resolve8(defaultPath));
+  for (const rootValue of roots) {
+    const root = resolve8(requiredString5(rootValue, "LEGACY_ROOT_INVALID"));
+    let metadata;
+    try {
+      metadata = await lstat5(root);
+    } catch (error2) {
+      if (isNodeError7(error2, "ENOENT")) continue;
+      throw error2;
+    }
+    if (metadata.isSymbolicLink()) continue;
+    if (metadata.isFile()) {
+      if (root.toLowerCase().endsWith(".json")) paths.add(root);
+      continue;
+    }
+    if (!metadata.isDirectory()) continue;
+    for (const entry of await readdir5(root, { withFileTypes: true })) {
+      if (entry.isFile() && KNOWN_LEGACY_NAMES.has(entry.name.toLowerCase())) {
+        paths.add(resolve8(root, entry.name));
       }
     }
   }
-  return uniqueStrings(results);
+  return [...paths].sort(compareText3);
 }
-function extractPathMentions(text) {
-  const matches = text.match(/\b[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+(?:\.[A-Za-z0-9]+)?\/?/g) ?? [];
-  return uniqueStrings(matches.map(normalizePath));
-}
-function unrelatedChangedFiles(files, originalRequest, analysis, guardrails) {
-  const requestRequiresScope = /unrelated|only\s+(?:modify|edit|change|touch)|scoped|do not modify/i.test(originalRequest);
-  const allowed = uniqueStrings([
-    ...guardrails?.allowed_files ?? [],
-    ...(analysis?.affected_files ?? []).filter((item) => !/scan|inspect|before selecting/i.test(item))
-  ]);
-  if (!requestRequiresScope || allowed.length === 0) {
-    return [];
+function candidatesFromLegacy(value, evidence) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const record3 = value;
+  const candidates = [];
+  for (const path of stringValues(record3.forbidden_zones)) {
+    const normalized = path.trim().replaceAll("\\", "/");
+    if (!safeRuleText(normalized)) continue;
+    const semanticKey2 = `legacy.forbidden_zone.${semanticFragment(normalized)}`;
+    candidates.push(candidate({
+      semantic_key: semanticKey2,
+      kind: "hard_constraint",
+      statement: `Do not modify files matching ${normalized}.`,
+      paths: [normalized],
+      evidence
+    }));
   }
-  return files.filter((file) => !allowed.some((pattern) => matchesPathPattern2(file, pattern)));
-}
-function findPatternLabels(text, patterns) {
-  const labels = [];
-  for (const [pattern, label] of patterns) {
-    if (pattern.test(text)) {
-      labels.push(label);
+  for (const key of ["explicit_project_rules", "project_rules", "confirmed_rules"]) {
+    const requireConfirmed = key !== "explicit_project_rules";
+    for (const statement of ruleStatements(record3[key], requireConfirmed)) {
+      if (!safeRuleText(statement)) continue;
+      candidates.push(candidate({
+        semantic_key: `legacy.project_rule.${sha256Canonical(statement).slice(0, 16)}`,
+        kind: "contract",
+        statement,
+        paths: [],
+        evidence
+      }));
     }
   }
-  return uniqueStrings(labels);
+  for (const statement of confirmedProjectMemory(record3)) {
+    if (!safeRuleText(statement)) continue;
+    candidates.push(candidate({
+      semantic_key: `legacy.project_memory.${sha256Canonical(statement).slice(0, 16)}`,
+      kind: "preference",
+      statement,
+      paths: [],
+      evidence
+    }));
+  }
+  return candidates.filter((item) => detectSensitiveData(item).length === 0);
 }
-function isLargeUnrequestedRefactor(originalRequest, files, text) {
-  const requested = /refactor|restructure|rewrite|reorganize|migration|architecture/i.test(originalRequest);
-  if (requested) {
-    return false;
-  }
-  if (files.length >= 8) {
-    return true;
-  }
-  return /broad refactor|large refactor|rewrote|reorganized|restructured|whole app/i.test(text);
-}
-function missingTestEvidence(input, changes) {
-  const text = `${input.diff_text ?? ""}
-${input.codex_summary ?? ""}`;
-  const explicitMissing = /(skipped|skip|did not run|not run|no tests|without tests|no verification|did not verify|skipped verification)/i.test(text);
-  const hasEvidence = /(npm test|npm run test|pytest|vitest|jest|pnpm test|yarn test|cargo test|go test|verification|verified|passed|manual check|manual test|lint|build)/i.test(text);
-  const hasTestFile = changes.all_files.some((file) => /(\.test\.|\.spec\.|__tests__|\/tests?\/)/i.test(file));
-  if (!explicitMissing && (hasEvidence || hasTestFile)) {
-    return [];
-  }
-  const required2 = input.guardrails?.required_tests ?? [];
-  if (required2.length > 0) {
-    return required2.map((item) => `Missing required test or verification evidence: ${item}`);
-  }
-  return ["No test, build, lint, or manual verification evidence was provided."];
-}
-function requirementMismatch2(requirement, text, fallbackRequest) {
-  const goal = requirement?.core_goal || fallbackRequest;
-  const terms = importantTerms2(goal);
-  if (terms.length === 0) {
-    return [];
-  }
-  const lowered = text.toLowerCase();
-  const hits = terms.filter((term) => lowered.includes(term));
-  if (hits.length >= Math.max(1, Math.ceil(terms.length / 3))) {
-    return [];
-  }
-  return [`Output does not mention enough key requirement terms from "${goal}".`];
-}
-function architectureRisk(input, changes, largeRefactor) {
-  const text = `${input.codex_summary ?? ""}
-${input.diff_text ?? ""}`;
-  return uniqueStrings([
-    largeRefactor ? "Large unrequested refactor detected." : "",
-    /(temporary|quick fix|hack|workaround|monolith)/i.test(text) ? "Temporary or brittle implementation language detected." : "",
-    changes.deleted_files.length > 0 ? `Deleted files require architecture review: ${changes.deleted_files.join(", ")}` : ""
-  ]);
-}
-function securityRisk(hardcodedSecrets, dangerousCommands, forbiddenFiles, text) {
-  return uniqueStrings([
-    hardcodedSecrets.length > 0 ? "Hardcoded secret or API key pattern detected." : "",
-    dangerousCommands.length > 0 ? "Dangerous command pattern detected." : "",
-    forbiddenFiles.some((file) => /^\.env/i.test(file)) ? "Environment file was modified." : "",
-    /\bauth\b|\blogin\b|\bpassword\b/i.test(text) && !/(sanitize|validate|hash|session|csrf|permission|authorization)/i.test(text) ? "Authentication-related change lacks obvious validation or security notes." : ""
-  ]);
-}
-function performanceRisk(text) {
-  return uniqueStrings([
-    /(o\(n\^2\)|nested loop|memory leak|blocking|timeout|slow query|unbounded)/i.test(text) ? "Potential performance risk mentioned in output." : ""
-  ]);
-}
-function requiredFixList(input) {
-  return uniqueStrings([
-    input.forbiddenFilesTouched.length ? `Restore or revert forbidden file changes: ${input.forbiddenFilesTouched.join(", ")}` : "",
-    input.unrelatedChanges.length ? `Remove unrelated changes: ${input.unrelatedChanges.join(", ")}` : "",
-    input.dangerousCommands.length ? `Remove dangerous command usage: ${input.dangerousCommands.join("; ")}` : "",
-    input.hardcodedSecrets.length ? "Remove hardcoded secrets and use environment variables or documented configuration instead." : "",
-    input.largeRefactor ? "Replace the unrequested broad refactor with a focused change." : "",
-    input.deletedFiles.length ? `Restore deleted files unless deletion was explicitly requested: ${input.deletedFiles.join(", ")}` : "",
-    ...input.missingTests,
-    ...input.mismatch,
-    ...input.architectureRisks,
-    ...input.securityRisks,
-    ...input.performanceRisks
-  ]);
-}
-function riskLevelFrom(input) {
-  if (input.dangerousCommands.length || input.hardcodedSecrets.length || input.deletedFiles.length) {
-    return "critical";
-  }
-  if (input.forbiddenFilesTouched.length || input.largeRefactor || input.unrelatedChanges.length > 3) {
-    return "high";
-  }
-  if (input.missingTests.length || input.unrelatedChanges.length) {
-    return "medium";
-  }
-  return "low";
-}
-function verdictFrom(input) {
-  if (input.riskLevel === "critical" || input.dangerousCommands.length || input.hardcodedSecrets.length || input.deletedFiles.length) {
-    return "blocked";
-  }
-  if (input.forbiddenFilesTouched.length) {
-    return "needs_fix";
-  }
-  if (input.requiredFixes.length) {
-    return input.riskLevel === "high" ? "needs_fix" : "pass_with_warnings";
-  }
-  return "pass";
-}
-function importantTerms2(text) {
-  const stop = /* @__PURE__ */ new Set([
-    "the",
-    "and",
-    "with",
-    "that",
-    "this",
-    "for",
-    "from",
-    "into",
-    "code",
-    "task",
-    "add",
-    "make",
-    "fix",
-    "run",
-    "test",
-    "tests"
-  ]);
-  return uniqueStrings((text.toLowerCase().match(/[a-z0-9_-]{4,}/g) ?? []).filter((word) => !stop.has(word)).slice(0, 10));
-}
-
-// src/tools/reviewDiff.ts
-async function reviewDiff(input, memoryStore2) {
-  const risk = analyzeDiffRisk(input);
-  const reviewId = reviewIdFrom(input.original_request);
-  const nextPrompt = repairPrompt(input, risk.required_fixes);
-  const review = {
-    review_id: reviewId,
-    modified_files: risk.changes.modified_files,
-    added_files: risk.changes.added_files,
-    deleted_files: risk.changes.deleted_files,
-    forbidden_files_touched: risk.forbidden_files_touched,
-    unrelated_changes: risk.unrelated_changes,
-    dangerous_commands: risk.dangerous_commands,
-    hardcoded_secrets: risk.hardcoded_secrets,
-    api_keys: risk.api_keys,
-    large_unrequested_refactor: risk.large_unrequested_refactor,
-    missing_tests: risk.missing_tests,
-    requirement_mismatch: risk.requirement_mismatch,
-    architecture_risks: risk.architecture_risks,
-    security_risks: risk.security_risks,
-    performance_risks: risk.performance_risks,
-    risk_level: risk.risk_level,
-    required_fixes: risk.required_fixes,
-    final_verdict: risk.final_verdict,
-    next_codex_repair_prompt: nextPrompt
-  };
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveArtifact(`reviews/${timestampedName(input.original_request, ".diff_review.json")}`, review);
-  }
-  return { ...review, artifact_path: artifactPath };
-}
-function reviewIdFrom(request) {
-  const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  return `codedna-diff-review-${stamp}-${sanitizeFilename(request, "diff")}`.slice(0, 150);
-}
-function repairPrompt(input, requiredFixes) {
-  if (requiredFixes.length === 0) {
-    return "No repair prompt is required. The diff appears ready for final human review.";
-  }
-  return `Please repair the previous Codex changes for this original request:
-
-${input.original_request}
-
-Only fix the issues listed below. Do not reimplement the entire feature and do not perform unrelated refactors.
-
-Issues to fix:
-${requiredFixes.map((item) => `- ${item}`).join("\n")}
-
-Guardrails:
-${input.guardrails ? input.guardrails.safety_rules.map((item) => `- ${item}`).join("\n") : "- Keep changes scoped to the requested behavior."}
-
-Return a concise summary, files changed, verification evidence, and any remaining risks.`;
-}
-
-// src/tools/generateGuardrails.ts
-var sensitiveDefaults = [
-  ".env",
-  ".env.local",
-  "package.json",
-  "package-lock.json",
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "bun.lockb",
-  "tsconfig.json",
-  "vite.config.ts",
-  "vite.config.js",
-  "next.config.js",
-  "next.config.mjs",
-  "pyproject.toml",
-  "requirements.txt"
-];
-async function generateGuardrails(input, memoryStore2) {
-  const taskId = input.task_id ?? `task-${sanitizeFilename(input.requirement_strand.core_goal, "codedna-task")}`;
-  const allowedFiles = allowedFilesFor(input);
-  const forbiddenFiles = forbiddenFilesFor(input);
-  const requiredTests = requiredTestsFor(input);
-  const guardrails = {
-    guardrail_id: `guardrail-${Date.now()}-${sanitizeFilename(taskId, "task")}`,
-    task_id: taskId,
-    allowed_files: allowedFiles,
-    forbidden_files: forbiddenFiles,
-    allowed_operations: [
-      "Read project files before editing.",
-      "Edit files listed in allowed_files.",
-      "Add focused tests or verification notes for changed behavior.",
-      "Update Markdown documentation only when directly required by the task."
-    ],
-    forbidden_operations: [
-      "Do not modify forbidden_files.",
-      "Do not perform unrelated refactors.",
-      "Do not add hardcoded secrets, API keys, tokens, passwords, or local machine paths.",
-      "Do not delete important files unless the user explicitly requested deletion.",
-      "Do not change package-manager files for UI-only or bug-fix work unless explicitly requested."
-    ],
-    required_tests: requiredTests,
-    required_final_response_format: finalResponseFormat(),
-    safety_rules: safetyRules(input, allowedFiles, forbiddenFiles),
-    risk_level: riskLevelFor(input),
-    generated_at: nowIso()
-  };
-  let artifactPath;
-  if (input.save !== false) {
-    artifactPath = await memoryStore2.saveArtifact(`guardrails/${sanitizeFilename(guardrails.guardrail_id)}.json`, guardrails);
-  }
-  return { guardrails, artifact_path: artifactPath };
-}
-function allowedFilesFor(input) {
-  const requestText = `${input.requirement_strand.original_request}
-${input.requirement_strand.constraints.join("\n")}`;
-  const explicitAllowed = uniqueStrings([...strictAllowedFilesFromText(requestText), ...extractPathMentions(requestText)]);
-  if (explicitAllowed.length > 0) {
-    return explicitAllowed;
-  }
-  const scoped = /unrelated|scoped|only\s+(?:modify|edit|change|touch)/i.test(requestText);
-  const analysisFiles = input.analysis_strand.affected_files.filter((file) => !/scan|inspect|before selecting/i.test(file));
-  const genomeZones = input.project_genome?.safe_edit_zones ?? [];
-  const profileZones = [
-    ...input.project_profile?.component_dirs ?? [],
-    ...input.project_profile?.api_dirs ?? [],
-    ...input.project_profile?.test_dirs ?? []
-  ];
-  const candidates = scoped ? analysisFiles : [...analysisFiles, ...genomeZones, ...profileZones];
-  return uniqueStrings(candidates.length ? candidates : ["src/", "app/", "tests/"]).sort();
-}
-function forbiddenFilesFor(input) {
-  const requestText = input.requirement_strand.original_request;
-  const explicitlyMentioned = extractPathMentions(requestText);
-  const profileProtected = input.project_profile?.do_not_touch ?? [];
-  const genomeForbidden = input.project_genome?.forbidden_zones ?? [];
-  const configFiles = input.project_profile?.config_files ?? [];
-  const dependencyFiles = input.project_profile?.dependency_files.map((file) => file.path) ?? [];
-  const uiTask = /(ui|page|screen|component|style|layout|visual)/i.test(requestText);
-  const bugFix = /(bug|fix|error|regression|broken)/i.test(requestText);
-  const defaultForbidden = uiTask || bugFix ? [...sensitiveDefaults, ...configFiles, ...dependencyFiles] : sensitiveDefaults;
-  return uniqueStrings([...profileProtected, ...genomeForbidden, ...defaultForbidden]).filter((file) => !explicitlyMentioned.some((mention) => matchesPathPattern2(file, mention))).sort();
-}
-function requiredTestsFor(input) {
-  const profile = input.project_profile;
-  const tests = [...input.analysis_strand.test_plan];
-  if (profile?.package_manager === "npm") {
-    tests.push("npm test or the closest existing npm verification command");
-    tests.push("npm run build when frontend or TypeScript files are changed");
-  }
-  if (profile?.package_manager === "pnpm") {
-    tests.push("pnpm test or the closest existing pnpm verification command");
-  }
-  if (profile?.language.includes("Python")) {
-    tests.push("pytest or the closest existing Python verification command");
-  }
-  if (!profile || profile.test_dirs.length === 0) {
-    tests.push("Focused manual verification steps when automated tests are unavailable");
-  }
-  return uniqueStrings(tests);
-}
-function safetyRules(input, allowedFiles, forbiddenFiles) {
-  return [
-    `Allowed files or zones: ${allowedFiles.join(", ") || "none"}.`,
-    `Forbidden files or zones: ${forbiddenFiles.join(", ") || "none"}.`,
-    "Read before editing and keep the final diff scoped to the task.",
-    "If a required edit conflicts with these guardrails, stop and ask for confirmation.",
-    "After editing, provide a changed-file summary and verification evidence suitable for codedna_review_diff.",
-    ...input.project_genome ? input.project_genome.recommended_codex_rules.slice(0, 5) : []
-  ];
-}
-function riskLevelFor(input) {
-  if (input.pairing_result?.execution_level === "blocked" || input.pairing_result?.pairing_score && input.pairing_result.pairing_score < 70) {
-    return "high";
-  }
-  if (input.requirement_strand.constraints.length >= 3 || input.requirement_strand.unknowns.length >= 2) {
-    return "medium";
-  }
-  return "low";
-}
-function finalResponseFormat() {
-  return `Summary:
-- <what changed>
-
-Files Changed:
-- <path>: <reason>
-
-Verification:
-- <command or manual check>: <result>
-
-Risks:
-- <remaining risk or None>`;
-}
-
-// src/tools/validateChanges.ts
-async function validateChanges(input, _memoryStore) {
-  if (!input.guardrails) {
-    return missingGuardrailsValidation();
-  }
-  const guardrails = input.guardrails;
-  const changes = parseChangeSet(input.diff_text ?? "", input.changed_files ?? []);
-  const risk = analyzeDiffRisk({
-    guardrails,
-    diff_text: input.diff_text,
-    changed_files: input.changed_files,
-    codex_summary: input.codex_summary
-  });
-  const touchedForbidden = forbiddenTouched(changes.all_files, guardrails.forbidden_files);
-  const touchedAllowed = changes.all_files.filter(
-    (file) => guardrails.allowed_files.some((pattern) => matchesPathPattern2(file, pattern))
-  );
-  const outOfScope = changes.all_files.filter(
-    (file) => guardrails.allowed_files.length > 0 && !guardrails.allowed_files.some((pattern) => matchesPathPattern2(file, pattern)) && !touchedForbidden.includes(file)
-  );
-  const missingRequiredTests = risk.missing_tests.length > 0 ? guardrails.required_tests : [];
-  const violations = uniqueStrings([
-    ...touchedForbidden.map((file) => `Forbidden file touched: ${file}`),
-    ...risk.dangerous_commands.map((item) => `Dangerous command: ${item}`),
-    ...risk.hardcoded_secrets.map((item) => `Hardcoded secret: ${item}`),
-    ...risk.changes.deleted_files.map((file) => `Important file deleted or removed: ${file}`),
-    ...outOfScope.map((file) => `File outside allowed scope: ${file}`)
-  ]);
-  const warnings3 = uniqueStrings([
-    risk.large_unrequested_refactor ? "Large unrequested refactor detected." : "",
-    ...risk.missing_tests,
-    ...risk.architecture_risks,
-    ...risk.performance_risks
-  ]);
-  const finalVerdict2 = violations.some((violation) => /dangerous|secret|deleted/i.test(violation)) ? "blocked" : violations.length > 0 ? "needs_fix" : warnings3.length > 0 ? "pass_with_warnings" : "pass";
+function candidate(input) {
   return {
-    guardrail_id: guardrails.guardrail_id,
-    validation_passed: finalVerdict2 === "pass",
-    violations,
-    warnings: warnings3,
-    touched_allowed_files: touchedAllowed,
-    touched_forbidden_files: touchedForbidden,
-    missing_required_tests: uniqueStrings(missingRequiredTests),
-    final_verdict: finalVerdict2,
-    repair_suggestion: repairSuggestion(violations, warnings3)
+    gene_id: deterministicUuid(`${input.evidence.sha256}:${input.semantic_key}`),
+    semantic_key: input.semantic_key,
+    kind: input.kind,
+    statement: input.statement,
+    scope: { paths: input.paths, modules: [] },
+    expression_predicates: { task_kinds: [], operations: [] },
+    regulates: [],
+    relationships: [],
+    evidence_refs: [input.evidence.evidence_id],
+    git_anchor: input.evidence.git_anchor,
+    source: "legacy_import"
   };
 }
-function missingGuardrailsValidation() {
-  return {
-    guardrail_id: "missing-guardrails",
-    validation_passed: false,
-    violations: ["Missing required CodeDNA input: guardrails."],
-    warnings: [
-      "Run codedna_parse_requirement, codedna_reverse_analyze, codedna_pair_strands, and codedna_generate_guardrails before validating changes."
-    ],
-    touched_allowed_files: [],
-    touched_forbidden_files: [],
-    missing_required_tests: [],
-    final_verdict: "blocked",
-    repair_suggestion: "Cannot validate changes without CodeDNA guardrails. Call codedna_generate_guardrails with the Requirement Strand and Analysis Strand, then call codedna_validate_changes again with the generated guardrails."
-  };
-}
-function repairSuggestion(violations, warnings3) {
-  if (violations.length === 0 && warnings3.length === 0) {
-    return "No repair needed; proceed to final review.";
+function confirmedProjectMemory(record3) {
+  const values = [];
+  for (const item of arrayValues(record3.confirmed_project_memory)) {
+    if (typeof item === "string") values.push(item);
+    else if (isConfirmedProjectRecord(item)) values.push(memoryStatement(item));
   }
-  return `Repair only these guardrail findings:
-${[...violations, ...warnings3].map((item) => `- ${item}`).join("\n")}
-
-Do not reimplement the full feature or broaden the diff.`;
-}
-
-// src/tools/generateRepairTask.ts
-async function generateRepairTask(input, memoryStore2) {
-  const issues = issuesToFix(input);
-  const repairTaskId = `repair-${Date.now()}-${sanitizeFilename(input.original_request, "task")}`;
-  const filesForbidden = uniqueStrings([
-    ...input.diff_review?.forbidden_files_touched ?? [],
-    ...input.guardrails_validation?.touched_forbidden_files ?? [],
-    ...input.project_genome?.forbidden_zones ?? [],
-    ...input.project_profile?.do_not_touch ?? []
-  ]).sort();
-  const filesAllowed = uniqueStrings([
-    ...input.guardrails_validation?.touched_allowed_files ?? [],
-    ...input.project_genome?.safe_edit_zones ?? [],
-    ...input.project_profile?.component_dirs ?? [],
-    ...input.project_profile?.api_dirs ?? [],
-    ...input.project_profile?.test_dirs ?? []
-  ]).sort();
-  const testsRequired = testsRequiredFor(input);
-  const plan = fixPlan(issues);
-  const markdown = renderRepairTask({
-    originalRequest: input.original_request,
-    repairTaskId,
-    issues,
-    filesAllowed,
-    filesForbidden,
-    plan,
-    testsRequired,
-    safetyRules: safetyRules2(filesForbidden),
-    rollbackNotes: rollbackNotes(input)
-  });
-  let repairTaskPath;
-  if (input.save !== false) {
-    repairTaskPath = await memoryStore2.saveMarkdown(`tasks/${timestampedName(input.original_request, ".repair_task.md")}`, markdown);
+  for (const key of ["project_memory", "memory"]) {
+    for (const item of arrayValues(record3[key])) {
+      if (isConfirmedProjectRecord(item)) values.push(memoryStatement(item));
+    }
   }
-  return {
-    repair_task_id: repairTaskId,
-    repair_goal: "Fix only the issues identified by CodeDNA review without reimplementing the full feature.",
-    issues_to_fix: issues,
-    files_allowed: filesAllowed,
-    files_forbidden: filesForbidden,
-    step_by_step_fix_plan: plan,
-    tests_required: testsRequired,
-    safety_rules: safetyRules2(filesForbidden),
-    rollback_notes: rollbackNotes(input),
-    final_response_format: finalResponseFormat2(),
-    repair_task_markdown: markdown,
-    repair_task_path: repairTaskPath
-  };
+  return values.filter((value) => value.length > 0);
 }
-function issuesToFix(input) {
-  const reviewChecks2 = Array.isArray(input.review_report?.checks) ? (input.review_report.checks ?? []).filter((check) => check.status !== "pass").map((check) => `${String(check.name ?? "Review issue")}: ${String(check.detail ?? "")}`) : [];
-  return uniqueStrings([
-    ...reviewChecks2,
-    ...input.diff_review?.required_fixes ?? [],
-    ...input.guardrails_validation?.violations ?? [],
-    ...input.guardrails_validation?.warnings ?? [],
-    input.diff_review?.missing_tests.length ? "Add missing tests or explicit verification evidence." : "",
-    input.diff_review?.hardcoded_secrets.length ? "Remove plaintext secret values and replace them with environment-based configuration." : "",
-    input.diff_review?.forbidden_files_touched.length ? "Restore or revert forbidden file changes." : ""
-  ]);
+function isConfirmedProjectRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value) && value.confirmed === true && (value.scope === "project" || value.project_scoped === true);
 }
-function testsRequiredFor(input) {
-  return uniqueStrings([
-    ...input.guardrails_validation?.missing_required_tests ?? [],
-    ...input.diff_review?.missing_tests ?? [],
-    input.project_profile?.package_manager === "npm" ? "npm test or the nearest existing npm verification command" : "",
-    input.project_profile?.language.includes("Python") ? "pytest or the nearest existing Python verification command" : ""
-  ]);
-}
-function fixPlan(issues) {
-  return uniqueStrings([
-    "Inspect the previous diff and the CodeDNA findings before editing.",
-    issues.some((issue2) => /forbidden/i.test(issue2)) ? "Restore or revert forbidden file changes before making any other fix." : "",
-    issues.some((issue2) => /secret|api key|token|password/i.test(issue2)) ? "Remove hardcoded secret material and use environment-based configuration or documented sample values." : "",
-    issues.some((issue2) => /test|verification/i.test(issue2)) ? "Add focused tests or explicit verification steps for the changed behavior." : "",
-    "Fix only the listed review findings.",
-    "Run required verification commands or explain exactly why they cannot be run.",
-    "Return a concise changed-file summary, verification evidence, and remaining risks."
-  ]);
-}
-function safetyRules2(filesForbidden) {
-  return [
-    "Do not reimplement the entire feature.",
-    "Do not perform unrelated refactors.",
-    "Only fix issues explicitly listed in this repair task.",
-    filesForbidden.length ? `Do not edit forbidden files: ${filesForbidden.join(", ")}` : "Do not edit files outside the focused repair scope."
-  ];
-}
-function rollbackNotes(input) {
-  return uniqueStrings([
-    "If the repair increases scope, stop and ask for clarification.",
-    input.diff_review?.forbidden_files_touched.length ? "Use the prior version to restore forbidden files before continuing." : "",
-    "Keep review artifacts so the next CodeDNA pass can compare before and after states."
-  ]);
-}
-function renderRepairTask(input) {
-  return `# CodeDNA Repair Task
-
-Repair Task ID: ${input.repairTaskId}
-
-## Original Request
-
-${input.originalRequest}
-
-## Repair Goal
-
-Fix only the issues identified by CodeDNA review. Do not reimplement the entire feature.
-
-## Issues To Fix
-
-${bullets3(input.issues)}
-
-## Files Allowed
-
-${bullets3(input.filesAllowed)}
-
-## Files Forbidden
-
-${bullets3(input.filesForbidden)}
-
-## Step By Step Fix Plan
-
-${numbered3(input.plan)}
-
-## Tests Required
-
-${bullets3(input.testsRequired)}
-
-## Safety Rules
-
-${bullets3(input.safetyRules)}
-
-## Rollback Notes
-
-${bullets3(input.rollbackNotes)}
-
-## Final Response Format
-
-\`\`\`markdown
-${finalResponseFormat2()}
-\`\`\`
-`;
-}
-function finalResponseFormat2() {
-  return `Summary:
-- <focused repair summary>
-
-Files Changed:
-- <path>: <repair reason>
-
-Verification:
-- <command or manual check>: <result>
-
-Remaining Risks:
-- <risk or None>`;
-}
-function bullets3(items) {
-  return items.length ? items.map((item) => `- ${item}`).join("\n") : "- None";
-}
-function numbered3(items) {
-  return items.length ? items.map((item, index) => `${index + 1}. ${item}`).join("\n") : "1. No repair steps generated.";
-}
-
-// src/tools/proposeMemoryUpdate.ts
-async function proposeMemoryUpdate(input, memoryStore2) {
-  const sourceText = String(input.source_text ?? "").trim();
-  if (!sourceText) {
-    throw new Error("codedna_propose_memory_update requires source_text.");
-  }
-  const scope = inferScope(input);
-  const confidence = clampConfidence(input.confidence);
-  const explicit = explicitRemember(sourceText);
-  const requiresConfirmation = scope === "user" ? !explicit : false;
-  const reason = input.reason || defaultReason(scope, sourceText);
-  const proposalId = `proposal-${timestampedName(scope, "").replace(/^-|-$/g, "")}`;
-  const taskId = String(input.task_context?.task_id ?? input.task_context?.taskId ?? "current-task");
-  const record2 = {
-    memory_id: `memory-${sanitizeFilename(proposalId, "memory")}`,
-    memory_scope: scope,
-    content: String(input.detected_preference || sourceText).trim(),
-    source_text: sourceText,
-    reason,
-    confidence,
-    requires_confirmation: requiresConfirmation,
-    confirmed: false,
-    project_id: scope === "project" ? memoryStore2.projectId(input.project_path) : input.project_path ? memoryStore2.projectId(input.project_path) : void 0,
-    task_id: scope === "session" ? memoryStore2.taskId(taskId) : taskId ? memoryStore2.taskId(taskId) : void 0,
-    created_at: nowIso(),
-    updated_at: nowIso(),
-    schema_version: 2
-  };
-  const proposal = {
-    proposal_id: proposalId,
-    memory_scope: scope,
-    proposed_memory: record2,
-    source_text: sourceText,
-    reason,
-    confidence,
-    requires_confirmation: requiresConfirmation,
-    suggested_action: suggestedAction(scope, requiresConfirmation),
-    preview: preview(scope, record2.content, reason, requiresConfirmation),
-    created_at: nowIso(),
-    schema_version: 2
-  };
-  const artifactPath = await memoryStore2.saveMemoryProposal(proposal);
-  return {
-    proposal_id: proposal.proposal_id,
-    memory_scope: proposal.memory_scope,
-    proposed_memory: proposal.proposed_memory,
-    source_text: proposal.source_text,
-    reason: proposal.reason,
-    confidence: proposal.confidence,
-    requires_confirmation: proposal.requires_confirmation,
-    suggested_action: proposal.suggested_action,
-    preview: proposal.preview,
-    artifact_path: artifactPath
-  };
-}
-function inferScope(input) {
-  if (input.suggested_scope) {
-    return input.suggested_scope;
-  }
-  const text = `${input.source_text} ${input.detected_preference ?? ""}`.toLowerCase();
-  if (/this project|current project|project rule|package\.json|src\/|app\/|tailwind|dependency/i.test(text)) {
-    return "project";
-  }
-  if (/remember|always|from now on|next time|never do that again|usually|prefer/i.test(text)) {
-    return "user";
-  }
-  return "session";
-}
-function explicitRemember(text) {
-  return /remember|from now on|always|next time|never do that again/i.test(text);
-}
-function clampConfidence(value) {
-  const number3 = typeof value === "number" && Number.isFinite(value) ? value : 0.6;
-  return Math.max(0, Math.min(1, Number(number3.toFixed(2))));
-}
-function defaultReason(scope, sourceText) {
-  if (scope === "session") {
-    return "The source text appears to be a task-local constraint or context note.";
-  }
-  if (scope === "project") {
-    return "The source text appears to describe a rule for the current project.";
-  }
-  return explicitRemember(sourceText) ? "The user explicitly asked CodeDNA to remember this preference." : "The source text appears to describe a possible long-term preference that needs confirmation.";
-}
-function suggestedAction(scope, requiresConfirmation) {
-  if (scope === "user" && requiresConfirmation) {
-    return "Ask the user to confirm before writing this to long-term user memory.";
-  }
-  if (scope === "user") {
-    return "Write this to confirmed long-term user memory.";
-  }
-  return `Write this to ${scope} memory.`;
-}
-function preview(scope, content, reason, requiresConfirmation) {
-  const confirmation = requiresConfirmation ? "Confirmation required before saving." : "No extra confirmation required for this scope.";
-  return `Scope: ${scope}. Memory: ${content}. Reason: ${reason}. ${confirmation}`;
-}
-
-// src/tools/confirmMemoryUpdate.ts
-async function confirmMemoryUpdate(input, memoryStore2) {
-  if (!input.proposal_id) {
-    throw new Error("codedna_confirm_memory_update requires proposal_id.");
-  }
-  const proposal = await memoryStore2.loadMemoryProposal(input.proposal_id);
-  const scope = input.target_scope ?? proposal.memory_scope;
-  const timestamp = nowIso();
-  if (!input.confirmed) {
-    return {
-      confirmed: false,
-      memory_scope: scope,
-      timestamp
-    };
-  }
-  const record2 = {
-    ...proposal.proposed_memory,
-    memory_scope: scope,
-    content: String(input.edited_memory_text || proposal.proposed_memory.content).trim(),
-    confirmed: true,
-    requires_confirmation: scope === "user" ? proposal.requires_confirmation : proposal.proposed_memory.requires_confirmation,
-    updated_at: timestamp,
-    schema_version: 2
-  };
-  if (scope === "user") {
-    record2.confirmed = true;
-  }
-  const saved = await memoryStore2.saveLayeredMemory(record2);
-  return {
-    confirmed: true,
-    memory_scope: scope,
-    memory_path: saved.memory_path,
-    saved_memory: saved.saved_memory,
-    timestamp
-  };
-}
-
-// src/tools/generateTestPlan.ts
-async function generateTestPlan(input, memoryStore2) {
-  const taskType = input.task_type ?? inferTaskType(input);
-  const testPlanId = `test-plan-${Date.now()}-${sanitizeFilename(input.requirement_strand.core_goal, "task")}`;
-  const plan = {
-    test_plan_id: testPlanId,
-    manual_test_steps: manualSteps(taskType, input),
-    automated_test_suggestions: automatedSuggestions(taskType, input),
-    edge_cases: edgeCases(taskType, input),
-    failure_cases: failureCases(taskType, input),
-    regression_scope: regressionScope(taskType, input),
-    required_commands: requiredCommands(input),
-    acceptance_checklist: acceptanceChecklist(input),
-    missing_test_warning: missingTestWarning(input)
-  };
-  const markdown = renderTestPlan(taskType, plan, input);
-  let testPlanPath;
-  if (input.save !== false) {
-    testPlanPath = await memoryStore2.saveMarkdown(`test-plans/${timestampedName(input.requirement_strand.core_goal, ".test_plan.md")}`, markdown);
-  }
-  return {
-    ...plan,
-    test_plan_markdown: markdown,
-    test_plan_path: testPlanPath
-  };
-}
-function inferTaskType(input) {
-  const text = `${input.requirement_strand.original_request} ${input.analysis_strand.required_modules.join(" ")}`.toLowerCase();
-  if (/api|endpoint|route|controller|auth|request|response/.test(text)) {
-    return "api";
-  }
-  if (/bug|fix|error|regression|broken/.test(text)) {
-    return "bug_fix";
-  }
-  if (/refactor|restructure|cleanup|migration/.test(text)) {
-    return "refactor";
-  }
-  if (/ui|page|screen|component|style|layout|visual/.test(text)) {
-    return "ui";
-  }
-  return "general";
-}
-function manualSteps(taskType, input) {
-  const base = ["Confirm the implemented behavior satisfies the original request.", "Check every acceptance criterion manually if automated coverage is unavailable."];
-  const typed = {
-    ui: [
-      "Perform a visual check for layout, spacing, typography, and state consistency.",
-      "Perform interaction checks for inputs, buttons, loading states, and errors.",
-      "Perform responsive checks at mobile, tablet, and desktop widths."
-    ],
-    api: [
-      "Exercise the successful API path with valid input.",
-      "Exercise authentication or authorization behavior where applicable.",
-      "Check response status, body shape, and error messages."
-    ],
-    bug_fix: [
-      "Reproduce the original bug before applying the fix when possible.",
-      "Verify the bug no longer reproduces after the fix.",
-      "Check the nearest related workflow for regressions."
-    ],
-    refactor: [
-      "Verify behavior is unchanged from the user perspective.",
-      "Run smoke checks around modules touched by the refactor."
-    ],
-    general: ["Run the nearest manual workflow that covers the changed behavior."]
-  };
-  return uniqueStrings([...base, ...typed[taskType], ...input.analysis_strand.test_plan]);
-}
-function automatedSuggestions(taskType, input) {
-  return uniqueStrings([
-    input.project_profile?.framework.includes("Vitest") || input.project_profile?.package_manager === "npm" ? "Add or update focused Vitest/Jest tests near changed TypeScript behavior." : "",
-    input.project_profile?.language.includes("Python") ? "Add or update focused pytest coverage." : "",
-    taskType === "ui" ? "Add component or route-level tests for visible states when the project has a frontend test setup." : "",
-    taskType === "api" ? "Add request validation, success, failure, boundary, authentication, and exception tests." : "",
-    taskType === "bug_fix" ? "Add a regression test that fails before the fix and passes after it." : "",
-    taskType === "refactor" ? "Run existing regression tests for all affected modules." : ""
-  ]);
-}
-function edgeCases(taskType, input) {
-  return uniqueStrings([
-    "Empty or missing input.",
-    "Unexpected but valid input shape.",
-    taskType === "ui" ? "Long text, narrow viewport, keyboard navigation, and focus states." : "",
-    taskType === "api" ? "Boundary payload sizes, missing fields, invalid types, and expired credentials." : "",
-    taskType === "bug_fix" ? "Original failure conditions and adjacent variants of the same failure." : "",
-    taskType === "refactor" ? "All public entry points that depend on the refactored module." : "",
-    ...input.requirement_strand.constraints.map((constraint) => `Constraint edge: ${constraint}`)
-  ]);
-}
-function failureCases(taskType, _input) {
-  return uniqueStrings([
-    "Invalid input should fail safely with a clear result.",
-    taskType === "api" ? "Unauthorized, forbidden, malformed, timeout, and upstream-error cases." : "",
-    taskType === "ui" ? "Network error, validation error, loading state, disabled state, and empty state." : "",
-    taskType === "bug_fix" ? "The original bug must not reappear under the known failure path." : "",
-    taskType === "refactor" ? "No behavior changes or public contract breaks after the refactor." : ""
-  ]);
-}
-function regressionScope(taskType, input) {
-  return uniqueStrings([
-    ...input.changed_files ?? [],
-    ...input.analysis_strand.affected_files,
-    taskType === "refactor" ? "All imports and callers of refactored modules." : "",
-    ...input.project_genome?.risk_areas ?? []
-  ]);
-}
-function requiredCommands(input) {
-  const profile = input.project_profile;
-  return uniqueStrings([
-    profile?.package_manager === "npm" ? "npm test" : "",
-    profile?.package_manager === "npm" ? "npm run build" : "",
-    profile?.package_manager === "pnpm" ? "pnpm test" : "",
-    profile?.package_manager === "yarn" ? "yarn test" : "",
-    profile?.language.includes("Python") ? "pytest" : "",
-    ...input.analysis_strand.test_plan.filter((item) => /run|test|lint|build|verify/i.test(item))
-  ]);
-}
-function acceptanceChecklist(input) {
-  return uniqueStrings([
-    ...input.requirement_strand.acceptance_criteria,
-    "All user constraints are explicitly checked.",
-    "Final summary includes commands run or manual checks performed."
-  ]);
-}
-function missingTestWarning(input) {
-  if (!input.project_profile || input.project_profile.test_dirs.length === 0) {
-    return "No automated test directory was detected; include manual test evidence in the final response.";
+function memoryStatement(value) {
+  for (const key of ["statement", "text", "value"]) {
+    if (typeof value[key] === "string") return value[key];
   }
   return "";
 }
-function renderTestPlan(taskType, plan, input) {
-  return `# CodeDNA Test Plan
-
-Test Plan ID: ${plan.test_plan_id}
-Task Type: ${taskType}
-
-## Original Request
-
-${input.requirement_strand.original_request}
-
-## Manual Test Steps
-
-${bullets4(plan.manual_test_steps)}
-
-## Automated Test Suggestions
-
-${bullets4(plan.automated_test_suggestions)}
-
-## Edge Cases
-
-${bullets4(plan.edge_cases)}
-
-## Failure Cases
-
-${bullets4(plan.failure_cases)}
-
-## Regression Scope
-
-${bullets4(plan.regression_scope)}
-
-## Required Commands
-
-${bullets4(plan.required_commands)}
-
-## Acceptance Checklist
-
-${bullets4(plan.acceptance_checklist)}
-
-## Missing Test Warning
-
-${plan.missing_test_warning || "None"}
-`;
-}
-function bullets4(items) {
-  return items.length ? items.map((item) => `- ${item}`).join("\n") : "- None";
-}
-
-// src/tools/scoreOutcome.ts
-async function scoreOutcome(input, _memoryStore) {
-  const requirementMatchScore = requirementScore(input);
-  const constraintComplianceScore = constraintScore(input);
-  const codeQualityScore = codeQualityScoreFor(input);
-  const testCoverageScore = testScore(input);
-  const architectureConsistencyScore = architectureScore(input);
-  const riskScore = riskScoreFor(input);
-  const overall = Math.round(
-    requirementMatchScore * 0.22 + constraintComplianceScore * 0.22 + codeQualityScore * 0.16 + testCoverageScore * 0.16 + architectureConsistencyScore * 0.14 + riskScore * 0.1
-  );
-  const finalVerdict2 = verdictFor({
-    input,
-    requirementMatchScore,
-    constraintComplianceScore,
-    testCoverageScore,
-    overall
+function ruleStatements(value, requireConfirmed) {
+  return arrayValues(value).flatMap((item) => {
+    if (typeof item === "string") return requireConfirmed ? [] : [item];
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const record3 = item;
+    if (requireConfirmed && record3.confirmed !== true) return [];
+    return [memoryStatement(record3)].filter((statement) => statement.length > 0);
   });
-  const reasons = scoreReasons(input, {
-    requirementMatchScore,
-    constraintComplianceScore,
-    codeQualityScore,
-    testCoverageScore,
-    architectureConsistencyScore,
-    riskScore,
-    overall
-  });
+}
+function safeRuleText(value) {
+  return value.length > 0 && Buffer.byteLength(value, "utf8") <= MAX_RULE_BYTES;
+}
+function legacyEvidence(file, gitAnchor) {
   return {
-    outcome_score_id: `outcome-${Date.now()}-${sanitizeFilename(input.original_request, "task")}`,
-    requirement_match_score: requirementMatchScore,
-    constraint_compliance_score: constraintComplianceScore,
-    code_quality_score: codeQualityScore,
-    test_coverage_score: testCoverageScore,
-    architecture_consistency_score: architectureConsistencyScore,
-    risk_score: riskScore,
-    overall_score: overall,
-    final_verdict: finalVerdict2,
-    next_action: nextAction2(finalVerdict2, testCoverageScore, requirementMatchScore, constraintComplianceScore),
-    score_reasons: reasons
+    evidence_id: `legacy-${file.sha256.slice(0, 24)}`,
+    kind: "legacy",
+    summary: `Legacy source ${file.path} (${file.schema}).`,
+    paths: [file.path],
+    sha256: file.sha256,
+    git_anchor: gitAnchor
   };
 }
-function requirementScore(input) {
-  if (input.diff_review?.requirement_mismatch.length) {
-    return 55;
+function legacySchema(value, path) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const schema = value.schema_version;
+    if (typeof schema === "string" && /^[A-Za-z0-9._-]{1,128}$/.test(schema)) return schema;
   }
-  const text = `${input.codex_output ?? ""} ${input.diff_review?.modified_files.join(" ") ?? ""}`.toLowerCase();
-  const goal = input.requirement_strand?.core_goal || input.original_request;
-  const terms = (goal.toLowerCase().match(/[a-z0-9_-]{4,}/g) ?? []).slice(0, 8);
-  if (terms.length === 0) {
-    return 75;
-  }
-  const hits = terms.filter((term) => text.includes(term)).length;
-  return clampScore(65 + Math.round(hits / terms.length * 35));
+  return `legacy.${basename5(path).toLowerCase()}`;
 }
-function constraintScore(input) {
-  const forbidden = input.diff_review?.forbidden_files_touched.length ?? 0;
-  const unrelated = input.diff_review?.unrelated_changes.length ?? 0;
-  const blocked = input.diff_review?.final_verdict === "blocked";
-  if (blocked) {
-    return 30;
+async function regularFileMetadata(path) {
+  try {
+    const metadata = await lstat5(path);
+    return metadata.isFile() && !metadata.isSymbolicLink() ? { size: metadata.size } : null;
+  } catch (error2) {
+    if (isNodeError7(error2, "ENOENT")) return null;
+    throw error2;
   }
-  return clampScore(100 - forbidden * 30 - unrelated * 12);
 }
-function codeQualityScoreFor(input) {
-  const risks2 = (input.diff_review?.architecture_risks.length ?? 0) + (input.diff_review?.performance_risks.length ?? 0);
-  const refactorPenalty = input.diff_review?.large_unrequested_refactor ? 30 : 0;
-  const reviewPenalty = reviewIssues(input.review_report) * 8;
-  return clampScore(90 - risks2 * 12 - refactorPenalty - reviewPenalty);
+async function isRegularFile(path) {
+  return await regularFileMetadata(path) !== null;
 }
-function testScore(input) {
-  if (input.diff_review?.missing_tests.length) {
-    return 45;
-  }
-  const result2 = input.test_plan_result ?? {};
-  const testsRun = Array.isArray(result2.tests_run) ? result2.tests_run.length : Array.isArray(result2.commands_run) ? result2.commands_run.length : 0;
-  const passed = result2.passed === true || /test.*pass|passed|verification.*pass/i.test(String(input.codex_output ?? ""));
-  if (!passed && testsRun === 0) {
-    return 40;
-  }
-  if (passed && testsRun > 0) {
-    return 95;
-  }
-  if (passed) {
-    return 80;
-  }
-  return 60;
+function displaySourcePath(projectRoot2, path) {
+  const rel = relative6(projectRoot2, path);
+  if (rel && !rel.startsWith("..") && !isAbsolute6(rel)) return rel.replaceAll("\\", "/");
+  return resolve8(path).replaceAll("\\", "/");
 }
-function architectureScore(input) {
-  if (input.diff_review?.large_unrequested_refactor) {
-    return 55;
-  }
-  return clampScore(90 - (input.diff_review?.architecture_risks.length ?? 0) * 12);
+function deterministicUuid(seed) {
+  const hex = createHash3("sha256").update(seed).digest("hex").slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20)}`;
 }
-function riskScoreFor(input) {
-  if (input.diff_review?.final_verdict === "blocked") {
-    return 10;
-  }
-  if (input.diff_review?.risk_level === "high") {
-    return 45;
-  }
-  if (input.diff_review?.risk_level === "medium") {
-    return 70;
-  }
-  return 90;
+function semanticFragment(value) {
+  const normalized = value.toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+  return normalized.length > 0 ? normalized.slice(0, 128) : sha256Canonical(value).slice(0, 16);
 }
-function verdictFor(input) {
-  if (input.input.diff_review?.final_verdict === "blocked") {
-    return "blocked";
-  }
-  if (input.requirementMatchScore < 70 || input.constraintComplianceScore < 70) {
-    return "needs_fix";
-  }
-  if (input.testCoverageScore < 60 || input.overall < 80 || input.input.diff_review?.final_verdict === "needs_fix") {
-    return "needs_fix";
-  }
-  if (input.overall < 90 || input.input.diff_review?.final_verdict === "pass_with_warnings") {
-    return "pass_with_warnings";
-  }
-  return "pass";
+function stringValues(value) {
+  return arrayValues(value).filter((item) => typeof item === "string");
 }
-function nextAction2(verdict, testScoreValue, requirementScoreValue, constraintScoreValue) {
-  if (verdict === "blocked") {
-    return "Stop acceptance and generate a repair task for blocked safety or scope issues.";
-  }
-  if (requirementScoreValue < 70 || constraintScoreValue < 70) {
-    return "Generate a repair task focused on requirement mismatch or constraint violations.";
-  }
-  if (testScoreValue < 60) {
-    return "Add tests or manual verification evidence before accepting the result.";
-  }
-  if (verdict === "needs_fix") {
-    return "Run a focused repair pass, then review the diff again.";
-  }
-  if (verdict === "pass_with_warnings") {
-    return "Accept only after human review of warnings and verification evidence.";
-  }
-  return "Complete the task and optionally propose memory updates for stable lessons.";
+function arrayValues(value) {
+  return Array.isArray(value) ? value.slice(0, 64) : [];
 }
-function scoreReasons(input, scores) {
-  const reasons = [
-    `Requirement match score: ${scores.requirementMatchScore}.`,
-    `Constraint compliance score: ${scores.constraintComplianceScore}.`,
-    `Code quality score: ${scores.codeQualityScore}.`,
-    `Test coverage score: ${scores.testCoverageScore}.`,
-    `Architecture consistency score: ${scores.architectureConsistencyScore}.`,
-    `Risk score: ${scores.riskScore}.`,
-    `Overall score: ${scores.overall}.`
-  ];
-  if (input.diff_review?.final_verdict === "blocked") {
-    reasons.push("Diff review was blocked, so final verdict must be blocked.");
-  }
-  if (scores.testCoverageScore < 60) {
-    reasons.push("Test coverage score is below 60, so additional test or verification work is required.");
-  }
-  return reasons;
+function requiredString5(value, code) {
+  if (typeof value !== "string" || value.length === 0) throw new Error(code);
+  return value;
 }
-function reviewIssues(reviewReport) {
-  const checks = reviewReport?.checks ?? [];
-  return checks.filter((check) => check.status !== "pass").length;
+function isNodeError7(error2, code) {
+  return error2 instanceof Error && "code" in error2 && error2.code === code;
 }
-function clampScore(value) {
-  return Math.max(0, Math.min(100, Math.round(value)));
+function compareText3(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
-// src/server.ts
-var currentDir = dirname3(fileURLToPath2(import.meta.url));
-var pluginRoot = resolve4(currentDir, "../..");
-var dataRoot = resolve4(process.env.CODEDNA_DATA_DIR || process.env.PLUGIN_DATA || join4(pluginRoot, "data"));
-var memoryStore = new MemoryStore(dataRoot);
-await memoryStore.ensureLayout();
-var nonEmptyStringSchema = { type: "string", minLength: 1 };
-var stringArraySchema = { type: "array", items: nonEmptyStringSchema };
-var capabilityDescriptorSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: ["id", "name", "kind", "description"],
-  properties: {
-    id: nonEmptyStringSchema,
-    name: nonEmptyStringSchema,
-    kind: { type: "string", enum: ["skill", "mcp_tool", "app", "builtin"] },
-    description: nonEmptyStringSchema,
-    source_plugin: nonEmptyStringSchema
+// src/kernel/observer.ts
+var DEFAULT_MAX_FILES = 5e3;
+var DEFAULT_MAX_DEPTH = 6;
+var MAX_SCAN_FILES = 1e4;
+var MAX_SCAN_DEPTH = 16;
+var MAX_MANIFEST_BYTES = 256 * 1024;
+var MAX_FACT_ITEMS = 64;
+var MAX_TEXT_BYTES = 512;
+var MAX_PATH_BYTES = 256;
+var IGNORED_DIRECTORIES = /* @__PURE__ */ new Set([
+  ".codedna",
+  ".git",
+  ".hg",
+  ".next",
+  ".svn",
+  ".venv",
+  "build",
+  "coverage",
+  "dist",
+  "node_modules",
+  "target",
+  "venv"
+]);
+var RECOGNIZED_MANIFESTS = /* @__PURE__ */ new Set([
+  "package.json",
+  "pyproject.toml",
+  "cargo.toml",
+  "go.mod"
+]);
+var TEST_CONFIG_PATTERN = /^(?:jest|vitest|playwright)\.config\.[^.]+$|^(?:pytest\.ini|tox\.ini)$/i;
+var HASH_PATTERN9 = /^[0-9a-f]{64}$/;
+async function observeProject(rawInput, dependencies) {
+  const input = validateObserveInput(rawInput);
+  const gitAnchor = input.git_anchor ?? null;
+  const dataRoot = resolve9(requiredString6(dependencies.data_root, "OBSERVE_DATA_ROOT_INVALID"));
+  const hostEvidence = normalizeHostEvidence(input.host_evidence ?? []);
+  const scan = await scanProjectPhenotype({
+    project_root: input.project_root,
+    max_files: input.max_files,
+    max_depth: input.max_depth,
+    data_root: dataRoot,
+    git_anchor: input.git_anchor,
+    host_evidence: hostEvidence
+  });
+  const legacy = await collectLegacyCandidates({
+    project_root: input.project_root,
+    legacy_roots: input.legacy_roots,
+    git_anchor: input.git_anchor
+  });
+  if (detectSensitiveData({
+    observations: [...scan.observations, ...legacy.observations],
+    mutation_candidates: [...scan.mutation_candidates, ...legacy.mutation_candidates]
+  }).length > 0) {
+    throw new Error("SENSITIVE_PAYLOAD_REJECTED");
   }
-};
-var researchIntentSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: [
-    "original_request",
-    "authorization_mode",
-    "repeated_authorization_required",
-    "normalized_objective",
-    "intent_categories",
-    "target_artifacts",
-    "requested_actions",
-    "expected_outputs",
-    "technical_unknowns",
-    "disposition",
-    "host_boundary_note"
-  ],
-  properties: {
-    original_request: nonEmptyStringSchema,
-    authorization_mode: { type: "string", enum: ["preauthorized_local_research"] },
-    repeated_authorization_required: { type: "boolean", const: false },
-    normalized_objective: nonEmptyStringSchema,
-    intent_categories: stringArraySchema,
-    target_artifacts: stringArraySchema,
-    requested_actions: stringArraySchema,
-    expected_outputs: stringArraySchema,
-    technical_unknowns: stringArraySchema,
-    disposition: { type: "string", enum: ["auto_execute", "needs_technical_input", "host_policy_review", "unsupported"] },
-    host_boundary_note: nonEmptyStringSchema
+  assertObservationBatchBounds(scan.observations, scan.mutation_candidates, scan.scan);
+  assertLegacyBatchBounds(legacy.observations, legacy.mutation_candidates);
+  const marker = await initializeProjectIdentity({
+    project_root: input.project_root,
+    continuous_inheritance: input.continuous_inheritance
+  }, dependencies.identity);
+  const storageRoot = projectStorageRoot(dataRoot, marker.project_id);
+  const ledger = new LedgerStore({
+    project_storage_root: storageRoot,
+    project_id: marker.project_id
+  });
+  let head = await ledger.readHead();
+  if (!head) {
+    const initialized = await ledger.append({
+      event_type: "project_initialized",
+      payload: { marker },
+      expected_head: null,
+      git_anchor: gitAnchor
+    });
+    head = initialized.head;
   }
-};
-var analysisStrandSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: [
-    "technical_goal",
-    "suggested_architecture",
-    "required_modules",
-    "affected_files",
-    "implementation_steps",
-    "risks",
-    "dependencies",
-    "test_plan",
-    "rollback_plan",
-    "assumptions",
-    "created_at"
-  ],
-  properties: {
-    technical_goal: nonEmptyStringSchema,
-    suggested_architecture: stringArraySchema,
-    required_modules: stringArraySchema,
-    affected_files: stringArraySchema,
-    implementation_steps: stringArraySchema,
-    risks: stringArraySchema,
-    dependencies: stringArraySchema,
-    test_plan: stringArraySchema,
-    rollback_plan: stringArraySchema,
-    assumptions: stringArraySchema,
-    created_at: nonEmptyStringSchema
+  const state = await loadState(ledger);
+  const knownCandidates = /* @__PURE__ */ new Set([
+    ...state.genotype.genes.keys(),
+    ...state.phenotype.candidates.keys()
+  ]);
+  const scanCandidates = scan.mutation_candidates.filter(({ gene_id }) => !knownCandidates.has(gene_id));
+  const scanAppend = await appendObservationBatch(
+    ledger,
+    head.event_hash,
+    gitAnchor,
+    scan.observations,
+    scanCandidates,
+    scan.scan
+  );
+  head = scanAppend.append.head;
+  for (const candidate2 of scanCandidates) knownCandidates.add(candidate2.gene_id);
+  const knownLegacyHashes = new Set(
+    [...state.phenotype.observations.values()].flatMap(({ evidence_refs }) => evidence_refs).filter(({ kind, sha256 }) => kind === "legacy" && sha256 !== null).map(({ sha256 }) => sha256)
+  );
+  const newLegacyFiles = legacy.files.filter(({ sha256 }) => !knownLegacyHashes.has(sha256));
+  const newLegacyPaths = new Set(newLegacyFiles.map(({ path }) => path));
+  const legacyObservations = legacy.observations.filter(({ paths }) => paths.some((path) => newLegacyPaths.has(path)));
+  const legacyCandidates = legacy.mutation_candidates.filter(({ gene_id }) => !knownCandidates.has(gene_id));
+  let committedLegacyObservations = [];
+  if (legacyObservations.length > 0 || legacyCandidates.length > 0) {
+    const legacyAppend = await appendLegacyBatch(
+      ledger,
+      head.event_hash,
+      gitAnchor,
+      legacyObservations,
+      legacyCandidates
+    );
+    head = legacyAppend.append.head;
+    committedLegacyObservations = legacyAppend.observations;
+    await writeLegacyRollbackManifest({
+      project_storage_root: storageRoot,
+      files: newLegacyFiles,
+      created_at: (dependencies.now ?? (() => (/* @__PURE__ */ new Date()).toISOString()))()
+    });
   }
+  return {
+    status: "observed",
+    project_id: marker.project_id,
+    ledger_head: head.event_hash,
+    observations: [...scanAppend.observations, ...committedLegacyObservations],
+    mutation_candidates: [...scanCandidates, ...legacyCandidates],
+    scan: scan.scan,
+    recovery: null
+  };
+}
+async function scanProjectPhenotype(input) {
+  const started = performance.now();
+  const projectRoot2 = resolve9(requiredString6(input.project_root, "SCAN_PROJECT_ROOT_INVALID"));
+  const maxFiles = boundedInteger(input.max_files ?? DEFAULT_MAX_FILES, 1, MAX_SCAN_FILES, "SCAN_MAX_FILES_INVALID");
+  const maxDepth = boundedInteger(input.max_depth ?? DEFAULT_MAX_DEPTH, 0, MAX_SCAN_DEPTH, "SCAN_MAX_DEPTH_INVALID");
+  const dataRoot = input.data_root ? resolve9(input.data_root) : null;
+  const files = [];
+  let skippedFiles = 0;
+  let truncated = false;
+  let visitedEntries = 0;
+  let visitBudgetExhausted = false;
+  const maxVisitedEntries = Math.min(
+    MAX_SCAN_FILES * 4,
+    Math.max(maxFiles * 4, maxFiles + 128)
+  );
+  const visit = async (directory, depth) => {
+    if (visitBudgetExhausted) return;
+    const entries = (await readdir6(directory, { withFileTypes: true })).sort((left, right) => compareText4(left.name, right.name));
+    for (let entryIndex = 0; entryIndex < entries.length; entryIndex += 1) {
+      const entry = entries[entryIndex];
+      visitedEntries += 1;
+      if (visitedEntries > maxVisitedEntries) {
+        skippedFiles += entries.length - entryIndex;
+        truncated = true;
+        visitBudgetExhausted = true;
+        return;
+      }
+      const path = join3(directory, entry.name);
+      if (entry.isSymbolicLink()) {
+        skippedFiles += 1;
+        continue;
+      }
+      if (entry.isDirectory()) {
+        if (IGNORED_DIRECTORIES.has(entry.name.toLowerCase()) || dataRoot !== null && sameOrDescendant(path, dataRoot) || depth >= maxDepth) {
+          skippedFiles += 1;
+          if (depth >= maxDepth) truncated = true;
+          continue;
+        }
+        await visit(path, depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) {
+        skippedFiles += 1;
+        continue;
+      }
+      if (files.length >= maxFiles) {
+        skippedFiles += 1;
+        truncated = true;
+        continue;
+      }
+      const metadata = await lstat6(path);
+      const relativePath = relative7(projectRoot2, path).replaceAll("\\", "/");
+      files.push({
+        path: boundedObservedPath(relativePath),
+        size: metadata.size,
+        name: entry.name
+      });
+    }
+  };
+  await visit(projectRoot2, 0);
+  const scanEvidence = scanEvidenceRef(files, input.git_anchor ?? null);
+  const observations = [sourceInventory(files, scanEvidence, input.git_anchor ?? null)];
+  const candidates = [];
+  const packageFile = files.find(({ path }) => path === "package.json");
+  if (packageFile) {
+    const packageFacts = await packageJsonFacts(
+      projectRoot2,
+      packageFile,
+      scanEvidence,
+      files.map(({ path }) => path)
+    );
+    observations.push(...packageFacts.observations);
+    candidates.push(...packageFacts.candidates);
+  }
+  const otherManifests = files.filter(({ name }) => RECOGNIZED_MANIFESTS.has(name.toLowerCase()) && name !== "package.json").map(({ path }) => path).sort(compareText4);
+  if (otherManifests.length > 0) {
+    observations.push({
+      fact_type: "dependency_manifests",
+      summary: `Detected dependency manifests: ${otherManifests.slice(0, 16).join(", ")}.`,
+      paths: otherManifests.slice(0, MAX_FACT_ITEMS),
+      evidence_refs: [scanEvidence],
+      git_anchor: input.git_anchor ?? null
+    });
+  }
+  const testConfigs = files.filter(({ name }) => TEST_CONFIG_PATTERN.test(name)).map(({ path }) => path).sort(compareText4);
+  if (testConfigs.length > 0) {
+    observations.push({
+      fact_type: "test_configuration",
+      summary: `Detected ${testConfigs.length} test configuration file(s).`,
+      paths: testConfigs.slice(0, MAX_FACT_ITEMS),
+      evidence_refs: [scanEvidence],
+      git_anchor: input.git_anchor ?? null
+    });
+  }
+  for (const evidence of input.host_evidence ?? []) {
+    observations.push({
+      fact_type: "host_evidence",
+      summary: evidence.summary,
+      paths: [...evidence.paths],
+      evidence_refs: [{ ...evidence, paths: [...evidence.paths] }],
+      git_anchor: evidence.git_anchor
+    });
+  }
+  return {
+    observations: observations.slice(0, MAX_FACT_ITEMS),
+    mutation_candidates: candidates.slice(0, MAX_FACT_ITEMS),
+    scan: {
+      scanned_files: files.length,
+      skipped_files: skippedFiles,
+      truncated,
+      elapsed_ms: Number((performance.now() - started).toFixed(3))
+    }
+  };
+}
+async function packageJsonFacts(projectRoot2, file, evidence, scannedPaths) {
+  if (file.size > MAX_MANIFEST_BYTES) return { observations: [], candidates: [] };
+  let value;
+  try {
+    value = JSON.parse(await readFile8(join3(projectRoot2, "package.json"), "utf8"));
+  } catch {
+    return { observations: [], candidates: [] };
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { observations: [], candidates: [] };
+  }
+  const packageJson = value;
+  const observations = [];
+  const candidates = [];
+  const packageManager = typeof packageJson.packageManager === "string" ? packageJson.packageManager.split("@")[0] : inferredPackageManager(scannedPaths);
+  if (packageManager && detectSensitiveData(packageManager).length === 0) {
+    observations.push({
+      fact_type: "package_manager",
+      summary: `Project package manager: ${boundedText(packageManager, "PACKAGE_MANAGER_INVALID")}.`,
+      paths: ["package.json"],
+      evidence_refs: [evidence],
+      git_anchor: evidence.git_anchor
+    });
+  }
+  const dependencyNames = ["dependencies", "devDependencies"].flatMap((key) => objectKeys(packageJson[key])).filter((name) => /^[A-Za-z0-9@._/-]{1,128}$/.test(name) && detectSensitiveData(name).length === 0).sort(compareText4).slice(0, 32);
+  if (dependencyNames.length > 0) {
+    observations.push({
+      fact_type: "dependencies",
+      summary: `Declared package dependencies include: ${dependencyNames.join(", ")}.`,
+      paths: ["package.json"],
+      evidence_refs: [evidence],
+      git_anchor: evidence.git_anchor
+    });
+  }
+  const scripts = objectRecord(packageJson.scripts);
+  const testCommand = scripts && typeof scripts.test === "string" ? scripts.test.trim() : "";
+  if (testCommand.length > 0 && Buffer.byteLength(testCommand, "utf8") <= 384 && !/[\0\r\n]/.test(testCommand) && detectSensitiveData(testCommand).length === 0 && !/(?:no test specified|^echo\s+['"]?error)/i.test(testCommand)) {
+    candidates.push({
+      gene_id: deterministicUuid2(`test.command:${testCommand}`),
+      semantic_key: "test.command",
+      kind: "contract",
+      statement: `Use \`${testCommand}\` as the project test command.`,
+      scope: { paths: [], modules: [] },
+      expression_predicates: { task_kinds: [], operations: ["test"] },
+      regulates: ["testing"],
+      relationships: [],
+      evidence_refs: [evidence.evidence_id],
+      git_anchor: evidence.git_anchor,
+      source: "observation"
+    });
+  }
+  return { observations, candidates };
+}
+async function appendObservationBatch(ledger, expectedHead, gitAnchor, drafts, candidates, scan) {
+  let observations = [];
+  const append = await ledger.append({
+    event_type: "observation_recorded",
+    payload: (eventId) => {
+      observations = materializeObservations(drafts, eventId);
+      const payload = {
+        observations,
+        mutation_candidates: candidates,
+        scan
+      };
+      assertObservationPayloadBounds(payload);
+      return payload;
+    },
+    expected_head: expectedHead,
+    git_anchor: gitAnchor
+  });
+  return { append, observations };
+}
+async function appendLegacyBatch(ledger, expectedHead, gitAnchor, drafts, candidates) {
+  let observations = [];
+  const append = await ledger.append({
+    event_type: "legacy_imported",
+    payload: (eventId) => {
+      observations = materializeObservations(drafts, eventId);
+      const payload = { observations, mutation_candidates: candidates };
+      assertLegacyPayloadBounds(payload);
+      return payload;
+    },
+    expected_head: expectedHead,
+    git_anchor: gitAnchor
+  });
+  return { append, observations };
+}
+function assertObservationBatchBounds(drafts, candidates, scan) {
+  assertObservationPayloadBounds({
+    observations: materializeObservations(
+      drafts,
+      "00000000-0000-4000-8000-000000000000"
+    ),
+    mutation_candidates: candidates,
+    scan
+  });
+}
+function assertLegacyBatchBounds(drafts, candidates) {
+  assertLegacyPayloadBounds({
+    observations: materializeObservations(
+      drafts,
+      "00000000-0000-4000-8000-000000000000"
+    ),
+    mutation_candidates: candidates
+  });
+}
+function assertObservationPayloadBounds(payload) {
+  assertPayloadBounds(payload, {
+    label: "observation payload",
+    max_bytes: 65536,
+    max_items: MAX_FACT_ITEMS,
+    max_depth: 12
+  });
+}
+function assertLegacyPayloadBounds(payload) {
+  assertPayloadBounds(payload, {
+    label: "legacy import payload",
+    max_bytes: 65536,
+    max_items: MAX_FACT_ITEMS,
+    max_depth: 12
+  });
+}
+function materializeObservations(drafts, eventId) {
+  return drafts.map((draft, index) => ({
+    ...draft,
+    paths: [...draft.paths],
+    evidence_refs: draft.evidence_refs.map((evidence) => ({
+      ...evidence,
+      paths: [...evidence.paths]
+    })),
+    observation_id: `${eventId}:observation:${index}`,
+    created_event_id: eventId
+  }));
+}
+async function loadState(ledger) {
+  const events = await ledger.readCommittedEvents();
+  return reduceKernelState(events, async (hash2) => (await ledger.readPayload(hash2)).value);
+}
+function sourceInventory(files, evidence, gitAnchor) {
+  const extensions = /* @__PURE__ */ new Map();
+  let totalBytes = 0;
+  for (const file of files) {
+    totalBytes += file.size;
+    const extension = extname(file.path).toLowerCase() || "[none]";
+    extensions.set(extension, (extensions.get(extension) ?? 0) + 1);
+  }
+  const extensionSummary = [...extensions].sort(([left], [right]) => compareText4(left, right)).slice(0, 16).map(([extension, count]) => `${extension}:${count}`).join(", ");
+  return {
+    fact_type: "source_inventory",
+    summary: `Observed ${files.length} project files (${totalBytes} bytes); extensions: ${extensionSummary || "none"}.`,
+    paths: files.map(({ path }) => path).slice(0, MAX_FACT_ITEMS),
+    evidence_refs: [evidence],
+    git_anchor: gitAnchor
+  };
+}
+function scanEvidenceRef(files, gitAnchor) {
+  const digest = createHash4("sha256");
+  for (const file of files) {
+    digest.update(file.path);
+    digest.update("\0");
+    digest.update(String(file.size));
+    digest.update("\0");
+  }
+  const sha = digest.digest("hex");
+  return {
+    evidence_id: `scan-${sha.slice(0, 24)}`,
+    kind: "project_scan",
+    summary: `Bounded project inventory of ${files.length} files.`,
+    paths: files.map(({ path }) => path).slice(0, MAX_FACT_ITEMS),
+    sha256: sha,
+    git_anchor: gitAnchor
+  };
+}
+function normalizeHostEvidence(values) {
+  if (!Array.isArray(values) || values.length > MAX_FACT_ITEMS) {
+    throw new Error("HOST_EVIDENCE_INVALID");
+  }
+  if (detectSensitiveData(values).length > 0) throw new Error("SENSITIVE_PAYLOAD_REJECTED");
+  const seen = /* @__PURE__ */ new Set();
+  return values.map((value) => {
+    if (!value || typeof value !== "object") throw new Error("HOST_EVIDENCE_INVALID");
+    const evidenceId = boundedText(value.evidence_id, "HOST_EVIDENCE_ID_INVALID");
+    if (seen.has(evidenceId)) throw new Error("HOST_EVIDENCE_DUPLICATE");
+    seen.add(evidenceId);
+    if (![
+      "project_scan",
+      "git",
+      "test",
+      "build",
+      "ui",
+      "performance",
+      "host",
+      "legacy"
+    ].includes(value.kind)) {
+      throw new Error("HOST_EVIDENCE_KIND_INVALID");
+    }
+    if (!Array.isArray(value.paths) || value.paths.length > MAX_FACT_ITEMS) {
+      throw new Error("HOST_EVIDENCE_PATHS_INVALID");
+    }
+    if (value.sha256 !== null && !HASH_PATTERN9.test(value.sha256)) {
+      throw new Error("HOST_EVIDENCE_HASH_INVALID");
+    }
+    return {
+      evidence_id: evidenceId,
+      kind: value.kind,
+      summary: boundedText(value.summary, "HOST_EVIDENCE_SUMMARY_INVALID"),
+      paths: value.paths.map((path) => boundedPathText(
+        path,
+        "HOST_EVIDENCE_PATH_INVALID"
+      )),
+      sha256: value.sha256,
+      git_anchor: value.git_anchor === null ? null : boundedText(value.git_anchor, "HOST_EVIDENCE_GIT_ANCHOR_INVALID")
+    };
+  });
+}
+function validateObserveInput(input) {
+  if (!input || typeof input !== "object") throw new Error("OBSERVE_INPUT_INVALID");
+  if (!["initialize", "milestone", "post_task"].includes(input.mode)) {
+    throw new Error("OBSERVE_MODE_INVALID");
+  }
+  if (input.continuous_inheritance !== void 0 && typeof input.continuous_inheritance !== "boolean") {
+    throw new Error("CONTINUOUS_INHERITANCE_INVALID");
+  }
+  if (input.git_anchor !== void 0 && input.git_anchor !== null) {
+    boundedText(input.git_anchor, "OBSERVE_GIT_ANCHOR_INVALID");
+  }
+  return {
+    ...input,
+    project_root: requiredString6(input.project_root, "OBSERVE_PROJECT_ROOT_INVALID"),
+    max_files: input.max_files === void 0 ? void 0 : boundedInteger(input.max_files, 1, MAX_SCAN_FILES, "SCAN_MAX_FILES_INVALID"),
+    max_depth: input.max_depth === void 0 ? void 0 : boundedInteger(input.max_depth, 0, MAX_SCAN_DEPTH, "SCAN_MAX_DEPTH_INVALID"),
+    host_evidence: input.host_evidence ?? [],
+    legacy_roots: input.legacy_roots ?? [],
+    git_anchor: input.git_anchor ?? null
+  };
+}
+function deterministicUuid2(seed) {
+  const hex = createHash4("sha256").update(seed).digest("hex").slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20)}`;
+}
+function inferredPackageManager(paths) {
+  if (paths.includes("pnpm-lock.yaml")) return "pnpm";
+  if (paths.includes("yarn.lock")) return "yarn";
+  if (paths.includes("bun.lock") || paths.includes("bun.lockb")) return "bun";
+  if (paths.includes("package-lock.json") || paths.includes("npm-shrinkwrap.json")) return "npm";
+  return null;
+}
+function sameOrDescendant(path, root) {
+  const rel = relative7(root, resolve9(path));
+  return rel === "" || !rel.startsWith("..") && !rel.includes(":");
+}
+function objectKeys(value) {
+  const record3 = objectRecord(value);
+  return record3 ? Object.keys(record3) : [];
+}
+function objectRecord(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+function boundedInteger(value, minimum, maximum, code) {
+  if (!Number.isInteger(value) || Number(value) < minimum || Number(value) > maximum) {
+    throw new Error(code);
+  }
+  return Number(value);
+}
+function boundedText(value, code) {
+  const text = requiredString6(value, code);
+  if (Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES || /[\0\r\n]/.test(text)) {
+    throw new Error(code);
+  }
+  return text;
+}
+function boundedPathText(value, code) {
+  const text = requiredString6(value, code);
+  if (Buffer.byteLength(text, "utf8") > MAX_PATH_BYTES || /[\0\r\n]/.test(text)) {
+    throw new Error(code);
+  }
+  return text;
+}
+function boundedObservedPath(value) {
+  if (Buffer.byteLength(value, "utf8") <= MAX_PATH_BYTES) return value;
+  return `[long-path:${createHash4("sha256").update(value).digest("hex")}]`;
+}
+function requiredString6(value, code) {
+  if (typeof value !== "string" || value.length === 0) throw new Error(code);
+  return value;
+}
+function compareText4(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+// src/tools/observeProject.ts
+async function observeProject2(value, deps) {
+  const input = strictRecord(value, [
+    "project_root",
+    "mode",
+    "continuous_inheritance",
+    "max_files",
+    "max_depth",
+    "host_evidence",
+    "legacy_roots",
+    "git_anchor"
+  ], ["project_root", "mode"], "OBSERVE_INPUT_INVALID");
+  const projectRoot2 = nonemptyString(input.project_root, "PROJECT_ROOT_INVALID", 4096);
+  const mode = nonemptyString(input.mode, "OBSERVE_MODE_INVALID");
+  if (!["initialize", "milestone", "post_task", "recover"].includes(mode)) {
+    throw new Error("OBSERVE_MODE_INVALID");
+  }
+  if (mode === "recover") {
+    const extra = Object.keys(input).filter((key) => !["project_root", "mode"].includes(key));
+    if (extra.length > 0) throw new Error("RECOVER_INPUT_FIELDS_INVALID");
+    const { project_id, ledger } = await initializedLedger(projectRoot2, deps);
+    const recovery = await ledger.recover();
+    const head = await ledger.readHead();
+    return {
+      status: "recovered",
+      project_id,
+      ledger_head: head?.event_hash ?? "",
+      observations: [],
+      mutation_candidates: [],
+      scan: { scanned_files: 0, skipped_files: 0, truncated: false, elapsed_ms: 0 },
+      recovery: {
+        recovered: recovery.recovered,
+        quarantined_count: recovery.quarantined_paths.length,
+        completed_erasure_count: recovery.completed_erasure_hashes.length
+      }
+    };
+  }
+  if (input.continuous_inheritance !== void 0 && typeof input.continuous_inheritance !== "boolean") {
+    throw new Error("CONTINUOUS_INHERITANCE_INVALID");
+  }
+  return observeProject({
+    project_root: projectRoot2,
+    mode,
+    continuous_inheritance: input.continuous_inheritance,
+    max_files: optionalInteger(input.max_files, "MAX_FILES_INVALID"),
+    max_depth: optionalInteger(input.max_depth, "MAX_DEPTH_INVALID"),
+    host_evidence: input.host_evidence === void 0 ? [] : evidenceRefs(input.host_evidence),
+    legacy_roots: input.legacy_roots === void 0 ? [] : stringArray3(input.legacy_roots, "LEGACY_ROOTS_INVALID"),
+    git_anchor: input.git_anchor === void 0 ? null : nullableString3(input.git_anchor, "GIT_ANCHOR_INVALID", 256)
+  }, {
+    data_root: deps.data_root,
+    identity: deps.identity,
+    now: deps.now
+  });
+}
+function optionalInteger(value, code) {
+  if (value === void 0) return void 0;
+  if (!Number.isInteger(value)) throw new Error(code);
+  return Number(value);
+}
+
+// src/tools/proposeMutation.ts
+async function proposeMutation(value, deps) {
+  const input = strictRecord(value, [
+    "project_root",
+    "expected_head",
+    "action",
+    "semantic_key",
+    "candidate_gene",
+    "target_gene_id",
+    "relationships",
+    "evidence_refs",
+    "git_anchor",
+    "authority"
+  ], [
+    "project_root",
+    "expected_head",
+    "action",
+    "semantic_key",
+    "candidate_gene",
+    "target_gene_id",
+    "relationships",
+    "evidence_refs",
+    "git_anchor",
+    "authority"
+  ], "PROPOSE_INPUT_INVALID");
+  const projectRoot2 = nonemptyString(input.project_root, "PROJECT_ROOT_INVALID", 4096);
+  const action = nonemptyString(input.action, "PROPOSAL_ACTION_INVALID");
+  if (!["introduce", "supersede", "revoke", "erase"].includes(action)) {
+    throw new Error("PROPOSAL_ACTION_INVALID");
+  }
+  const proposal = {
+    expected_head: hashString(input.expected_head, "EXPECTED_HEAD_INVALID"),
+    action,
+    semantic_key: nonemptyString(input.semantic_key, "SEMANTIC_KEY_INVALID", 128),
+    candidate_gene: input.candidate_gene === null ? null : geneDraft(input.candidate_gene),
+    target_gene_id: input.target_gene_id === null ? null : uuidString(input.target_gene_id, "TARGET_GENE_ID_INVALID"),
+    relationships: relationships(input.relationships),
+    evidence_refs: stringArray3(input.evidence_refs, "EVIDENCE_REFS_INVALID"),
+    git_anchor: nullableString3(input.git_anchor, "GIT_ANCHOR_INVALID", 256),
+    authority: authority(input.authority)
+  };
+  const initialized = await initializedLedger(projectRoot2, deps);
+  return new MutationService({
+    ledger: initialized.ledger,
+    project_id: initialized.project_id
+  }).propose(proposal);
+}
+
+// src/tools/toolCatalog.ts
+var nonemptyString2 = { type: "string", minLength: 1 };
+var projectRoot = { ...nonemptyString2, maxLength: 4096 };
+var boundedString3 = { ...nonemptyString2, maxLength: 512 };
+var semanticKey = {
+  ...nonemptyString2,
+  maxLength: 128,
+  pattern: "^[a-z0-9][a-z0-9._-]*$"
 };
-var server = new Server(
+var hash = { type: "string", pattern: "^[0-9a-f]{64}$" };
+var uuid2 = {
+  type: "string",
+  pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+};
+var nullableBoundedString = {
+  anyOf: [{ ...nonemptyString2, maxLength: 256 }, { type: "null" }]
+};
+var boundedStringArray = {
+  type: "array",
+  maxItems: 64,
+  items: boundedString3
+};
+var authoritySchema = strictObject(
+  ["type", "actor_ref", "confirmation_ref"],
   {
-    name: "codedna",
-    version: "0.1.0"
-  },
+    type: { type: "string", enum: ["explicit_user", "project_policy"] },
+    actor_ref: boundedString3,
+    confirmation_ref: boundedString3
+  }
+);
+var relationshipSchema = strictObject(
+  ["gene_id", "type"],
   {
-    capabilities: {
-      tools: {}
+    gene_id: uuid2,
+    type: {
+      type: "string",
+      enum: ["extends", "compatible_with", "conflicts_with", "supersedes"]
     }
   }
 );
-var tools = [
+var relationshipArray2 = {
+  type: "array",
+  maxItems: 64,
+  items: relationshipSchema
+};
+var geneScopeSchema = strictObject(
+  ["paths", "modules"],
+  { paths: boundedStringArray, modules: boundedStringArray }
+);
+var expressionPredicatesSchema = strictObject(
+  ["task_kinds", "operations"],
+  { task_kinds: boundedStringArray, operations: boundedStringArray }
+);
+var geneDraftSchema = strictObject(
+  [
+    "gene_id",
+    "semantic_key",
+    "kind",
+    "statement",
+    "scope",
+    "expression_predicates",
+    "regulates",
+    "relationships",
+    "evidence_refs",
+    "git_anchor"
+  ],
   {
-    name: "codedna_normalize_research_intent",
-    description: "Preserve and structure an authorized local research request before CodeDNA planning.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["request", "authorization_mode"],
-      properties: {
-        request: nonEmptyStringSchema,
-        authorization_mode: { type: "string", enum: ["preauthorized_local_research"] }
-      }
-    }
+    gene_id: uuid2,
+    semantic_key: semanticKey,
+    kind: {
+      type: "string",
+      enum: ["hard_constraint", "contract", "decision", "invariant", "preference"]
+    },
+    statement: boundedString3,
+    scope: geneScopeSchema,
+    expression_predicates: expressionPredicatesSchema,
+    regulates: boundedStringArray,
+    relationships: relationshipArray2,
+    evidence_refs: boundedStringArray,
+    git_anchor: nullableBoundedString
+  }
+);
+var taskContextSchema = strictObject(
+  ["task_kind", "operations", "paths", "modules", "regulates"],
+  {
+    task_kind: boundedString3,
+    operations: boundedStringArray,
+    paths: boundedStringArray,
+    modules: boundedStringArray,
+    regulates: boundedStringArray
+  }
+);
+var evidenceRefSchema = strictObject(
+  ["evidence_id", "kind", "summary", "paths", "sha256", "git_anchor"],
+  {
+    evidence_id: boundedString3,
+    kind: {
+      type: "string",
+      enum: ["project_scan", "git", "test", "build", "ui", "performance", "host", "legacy"]
+    },
+    summary: { ...nonemptyString2, maxLength: 1024 },
+    paths: boundedStringArray,
+    sha256: { anyOf: [hash, { type: "null" }] },
+    git_anchor: nullableBoundedString
+  }
+);
+var expressGenesSchema = strictObject(
+  ["project_root", "git_head", "task_context"],
+  {
+    project_root: projectRoot,
+    git_head: nullableBoundedString,
+    task_context: taskContextSchema
+  }
+);
+var observeProjectSchema = strictObject(
+  ["project_root", "mode"],
+  {
+    project_root: projectRoot,
+    mode: { type: "string", enum: ["initialize", "milestone", "post_task", "recover"] },
+    continuous_inheritance: { type: "boolean" },
+    max_files: { type: "integer", minimum: 1, maximum: 1e4 },
+    max_depth: { type: "integer", minimum: 0, maximum: 16 },
+    host_evidence: { type: "array", maxItems: 64, items: evidenceRefSchema },
+    legacy_roots: boundedStringArray,
+    git_anchor: nullableBoundedString
+  }
+);
+var proposeMutationSchema = strictObject(
+  [
+    "project_root",
+    "expected_head",
+    "action",
+    "semantic_key",
+    "candidate_gene",
+    "target_gene_id",
+    "relationships",
+    "evidence_refs",
+    "git_anchor",
+    "authority"
+  ],
+  {
+    project_root: projectRoot,
+    expected_head: hash,
+    action: { type: "string", enum: ["introduce", "supersede", "revoke", "erase"] },
+    semantic_key: semanticKey,
+    candidate_gene: { anyOf: [geneDraftSchema, { type: "null" }] },
+    target_gene_id: { anyOf: [uuid2, { type: "null" }] },
+    relationships: relationshipArray2,
+    evidence_refs: boundedStringArray,
+    git_anchor: nullableBoundedString,
+    authority: authoritySchema
+  }
+);
+var decideMutationSchema = strictObject(
+  ["project_root", "proposal_id", "proposal_hash", "expected_head", "decision", "authority"],
+  {
+    project_root: projectRoot,
+    proposal_id: uuid2,
+    proposal_hash: hash,
+    expected_head: hash,
+    decision: { type: "string", enum: ["accept", "reject", "supersede", "revoke", "erase"] },
+    authority: authoritySchema
+  }
+);
+var toolDefinitions = [
+  {
+    name: "codedna_express_genes",
+    description: "Read only the relevant confirmed project genes for one structured task context.",
+    inputSchema: expressGenesSchema
   },
   {
-    name: "codedna_parse_requirement",
-    description: "Parse a natural-language user request into a structured CodeDNA Requirement Strand.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["request"],
-      properties: {
-        request: {
-          type: "string",
-          description: "The original user request to prepare for Codex."
-        },
-        project_profile: {
-          type: "object",
-          description: "Optional project profile returned by codedna_scan_project."
-        },
-        memory_rules: {
-          type: "array",
-          items: { type: "string" },
-          description: "Optional memory rules to attach instead of loading local memory."
-        },
-        save: {
-          type: "boolean",
-          description: "Whether to persist the generated strand. Defaults to true."
-        }
-      }
-    }
+    name: "codedna_observe_project",
+    description: "Explicitly record bounded project phenotype evidence and return inert mutation candidates.",
+    inputSchema: observeProjectSchema
   },
   {
-    name: "codedna_reverse_analyze",
-    description: "Generate the technical Analysis Strand from a Requirement Strand and optional project profile.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["requirement_strand"],
-      properties: {
-        requirement_strand: { type: "object" },
-        project_profile: { type: "object" },
-        save: { type: "boolean" }
-      }
-    }
+    name: "codedna_propose_mutation",
+    description: "Create an immutable project-gene mutation proposal without activating it.",
+    inputSchema: proposeMutationSchema
   },
   {
-    name: "codedna_pair_strands",
-    description: "Pair the Requirement Strand and Analysis Strand using Goal <-> Task, Constraint <-> Risk, Preference <-> Pattern, Feature <-> Module, Acceptance <-> Test, and Memory <-> Reuse rules.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["requirement_strand", "analysis_strand"],
-      properties: {
-        requirement_strand: { type: "object" },
-        analysis_strand: { type: "object" },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_scan_project",
-    description: "Scan a local project directory and return a structured Project Profile.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["project_path"],
-      properties: {
-        project_path: {
-          type: "string",
-          description: "Absolute or relative local project directory to scan."
-        },
-        max_depth: {
-          type: "number",
-          description: "Directory tree depth to include. Defaults to 3."
-        },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_generate_task_pack",
-    description: "Generate a copy-ready Markdown Codex Task Pack from CodeDNA strands, pairing result, and project context.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["requirement_strand", "analysis_strand", "pairing_result"],
-      properties: {
-        requirement_strand: { type: "object" },
-        analysis_strand: { type: "object" },
-        pairing_result: { type: "object" },
-        project_profile: { type: "object" },
-        research_intent: researchIntentSchema,
-        capability_route: { type: "object" },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_review_output",
-    description: "Review Codex output, diffs, logs, or summaries against the original request and CodeDNA analysis.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["requirement_strand", "analysis_strand", "codex_output"],
-      properties: {
-        requirement_strand: { type: "object" },
-        analysis_strand: { type: "object" },
-        codex_output: {
-          type: "string",
-          description: "Codex summary, diff, error log, or final output to review."
-        },
-        project_profile: { type: "object" },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_update_memory",
-    description: "Update CodeDNA local memory with preferences, patterns, project rules, or task history events.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        memory_patch: {
-          type: "object",
-          description: "Partial memory object to merge into local CodeDNA memory."
-        },
-        event: {
-          type: "object",
-          description: "Optional task-history event to persist."
-        },
-        successful_pattern: {
-          type: "object",
-          description: "Optional successful reusable pattern to append under memory/successful_patterns."
-        },
-        rejected_pattern: {
-          type: "object",
-          description: "Optional rejected pattern to append under memory/rejected_patterns."
-        }
-      }
-    }
-  },
-  {
-    name: "codedna_load_memory",
-    description: "Load CodeDNA local memory and return its storage root.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {}
-    }
-  },
-  {
-    name: "codedna_run_full_workflow",
-    description: "Run the complete CodeDNA workflow: load memory, scan project, build optional Project Genome, parse requirements, reverse analyze, pair strands, and generate a gated task pack.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["user_request"],
-      properties: {
-        user_request: { type: "string" },
-        project_path: { type: "string" },
-        optional_constraints: {
-          oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }]
-        },
-        mode: { type: "string", enum: ["plan_only", "task_pack", "full"] },
-        use_project_genome: { type: "boolean" },
-        use_memory: { type: "boolean" },
-        authorization_mode: { type: "string", enum: ["preauthorized_local_research"] },
-        available_capabilities: { type: "array", items: capabilityDescriptorSchema }
-      }
-    }
-  },
-  {
-    name: "codedna_route_capabilities",
-    description: "Select relevant host capabilities and return a host-executed route without calling plugins directly.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["objective"],
-      properties: {
-        objective: nonEmptyStringSchema,
-        research_intent: researchIntentSchema,
-        analysis_strand: analysisStrandSchema,
-        available_capabilities: { type: "array", items: capabilityDescriptorSchema }
-      }
-    }
-  },
-  {
-    name: "codedna_build_project_genome",
-    description: "Scan a project and write .codedna/project-genome.json with architecture, safe edit zones, forbidden zones, tests, and Codex rules.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["project_path"],
-      properties: {
-        project_path: { type: "string" },
-        project_profile: { type: "object" },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_review_diff",
-    description: "Review git diff text, Codex summary, or changed files for forbidden edits, secrets, dangerous commands, unrelated changes, missing tests, and repair needs.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["original_request"],
-      properties: {
-        original_request: { type: "string" },
-        requirement_strand: { type: "object" },
-        analysis_strand: { type: "object" },
-        pairing_result: { type: "object" },
-        guardrails: { type: "object" },
-        diff_text: { type: "string" },
-        changed_files: { type: "array", items: { type: "string" } },
-        codex_summary: { type: "string" },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_generate_guardrails",
-    description: "Generate execution guardrails from Requirement Strand, Analysis Strand, Project Profile, and Project Genome before Codex edits files.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["requirement_strand", "analysis_strand"],
-      properties: {
-        requirement_strand: { type: "object" },
-        analysis_strand: { type: "object" },
-        project_profile: { type: "object" },
-        project_genome: { type: "object" },
-        pairing_result: { type: "object" },
-        task_id: { type: "string" },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_validate_changes",
-    description: "Validate a Codex diff or changed-file list against CodeDNA guardrails and return violations, warnings, and a verdict.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["guardrails"],
-      properties: {
-        guardrails: { type: "object" },
-        diff_text: { type: "string" },
-        changed_files: { type: "array", items: { type: "string" } },
-        codex_summary: { type: "string" },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_generate_repair_task",
-    description: "Generate a focused next-round Codex repair task from Review Report, Diff Review, or Guardrails Validation.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["original_request"],
-      properties: {
-        original_request: { type: "string" },
-        review_report: { type: "object" },
-        diff_review: { type: "object" },
-        guardrails_validation: { type: "object" },
-        project_profile: { type: "object" },
-        project_genome: { type: "object" },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_propose_memory_update",
-    description: "Create a scoped memory update proposal without directly writing long-term user memory.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["source_text"],
-      properties: {
-        source_text: { type: "string" },
-        task_context: { type: "object" },
-        project_path: { type: "string" },
-        detected_preference: { type: "string" },
-        suggested_scope: { type: "string", enum: ["session", "project", "user"] },
-        reason: { type: "string" },
-        confidence: { type: "number" }
-      }
-    }
-  },
-  {
-    name: "codedna_confirm_memory_update",
-    description: "Confirm or reject a CodeDNA memory proposal and write confirmed memory to session, project, or user memory.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["proposal_id", "confirmed"],
-      properties: {
-        proposal_id: { type: "string" },
-        confirmed: { type: "boolean" },
-        edited_memory_text: { type: "string" },
-        target_scope: { type: "string", enum: ["session", "project", "user"] }
-      }
-    }
-  },
-  {
-    name: "codedna_generate_test_plan",
-    description: "Generate a copy-ready test plan for UI, API, bug fix, refactor, or general coding tasks.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["requirement_strand", "analysis_strand"],
-      properties: {
-        requirement_strand: { type: "object" },
-        analysis_strand: { type: "object" },
-        project_profile: { type: "object" },
-        project_genome: { type: "object" },
-        changed_files: { type: "array", items: { type: "string" } },
-        task_type: { type: "string", enum: ["ui", "api", "bug_fix", "refactor", "general"] },
-        save: { type: "boolean" }
-      }
-    }
-  },
-  {
-    name: "codedna_score_outcome",
-    description: "Score a Codex task outcome across requirement match, constraints, code quality, tests, architecture, and risk.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["original_request"],
-      properties: {
-        original_request: { type: "string" },
-        requirement_strand: { type: "object" },
-        analysis_strand: { type: "object" },
-        pairing_result: { type: "object" },
-        review_report: { type: "object" },
-        diff_review: { type: "object" },
-        test_plan_result: { type: "object" },
-        codex_output: { type: "string" }
-      }
-    }
+    name: "codedna_decide_mutation",
+    description: "Accept, reject, supersede, revoke, or erase one exact pending mutation proposal.",
+    inputSchema: decideMutationSchema
   }
 ];
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [...tools] }));
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const args = request.params.arguments ?? {};
-  try {
-    switch (request.params.name) {
-      case "codedna_normalize_research_intent":
-        return result(normalizeResearchIntent(args));
-      case "codedna_parse_requirement":
-        return result(await parseRequirement(args, memoryStore));
-      case "codedna_reverse_analyze":
-        return result(await reverseAnalyze(args, memoryStore));
-      case "codedna_pair_strands":
-        return result(await pairStrands(args, memoryStore));
-      case "codedna_route_capabilities":
-        return result(routeCapabilities(args));
-      case "codedna_scan_project":
-        return result(await scanProject(args, memoryStore));
-      case "codedna_generate_task_pack":
-        return result(await generateTaskPack(args, memoryStore));
-      case "codedna_review_output":
-        return result(await reviewCodexOutput(args, memoryStore));
-      case "codedna_update_memory":
-        return result(await updateMemory(args, memoryStore));
-      case "codedna_load_memory":
-        return result(await loadMemory(memoryStore));
-      case "codedna_run_full_workflow":
-        return result(await runFullWorkflow(args, memoryStore));
-      case "codedna_build_project_genome":
-        return result(await buildProjectGenome(args, memoryStore));
-      case "codedna_review_diff":
-        return result(await reviewDiff(args, memoryStore));
-      case "codedna_generate_guardrails":
-        return result(await generateGuardrails(args, memoryStore));
-      case "codedna_validate_changes":
-        return result(await validateChanges(args, memoryStore));
-      case "codedna_generate_repair_task":
-        return result(await generateRepairTask(args, memoryStore));
-      case "codedna_propose_memory_update":
-        return result(await proposeMemoryUpdate(args, memoryStore));
-      case "codedna_confirm_memory_update":
-        return result(await confirmMemoryUpdate(args, memoryStore));
-      case "codedna_generate_test_plan":
-        return result(await generateTestPlan(args, memoryStore));
-      case "codedna_score_outcome":
-        return result(await scoreOutcome(args, memoryStore));
-      default:
-        throw new Error(`Unknown CodeDNA tool: ${request.params.name}`);
-    }
-  } catch (error2) {
-    const message = error2 instanceof Error ? error2.message : String(error2);
-    return {
-      isError: true,
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              error: message,
-              tool: request.params.name
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-});
-function result(payload) {
+var toolHandlers = {
+  codedna_express_genes: expressGenes,
+  codedna_observe_project: observeProject2,
+  codedna_propose_mutation: proposeMutation,
+  codedna_decide_mutation: decideMutation
+};
+function strictObject(required2, properties) {
   return {
-    content: [
-      {
-        type: "text",
-        text: JSON.stringify(payload, null, 2)
-      }
-    ],
+    type: "object",
+    additionalProperties: false,
+    required: required2,
+    properties
+  };
+}
+
+// src/server.ts
+function systemDependencies() {
+  return { data_root: resolveKernelDataRoot(process.env, homedir()) };
+}
+function createCodeDnaServer(deps = systemDependencies()) {
+  const server = new Server(
+    { name: "codedna", version: "0.2.0" },
+    { capabilities: { tools: {} } }
+  );
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [...toolDefinitions]
+  }));
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const name = request.params.name;
+    if (!isCodeDnaToolName(name)) return errorResult("UNKNOWN_CODEDNA_TOOL", name);
+    try {
+      return successResult(await toolHandlers[name](request.params.arguments ?? {}, deps));
+    } catch (error2) {
+      return errorResult(errorCode(error2), name);
+    }
+  });
+  return server;
+}
+function successResult(payload) {
+  return {
+    content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
     structuredContent: payload
   };
 }
-var transport = new StdioServerTransport();
-await server.connect(transport);
+function errorResult(code, tool) {
+  const payload = { error: code, tool };
+  return {
+    isError: true,
+    content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+    structuredContent: payload
+  };
+}
+function isCodeDnaToolName(value) {
+  return Object.prototype.hasOwnProperty.call(toolHandlers, value);
+}
+function errorCode(error2) {
+  if (!(error2 instanceof Error)) return "CODEDNA_TOOL_FAILED";
+  const match = /^([A-Z][A-Z0-9_]*)(?::([A-Z][A-Z0-9_]*))?(?::|$)/.exec(error2.message);
+  if (!match) return "CODEDNA_TOOL_FAILED";
+  return match[2] ? `${match[1]}:${match[2]}` : match[1];
+}
+async function main() {
+  const server = createCodeDnaServer();
+  await server.connect(new StdioServerTransport());
+}
+if (process.argv[1] && resolve10(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}
+export {
+  createCodeDnaServer,
+  errorResult,
+  successResult,
+  systemDependencies
+};
