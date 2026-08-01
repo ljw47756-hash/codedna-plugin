@@ -1,7 +1,7 @@
 {
   "name": "codedna-plugin",
-  "version": "0.1.14+codex.20260715025258",
-  "description": "Optional native-first project genome and audit guidance for complex Codex coding work.",
+  "version": "0.2.0",
+  "description": "Durable local project genetic memory for Codex.",
   "author": {
     "name": "CodeDNA",
     "email": "ljw47756-hash@users.noreply.github.com",
@@ -12,23 +12,19 @@
   "license": "MIT",
   "keywords": [
     "codex",
-    "workflow",
     "mcp",
-    "requirements",
-    "review",
-    "guardrails",
     "memory",
     "genome",
-    "audit",
-    "routing",
-    "research"
+    "genetics",
+    "lineage",
+    "constraints"
   ],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "CodeDNA",
-    "shortDescription": "Optional native-first project genome and evidence-based audit guidance for Codex.",
-    "longDescription": "CodeDNA is an optional native-first genome and audit layer for complex Codex coding work. Ordinary tasks remain native Codex execution. When explicitly selected, CodeDNA can provide compact project genes, preserve its full double-strand workflow, guide host-executed capability routing, review real evidence, and store only confirmed local learning. Codex retains reasoning, implementation, verification, and final host-tool selection.",
+    "shortDescription": "Durable local project genes for Codex.",
+    "longDescription": "CodeDNA is local project genetic memory for Codex. It preserves confirmed project rules in an immutable lineage, expresses only relevant genes before covered work, records bounded observations as inert evidence, and changes effective genetics only through an explicit proposal decision. Ordinary Codex work remains untouched.",
     "developerName": "CodeDNA",
     "category": "Productivity",
     "capabilities": [
@@ -37,15 +33,16 @@
       "Local"
     ],
     "websiteURL": "https://github.com/ljw47756-hash/codedna-plugin",
-    "privacyPolicyURL": "https://github.com/ljw47756-hash/codedna-plugin#privacy-and-data",
+    "privacyPolicyURL": "https://github.com/ljw47756-hash/codedna-plugin#privacy-and-storage",
     "termsOfServiceURL": "https://github.com/ljw47756-hash/codedna-plugin/blob/main/LICENSE",
     "defaultPrompt": [
-      "Use CodeDNA genome_assist to provide only relevant project genes, hard constraints, and acceptance criteria before Codex implements this task.",
-      "Use CodeDNA audit to review this completed Codex result against the real diff, tests, tool evidence, and my original request.",
-      "Use CodeDNA full_genome for this high-risk change, including the complete requirement, analysis, pairing, guardrail, implementation, and audit chain.",
-      "Use CodeDNA genome_assist to refresh the Project Genome only if it is missing, explicitly requested, or demonstrably stale.",
-      "Use CodeDNA audit to produce concrete findings or pass from the available implementation evidence.",
-      "Use CodeDNA genome_assist for this preauthorized_local_research task: normalize the research intent, then let Codex choose and execute the relevant native capabilities."
+      "Initialize CodeDNA project genetics here and enable continuous inheritance.",
+      "Express only the CodeDNA project genes relevant to this implementation before editing.",
+      "Observe this project milestone as bounded phenotype evidence without activating new genes.",
+      "Remember this confirmed rule in this project's CodeDNA genetics.",
+      "Supersede the named project gene with this newly confirmed rule.",
+      "Revoke the named CodeDNA project gene after showing the exact pending proposal.",
+      "Erase the named CodeDNA project gene and its erasable private payload lineage after exact confirmation."
     ],
     "brandColor": "#38BDF8",
     "composerIcon": "./assets/icon.png",

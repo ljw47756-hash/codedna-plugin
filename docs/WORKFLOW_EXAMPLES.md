@@ -1,202 +1,89 @@
-# CodeDNA Workflow Examples
+# CodeDNA Project Genetics Examples
 
-## First Use
-
-1. Build the MCP server.
-2. Install or enable the plugin in Codex.
-3. Start a new Codex thread.
-4. Ask CodeDNA to prepare a coding task before implementation.
-
-Prompt:
+## Ordinary Native Work
 
 ```text
-Use CodeDNA to prepare this task:
-Add a login page with a dark minimal style. Support email login and verification-code login. Do not modify unrelated files. Run tests after completion.
+Fix the typo in README.md and verify the diff.
 ```
 
-## Real Project Test Flow
+Ordinary Codex work makes zero CodeDNA calls. CodeDNA does not plan, review, route tools, or select other plugins for this task.
 
-Run:
-
-```powershell
-cd C:\path\to\codedna-plugin\mcp-server
-npm run validate:real-project
-```
-
-This scans the CodeDNA plugin project, runs the MCP workflow through a real stdio client, writes a Task Pack, writes a Review Report, and updates memory.
-
-Generated report:
+## Initialize Project Genetics
 
 ```text
-C:\path\to\codedna-plugin\examples\real-project-validation\validation-report.md
+Initialize CodeDNA project genetics here and enable continuous inheritance.
 ```
 
-## Bad Output Review
+Codex calls `codedna_observe_project` with mode `initialize`. Initialization creates a stable project identity and records bounded phenotype evidence. Discovered candidates remain inert.
 
-Use Diff Review when Codex output looks suspicious:
+## Express Before Covered Work
 
 ```text
-Review this Codex output with CodeDNA:
-- Added shell: true
-- Added OPENAI_API_KEY=<redacted-example-value>
-- Modified .env
+Express the relevant CodeDNA genes before changing the authentication API, then implement normally.
 ```
 
-Expected verdict: `blocked`.
+Codex calls `codedna_express_genes` once with a structured task context. The call is read-only. After it returns, Codex chooses its own implementation and verification tools.
 
-## Fifth-Stage Deep Workflow
+No observation or mutation call runs automatically after completion.
 
-Use the full workflow tool for complex coding work:
-
-```json
-{
-  "tool": "codedna_run_full_workflow",
-  "arguments": {
-    "user_request": "Add a login page. Do not modify unrelated files. Run tests.",
-    "project_path": "C:\\path\\to\\codedna-plugin",
-    "mode": "task_pack",
-    "use_project_genome": true,
-    "use_memory": true
-  }
-}
-```
-
-Then generate guardrails before any edits:
-
-```json
-{
-  "tool": "codedna_generate_guardrails",
-  "arguments": {
-    "requirement_strand": "<from full workflow>",
-    "analysis_strand": "<from full workflow>",
-    "project_profile": "<from full workflow>",
-    "project_genome": "<from full workflow>"
-  }
-}
-```
-
-After Codex edits files, review the actual diff:
-
-```json
-{
-  "tool": "codedna_review_diff",
-  "arguments": {
-    "original_request": "Add a login page. Do not modify unrelated files. Run tests.",
-    "diff_text": "<git diff>",
-    "changed_files": ["src/components/LoginForm.tsx"],
-    "codex_summary": "Added login UI and ran npm test."
-  }
-}
-```
-
-If review fails, generate a focused repair task:
-
-```json
-{
-  "tool": "codedna_generate_repair_task",
-  "arguments": {
-    "original_request": "Add a login page. Do not modify unrelated files. Run tests.",
-    "diff_review": "<review diff result>",
-    "guardrails_validation": "<validate changes result>"
-  }
-}
-```
-
-## Project Genome
-
-Run `codedna_build_project_genome` against a project path to create:
+## Observe A Milestone
 
 ```text
-<project-root>\.codedna\project-genome.json
+Observe the current release milestone in CodeDNA without activating inferred rules.
 ```
 
-The genome records project type, framework, routing files, API files, safe edit zones, forbidden zones, test strategy, risk areas, and recommended Codex rules. Existing manual fields and manual forbidden zones are preserved on refresh.
+Codex calls `codedna_observe_project` with mode `milestone`. The result may contain observations and mutation candidates; neither changes the genotype.
 
-## Guardrails And Validation
-
-Generate guardrails before Codex edits. Validate the final diff after Codex edits:
-
-```json
-{
-  "tool": "codedna_validate_changes",
-  "arguments": {
-    "guardrails": "<guardrails result>",
-    "diff_text": "<git diff>",
-    "changed_files": ["package-lock.json", "src/components/LoginForm.tsx"]
-  }
-}
-```
-
-Expected behavior:
-
-- Forbidden files create violations.
-- Important deletions block acceptance.
-- Missing tests create warnings or required fixes.
-- Large unrequested refactors are flagged.
-
-## Memory Update
-
-Use memory evolution with proposal and confirmation:
+## Remember A Confirmed Rule
 
 ```text
-Remember that I prefer dark minimal UI and scoped diffs.
+Remember this as a project gene: authentication endpoints must preserve the existing error envelope.
 ```
 
-Expected tools:
+For an explicit current-turn instruction like this, Codex may:
 
-1. `codedna_propose_memory_update`
-2. `codedna_confirm_memory_update`
+1. Call `codedna_propose_mutation` with action `introduce` and the current ledger head.
+2. Show or retain the exact proposal ID and hash.
+3. Call `codedna_decide_mutation` with decision `accept` and the same current-turn authority.
 
-Session constraints go to session memory. Current-project rules go to project memory. Long-term user preferences require explicit remember language or user confirmation.
+Without explicit authority, stop after the inert proposal.
 
-## Test Plan And Outcome Score
+## Supersede A Gene
 
-Generate a task-type test plan:
-
-```json
-{
-  "tool": "codedna_generate_test_plan",
-  "arguments": {
-    "task_type": "ui",
-    "changed_files": ["src/components/LoginForm.tsx"]
-  }
-}
+```text
+Supersede gene <gene-id> with this confirmed replacement rule: use versioned authentication error envelopes.
 ```
 
-## Self-Benchmark Evolution
+Use `codedna_propose_mutation` action `supersede`, then `codedna_decide_mutation` decision `supersede` only for the exact proposal.
 
-Use this flow before publishing a CodeDNA update:
+## Revoke A Gene
 
-```powershell
-cd C:\path\to\codedna-plugin\mcp-server
-npm run benchmark:evolve -- --rounds=1 --cases=100 --threshold=95 --dry-run
+```text
+Revoke gene <gene-id>; this project rule no longer applies.
 ```
 
-If the dry run passes, write local evolution memory and refresh the public sanitized reports:
+Use an exact revoke proposal and matching revoke decision. Revocation changes status while retaining causal history.
 
-```powershell
-npm run benchmark:evolve -- --rounds=1 --cases=100 --threshold=95 --seed=20260616
+## Erase A Gene
+
+```text
+Erase gene <gene-id> and its erasable private payload lineage.
 ```
 
-Expected result:
+Use an exact erase proposal and matching erase decision. Erasure removes the authorized private payload closure and leaves an opaque causal tombstone so the ledger remains verifiable.
 
-- Overall accuracy is at least 95%.
-- The workflow still follows Requirement Strand -> Pairing Review -> Analysis Strand -> Codex Task Pack -> Reverse Review -> Memory Evolution.
-- Full run details stay local under `data/memory/evolution/`.
-- Public summaries are written to `docs/BENCHMARK_REPORT.md` and `docs/EVOLUTION_LOG.md`.
+## Recover Storage
 
-Score the finished work:
-
-```json
-{
-  "tool": "codedna_score_outcome",
-  "arguments": {
-    "original_request": "Add a login page.",
-    "diff_review": "<diff review result>",
-    "test_plan_result": {
-      "tests_run": ["npm test"],
-      "passed": true
-    }
-  }
-}
+```text
+Recover this project's CodeDNA ledger only. Do not scan or observe the project.
 ```
+
+Use `codedna_observe_project` mode `recover`. Recovery performs locked repair only and returns zero new observations and candidates.
+
+## Disable Continuous Inheritance
+
+```text
+Disable CodeDNA continuous inheritance for this project but keep its existing genetics.
+```
+
+Remove only the managed CodeDNA block from root `AGENTS.md` and set `.codedna/project.json` `continuous_inheritance` to `false`. Do not call a genetic tool and do not delete stable storage.

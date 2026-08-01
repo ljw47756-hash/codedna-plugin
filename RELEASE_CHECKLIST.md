@@ -1,51 +1,48 @@
-# CodeDNA Release Checklist
+# CodeDNA 0.2.0 Release Checklist
 
-Use this checklist before sharing or packaging CodeDNA.
+## Kernel Verification
 
-## Required Verification
+- [ ] Run `npm test` from `mcp-server`.
+- [ ] Run `npm run smoke` and confirm the four-tool lifecycle.
+- [ ] Run `npm run benchmark:kernel` and confirm 10,000-gene local p95 is at most 500 ms.
+- [ ] Run `npm run test:host-blackbox` only after installing the release candidate.
+- [ ] Confirm ordinary Codex work makes zero CodeDNA calls and does not change storage.
+- [ ] Confirm continuous inheritance makes one pre-edit expression call, no write calls, and no post-task calls.
 
-- [ ] Run `npm test` from `C:\path\to\codedna-plugin\mcp-server`.
-- [ ] Run `npm run build` from `C:\path\to\codedna-plugin\mcp-server`.
-- [ ] Run `npm run smoke` from `C:\path\to\codedna-plugin\mcp-server`.
-- [ ] Run `npm run validate:real-project` from `C:\path\to\codedna-plugin\mcp-server`.
-- [ ] Run `npm run benchmark:evolve -- --rounds=1 --cases=100 --threshold=95 --dry-run`.
-- [ ] For release, run `npm run benchmark:evolve -- --rounds=1 --cases=100 --threshold=95 --seed=20260616`.
-- [ ] Run the plugin validator against `C:\path\to\codedna-plugin`.
-- [ ] Run an English scan outside `node_modules`, `dist`, and `data`.
-- [ ] Run a wrong-direction file scan for non-plugin app leftovers.
-- [ ] Run a development-marker scan outside `node_modules`, `dist`, and `data`.
+## Plugin Surface
 
-## Plugin Structure
+- [ ] `.codex-plugin/plugin.json` base version is `0.2.0`.
+- [ ] `skills/` contains only `codedna-project-genetics`.
+- [ ] MCP exposes only `codedna_express_genes`, `codedna_observe_project`, `codedna_propose_mutation`, and `codedna_decide_mutation`.
+- [ ] Startup and tool listing create no files.
+- [ ] Current docs describe project genetic memory only.
+- [ ] The plugin validator passes.
 
-- [ ] `.codex-plugin/plugin.json` exists.
-- [ ] `.mcp.json` points to `./mcp-server/dist/server.js`.
-- [ ] `skills/` contains every CodeDNA `SKILL.md`.
-- [ ] `.agents/plugins/marketplace.json` points to `./plugins/codedna-plugin`.
-- [ ] `README.md`, `CHANGELOG.md`, and `docs/` are current.
-- [ ] Fifth-stage MCP tools are registered in `mcp-server/src/server.ts`.
-- [ ] Project Genome support writes `.codedna/project-genome.json` in target projects.
-- [ ] Layered memory directories exist for user, project, session, and proposals.
+## Package And Mirror
 
-## Publish Readiness
+- [ ] `mcp-server/dist` contains only `server.js`.
+- [ ] Root and generated marketplace mirror hashes match.
+- [ ] Root and mirror manifest versions match exactly.
+- [ ] `.agents/plugins/marketplace.json` still points to `./plugins/codedna-plugin`.
+- [ ] `node_modules`, local data, raw transcripts, credentials, private project content, and personal paths are absent.
+- [ ] The local marketplace cachebuster is newer than the installed candidate.
 
-- [ ] Version contains the intended release or local cachebuster.
-- [ ] Generated runtime `data/` is not packaged unless intentionally included as sample output.
-- [ ] `node_modules/` is not packaged.
-- [ ] `mcp-server/dist/` is regenerated from current TypeScript.
-- [ ] Review Report verdict states are documented: `pass`, `pass_with_warnings`, `needs_fix`, `blocked`.
-- [ ] Diff Review, Guardrails, Repair Chain, Test Plan, and Outcome Score are documented.
-- [ ] Guardrails forbid environment, package-manager, and build-config files by default unless explicitly requested.
-- [ ] Long-term user memory requires explicit remember language or confirmation.
-- [ ] Self-benchmark accuracy is at least 95%.
-- [ ] Public benchmark docs are sanitized and contain no local user paths.
-- [ ] Full benchmark memory remains under ignored `data/memory/evolution/`.
+## Genetic Semantics
 
-## Codex App Validation
+- [ ] Observation and legacy import create phenotype evidence only.
+- [ ] Proposals are inert and immutable.
+- [ ] Only an exact decision changes effective genes.
+- [ ] Stale heads and replayed decisions fail closed.
+- [ ] Expression is deterministic, bounded, scan-free, network-free, and read-only.
+- [ ] Recovery acquires the writer lock and creates no phenotype observation.
+- [ ] Sensitive payloads are rejected without echoing secrets.
+- [ ] Erasure removes only the authorized payload closure and preserves causal tombstones.
 
-- [ ] If CLI works, install with `codex plugin add codedna-plugin@codedna-local`.
-- [ ] If CLI returns `Access is denied`, use the manual Codex App flow in `docs/INSTALL_WINDOWS.md`.
-- [ ] Open a new Codex thread after install or reinstall.
-- [ ] Confirm CodeDNA skills and `codedna_*` tools are available.
-- [ ] Confirm `codedna_run_full_workflow` returns a task pack or clarification questions.
-- [ ] Confirm `codedna_review_diff` blocks plaintext secrets and dangerous commands.
-- [ ] Confirm `codedna_generate_repair_task` creates a focused repair task when review fails.
+## Installed Acceptance
+
+- [ ] Preserve the installed `0.1.14` cache for rollback until acceptance completes.
+- [ ] Install `0.2.0+codex.<UTC>` from `codedna-local`.
+- [ ] Open a new Codex task and confirm one skill plus four tools are visible.
+- [ ] Run ordinary and continuous-inheritance black-box scenarios.
+- [ ] Confirm `codex plugin list` and `codex mcp list` show the intended release.
+- [ ] Do not merge, push, or restore the remote marketplace source until the user chooses the integration path.

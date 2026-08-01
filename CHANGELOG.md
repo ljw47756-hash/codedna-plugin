@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 - Project Genetic Memory Kernel
+
+- Replaced the workflow and generic review surface with a thin project genetic-memory kernel.
+- Added an immutable SHA-256 causal ledger, recoverable indexes, bounded phenotype observation, explicit mutation proposals, and exact decision-gated gene activation.
+- Exposed exactly four MCP tools for expression, observation/recovery, mutation proposal, and mutation decision.
+- Added one narrowly triggered `codedna-project-genetics` skill; ordinary Codex work performs zero CodeDNA calls.
+- Kept expression deterministic, model-free, network-free, scan-free, read-only, and bounded to 12 genes and 6,144 bytes.
+- Moved stable project genetics outside repositories while retaining only project identity and inheritance settings under `.codedna/project.json`.
+- Added startup zero-write, real MCP lifecycle, recovery, privacy, replay, erasure, performance, and host black-box coverage.
+
 ## 0.1.14+codex.20260715025258 - Native-First Capability Routing
 
 - Repositioned CodeDNA as an optional native-first project genome and evidence-based audit layer; ordinary coding remains native Codex work unless CodeDNA is explicitly selected or required by project policy.

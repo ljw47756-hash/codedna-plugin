@@ -1,0 +1,4 @@
+interface:
+  display_name: "CodeDNA Project Genetics"
+  short_description: "Persist and express confirmed project genes"
+  default_prompt: "Use CodeDNA project genetics for an explicit genetic-memory action without changing native Codex planning."
