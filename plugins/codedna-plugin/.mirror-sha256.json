@@ -1,0 +1,70 @@
+{
+  "schema": "mirror.v1",
+  "files": [
+    {
+      "path": ".codex-plugin/plugin.json",
+      "bytes": 2310,
+      "sha256": "2e5d3ec136ba235c5ddf2fbf8fee20b304c2e8d2e8cc51db3b6f75f8a67c5d88"
+    },
+    {
+      "path": ".mcp.json",
+      "bytes": 228,
+      "sha256": "77287dcb91f6a22398b75079b010b26b0616a8efee60b34c282f72b5c7676771"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 5569,
+      "sha256": "fb4770f6f51a2a0a595cc0a7774bd9a838e8ab1caffc54d0fb8493aa452d2490"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1085,
+      "sha256": "13fdeb78979417dac253b8f257d9805f8cc7c66b4b29ed892929246b6a200605"
+    },
+    {
+      "path": "README.md",
+      "bytes": 4748,
+      "sha256": "d6e8dc0141633e561c47411cd0761e96db620169df212e1cd793e305d5666014"
+    },
+    {
+      "path": "RELEASE_CHECKLIST.md",
+      "bytes": 2483,
+      "sha256": "6f84223127f75d8e0bc3bfa09f687625c9bf32143b1d8d972dc5a629c420018f"
+    },
+    {
+      "path": "assets/icon.png",
+      "bytes": 7833,
+      "sha256": "66fa95d9e00d25f991006eed3ad7217655940e3e4af072b662f7882e094e6e8b"
+    },
+    {
+      "path": "docs/INSTALL_WINDOWS.md",
+      "bytes": 1887,
+      "sha256": "e53d366f50ba73a14800c20e591e229f597f792720ba9fb514cffe78a2038b8e"
+    },
+    {
+      "path": "docs/TROUBLESHOOTING.md",
+      "bytes": 3426,
+      "sha256": "abe694c317e1f535738bcd280702d3834ca33369cb6cdbb7aa5e3d83a103bc0a"
+    },
+    {
+      "path": "docs/WORKFLOW_EXAMPLES.md",
+      "bytes": 3063,
+      "sha256": "f7f927cb65ba0019750363c89dbd5da22eb329ae7f286dbbf5df3f9feebbbe57"
+    },
+    {
+      "path": "mcp-server/dist/server.js",
+      "bytes": 880006,
+      "sha256": "c45793bbec2895e006c465e2a8546851dca98b612596a97c99abbc61d48ea8be"
+    },
+    {
+      "path": "mcp-server/package.json",
+      "bytes": 897,
+      "sha256": "6fd35f7455d99b5ce4a6d7334bc1166774d6309b1230f60f392641e4ff4d08e3"
+    },
+    {
+      "path": "skills/codedna-project-genetics/SKILL.md",
+      "bytes": 2761,
+      "sha256": "8cc57ca676113d368057d69786cd7c67fdab80a34368963013d25add552c627e"
+    }
+  ]
+}

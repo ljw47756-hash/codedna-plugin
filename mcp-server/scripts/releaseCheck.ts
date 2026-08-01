@@ -1,29 +1,51 @@
-import { access, readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { createHash } from "node:crypto";
+import { watch } from "node:fs";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { verifyPluginMirror } from "../../scripts/verify-plugin-mirror.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serverRoot = resolve(here, "..");
 const pluginRoot = resolve(serverRoot, "..");
-
-const requiredFiles = [
-  ".codex-plugin/plugin.json",
-  ".mcp.json",
-  "README.md",
-  "CHANGELOG.md",
-  "RELEASE_CHECKLIST.md",
-  "docs/INSTALL_WINDOWS.md",
-  "docs/TROUBLESHOOTING.md",
-  "docs/WORKFLOW_EXAMPLES.md",
-  "examples/full-workflow/input-requirement.md",
-  "examples/real-project-validation/validation-report.md",
-  "mcp-server/package.json",
-  "mcp-server/tsconfig.json",
-  "mcp-server/src/server.ts"
+const mirrorRoot = join(pluginRoot, "plugins", "codedna-plugin");
+const EXPECTED_BASE_VERSION = "0.2.0";
+const EXPECTED_SKILLS = ["codedna-project-genetics"];
+const EXPECTED_TOOLS = [
+  "codedna_express_genes",
+  "codedna_observe_project",
+  "codedna_propose_mutation",
+  "codedna_decide_mutation"
 ];
-
-const requiredSkillDirs = [
+export const LEGACY_PUBLIC_TOOL_NAMES = [
+  "codedna_normalize_research_intent",
+  "codedna_parse_requirement",
+  "codedna_reverse_analyze",
+  "codedna_pair_strands",
+  "codedna_scan_project",
+  "codedna_generate_task_pack",
+  "codedna_review_output",
+  "codedna_update_memory",
+  "codedna_load_memory",
+  "codedna_run_full_workflow",
+  "codedna_route_capabilities",
+  "codedna_build_project_genome",
+  "codedna_review_diff",
+  "codedna_generate_guardrails",
+  "codedna_validate_changes",
+  "codedna_generate_repair_task",
+  "codedna_propose_memory_update",
+  "codedna_confirm_memory_update",
+  "codedna_generate_test_plan",
+  "codedna_score_outcome"
+] as const;
+const LEGACY_PUBLIC_TERMS = [
+  ...LEGACY_PUBLIC_TOOL_NAMES,
+  "full_genome",
+  "genome_assist",
   "codedna-orchestrator",
   "requirement-capture",
   "reverse-analysis",
@@ -34,156 +56,221 @@ const requiredSkillDirs = [
   "bug-repair",
   "memory-evolution"
 ];
-
-const missing: string[] = [];
-for (const file of requiredFiles) {
-  if (!(await exists(join(pluginRoot, file)))) {
-    missing.push(file);
-  }
-}
-for (const skill of requiredSkillDirs) {
-  const file = join(pluginRoot, "skills", skill, "SKILL.md");
-  if (!(await exists(file))) {
-    missing.push(`skills/${skill}/SKILL.md`);
-  }
-}
-
-const plugin = JSON.parse(await readFile(join(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
-const mcp = JSON.parse(await readFile(join(pluginRoot, ".mcp.json"), "utf8"));
-const codednaServer = mcp.mcpServers?.codedna;
-const marketplacePath = join(pluginRoot, ".agents", "plugins", "marketplace.json");
-const marketplace = (await exists(marketplacePath)) ? JSON.parse(await readFile(marketplacePath, "utf8")) : null;
-const serverSource = await readFile(join(pluginRoot, "mcp-server", "src", "server.ts"), "utf8");
-
-const requiredTools = [
-  "codedna_load_memory",
-  "codedna_scan_project",
-  "codedna_build_project_genome",
-  "codedna_run_full_workflow",
-  "codedna_normalize_research_intent",
-  "codedna_parse_requirement",
-  "codedna_reverse_analyze",
-  "codedna_pair_strands",
-  "codedna_route_capabilities",
-  "codedna_generate_task_pack",
-  "codedna_generate_guardrails",
-  "codedna_validate_changes",
-  "codedna_review_diff",
-  "codedna_review_output",
-  "codedna_generate_repair_task",
-  "codedna_propose_memory_update",
-  "codedna_confirm_memory_update",
-  "codedna_generate_test_plan",
-  "codedna_score_outcome",
-  "codedna_update_memory"
+const ACTIVE_PUBLIC_TEXT = [
+  ".codex-plugin/plugin.json",
+  ".mcp.json",
+  "README.md",
+  "RELEASE_CHECKLIST.md",
+  "docs/INSTALL_WINDOWS.md",
+  "docs/TROUBLESHOOTING.md",
+  "docs/WORKFLOW_EXAMPLES.md",
+  "mcp-server/package.json",
+  "skills/codedna-project-genetics/SKILL.md"
 ];
 
-const requiredToolSet = new Set(requiredTools);
-const registeredTools = extractRegisteredToolNames(serverSource);
-const registeredToolSet = new Set(registeredTools);
-const duplicateTools = [...new Set(registeredTools.filter((name, index) => registeredTools.indexOf(name) !== index))];
-const missingTools = requiredTools.filter((name) => !registeredToolSet.has(name));
-const extraTools = [...registeredToolSet].filter((name) => !requiredToolSet.has(name));
-
-if (requiredToolSet.size !== requiredTools.length) {
-  missing.push("release check requiredTools must contain unique names");
-}
-if (duplicateTools.length > 0) {
-  missing.push(`server.ts tool registrations must be unique; duplicates: ${duplicateTools.join(", ")}`);
-}
-if (missingTools.length > 0) {
-  missing.push(`server.ts is missing registered tools: ${missingTools.join(", ")}`);
-}
-if (extraTools.length > 0) {
-  missing.push(`server.ts registers unexpected tools: ${extraTools.join(", ")}`);
+export interface ReleaseCheckSummary {
+  ok: true;
+  base_version: string;
+  skills: string[];
+  tools: string[];
+  mirror_verified: true;
+  startup_writes: number;
 }
 
-if (plugin.hooks) {
-  missing.push("plugin.json must not include unsupported hooks field");
-}
-if (plugin.name !== "codedna-plugin") {
-  missing.push("plugin.json name must be codedna-plugin");
-}
-if (plugin.skills !== "./skills/") {
-  missing.push("plugin.json skills path must be ./skills/");
-}
-if (plugin.mcpServers !== "./.mcp.json") {
-  missing.push("plugin.json mcpServers path must be ./.mcp.json");
-}
-if (!mcp.mcpServers || typeof mcp.mcpServers !== "object") {
-  missing.push(".mcp.json must use the mcpServers wrapper accepted by the current Codex plugin loader");
-}
-if (codednaServer?.args?.[0] !== "./mcp-server/dist/server.js") {
-  missing.push(".mcp.json codedna server path must be ./mcp-server/dist/server.js");
-}
-if (codednaServer?.cwd !== ".") {
-  missing.push(".mcp.json codedna server cwd must be .");
-}
-if (codednaServer?.env?.CODEDNA_DATA_DIR === "./data") {
-  missing.push(".mcp.json must not depend on CODEDNA_DATA_DIR=./data");
-}
-if (marketplace && !marketplace.plugins?.some((entry: any) => entry.name === "codedna-plugin" && entry.source?.path === "./plugins/codedna-plugin")) {
-  missing.push("marketplace must include codedna-plugin entry pointing to ./plugins/codedna-plugin");
-}
+export async function runReleaseCheck(): Promise<{
+  fullVersion: string;
+  summary: ReleaseCheckSummary;
+}> {
+  const plugin = await readJson(join(pluginRoot, ".codex-plugin", "plugin.json"));
+  const mirrorPlugin = await readJson(join(mirrorRoot, ".codex-plugin", "plugin.json"));
+  const packageJson = await readJson(join(serverRoot, "package.json"));
+  const mirrorPackage = await readJson(join(mirrorRoot, "mcp-server", "package.json"));
+  const skills = await skillDirectoryNames(pluginRoot);
+  assertEqual(skills, EXPECTED_SKILLS, "skill inventory");
 
-if (missing.length > 0) {
-  throw new Error(`Release check failed:\n${missing.map((item) => `- ${item}`).join("\n")}`);
-}
+  const fullVersion = requiredString(plugin.version, "plugin manifest version");
+  if (!/^0\.2\.0\+codex\.\d{14}$/.test(fullVersion)) {
+    throw new Error(`Plugin manifest must have a release cachebuster: ${fullVersion}`);
+  }
+  if (mirrorPlugin.version !== fullVersion) throw new Error("Root and mirror manifest versions differ.");
+  const baseVersion = fullVersion.split("+")[0];
+  if (baseVersion !== EXPECTED_BASE_VERSION) throw new Error(`Unexpected base version: ${baseVersion}`);
+  if (packageJson.version !== baseVersion || mirrorPackage.version !== baseVersion) {
+    throw new Error("Plugin, root package, and mirror package base versions differ.");
+  }
 
-console.log(
-  JSON.stringify(
-    {
+  assertEqual(await listRelativeFiles(join(serverRoot, "dist")), ["server.js"], "dist inventory");
+  await assertNoLegacyPublicNames();
+  await verifyPluginMirror(pluginRoot, mirrorRoot);
+
+  const startup = await inspectBundledServer(baseVersion);
+  assertEqual(startup.tools, EXPECTED_TOOLS, "MCP tool inventory");
+  if (startup.serverVersion !== baseVersion) {
+    throw new Error(`Bundled server version ${startup.serverVersion} differs from ${baseVersion}.`);
+  }
+  if (startup.writes !== 0) throw new Error(`Server startup performed ${startup.writes} storage writes.`);
+
+  return {
+    fullVersion,
+    summary: {
       ok: true,
-      plugin: plugin.name,
-      version: plugin.version,
-      required_files: requiredFiles.length,
-      required_skills: requiredSkillDirs.length,
-      required_tools: requiredTools.length,
-      marketplace: marketplace?.name ?? null
-    },
-    null,
-    2
-  )
-);
+      base_version: baseVersion,
+      skills,
+      tools: startup.tools,
+      mirror_verified: true,
+      startup_writes: startup.writes
+    }
+  };
+}
 
-async function exists(path: string): Promise<boolean> {
+async function inspectBundledServer(baseVersion: string): Promise<{
+  tools: string[];
+  serverVersion: string;
+  writes: number;
+}> {
+  const workspace = await mkdtemp(join(tmpdir(), "codedna-release-startup-"));
+  const dataRoot = join(workspace, "data");
+  await mkdir(dataRoot);
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [join(serverRoot, "dist", "server.js")],
+    cwd: pluginRoot,
+    env: { ...stringEnvironment(), CODEDNA_DATA_DIR: dataRoot },
+    stderr: "pipe"
+  });
+  const client = new Client({ name: "codedna-release-check", version: baseVersion }, { capabilities: {} });
+  let tools: string[] = [];
+  let serverVersion = "";
   try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
+    const writes = await observeFilesystemWrites(dataRoot, async () => {
+      await client.connect(transport);
+      tools = (await client.listTools()).tools.map((tool) => tool.name);
+      serverVersion = client.getServerVersion()?.version ?? "";
+      if (!serverVersion) throw new Error("Bundled MCP server did not report a version.");
+      await client.close();
+    });
+    return { tools, serverVersion, writes };
+  } finally {
+    await client.close().catch(() => undefined);
+    await rm(workspace, { recursive: true, force: true });
   }
 }
 
-function extractRegisteredToolNames(sourceText: string): string[] {
-  const sourceFile = ts.createSourceFile("server.ts", sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const declaration = sourceFile.statements
-    .filter(ts.isVariableStatement)
-    .flatMap((statement) => [...statement.declarationList.declarations])
-    .find((item) => ts.isIdentifier(item.name) && item.name.text === "tools");
-  if (!declaration?.initializer) {
-    return [];
+export async function observeFilesystemWrites(
+  root: string,
+  action: () => Promise<void>
+): Promise<number> {
+  await mkdir(root, { recursive: true });
+  const before = await snapshotTree(root);
+  let observedEvents = 0;
+  const watcher = watch(root, { persistent: false }, () => { observedEvents += 1; });
+  let failure: unknown;
+  try {
+    await action();
+  } catch (error) {
+    failure = error;
   }
+  await new Promise((resolveDelay) => setTimeout(resolveDelay, 75));
+  watcher.close();
+  const after = await snapshotTree(root);
+  if (failure) throw failure;
+  return Math.max(observedEvents, changedEntryCount(before, after));
+}
 
-  let initializer: ts.Expression = declaration.initializer;
-  while (ts.isAsExpression(initializer) || ts.isParenthesizedExpression(initializer) || ts.isSatisfiesExpression(initializer)) {
-    initializer = initializer.expression;
+async function assertNoLegacyPublicNames(): Promise<void> {
+  for (const path of ACTIVE_PUBLIC_TEXT) {
+    const text = (await readFile(join(pluginRoot, ...path.split("/")), "utf8")).toLowerCase();
+    const legacy = LEGACY_PUBLIC_TERMS.find((term) => text.includes(term.toLowerCase()));
+    if (legacy) throw new Error(`Legacy public name ${legacy} remains in ${path}.`);
   }
-  if (!ts.isArrayLiteralExpression(initializer)) {
-    return [];
-  }
+}
 
-  return initializer.elements.map((element, index) => {
-    if (!ts.isObjectLiteralExpression(element)) {
-      throw new Error(`Release check cannot statically inspect tools[${index}]; expected an object literal.`);
+async function skillDirectoryNames(root: string): Promise<string[]> {
+  const names: string[] = [];
+  for (const entry of await readdir(join(root, "skills"), { withFileTypes: true })) {
+    if (entry.isSymbolicLink() || !entry.isDirectory()) {
+      throw new Error(`Unexpected skill entry: ${entry.name}`);
     }
-    const nameProperty = element.properties.find(
-      (property): property is ts.PropertyAssignment =>
-        ts.isPropertyAssignment(property) && property.name.getText(sourceFile).replace(/['"]/g, "") === "name"
-    );
-    if (!nameProperty || (!ts.isStringLiteral(nameProperty.initializer) && !ts.isNoSubstitutionTemplateLiteral(nameProperty.initializer))) {
-      throw new Error(`Release check cannot statically inspect tools[${index}].name; expected a string literal.`);
+    const skillPath = join(root, "skills", entry.name, "SKILL.md");
+    const stat = await lstat(skillPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      throw new Error(`Skill must contain an ordinary SKILL.md: ${entry.name}`);
     }
-    return nameProperty.initializer.text;
-  });
+    names.push(entry.name);
+  }
+  return names.sort();
+}
+
+async function listRelativeFiles(root: string): Promise<string[]> {
+  const files: string[] = [];
+  const visit = async (directory: string): Promise<void> => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isSymbolicLink()) throw new Error(`Links are forbidden in dist: ${path}`);
+      if (entry.isDirectory()) await visit(path);
+      else if (entry.isFile()) files.push(relative(root, path).replaceAll("\\", "/"));
+      else throw new Error(`Unsupported dist entry: ${path}`);
+    }
+  };
+  await visit(root);
+  return files.sort();
+}
+
+async function snapshotTree(root: string): Promise<Map<string, string>> {
+  const snapshot = new Map<string, string>();
+  const visit = async (directory: string): Promise<void> => {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    for (const entry of entries) {
+      const path = join(directory, entry.name);
+      const key = relative(root, path).replaceAll("\\", "/");
+      if (entry.isDirectory()) {
+        snapshot.set(`${key}/`, "directory");
+        await visit(path);
+      } else if (entry.isFile()) {
+        snapshot.set(key, createHash("sha256").update(await readFile(path)).digest("hex"));
+      } else {
+        snapshot.set(key, "non-file");
+      }
+    }
+  };
+  await visit(root);
+  return snapshot;
+}
+
+function changedEntryCount(before: Map<string, string>, after: Map<string, string>): number {
+  const keys = new Set([...before.keys(), ...after.keys()]);
+  return [...keys].filter((key) => before.get(key) !== after.get(key)).length;
+}
+
+function assertEqual(actual: unknown, expected: unknown, label: string): void {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${label} mismatch: ${JSON.stringify(actual)}`);
+  }
+}
+
+async function readJson(path: string): Promise<Record<string, any>> {
+  return JSON.parse(await readFile(path, "utf8"));
+}
+
+function requiredString(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0) throw new Error(`Missing ${label}.`);
+  return value;
+}
+
+function stringEnvironment(): Record<string, string> {
+  return Object.fromEntries(Object.entries(process.env).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string"
+  ));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const result = await runReleaseCheck();
+  console.error(`CodeDNA manifest version: ${result.fullVersion}`);
+  console.log(JSON.stringify(result.summary, null, 2));
 }

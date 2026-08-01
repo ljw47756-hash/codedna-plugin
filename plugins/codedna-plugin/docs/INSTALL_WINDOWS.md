@@ -1,123 +1,65 @@
 # Install CodeDNA On Windows
 
-This guide is for the local CodeDNA plugin at:
+## Requirements
 
-```text
-C:\path\to\codedna-plugin
+- Codex with plugin support
+- Node.js 20 or newer
+- Git when installing from a marketplace repository
+
+Verify Node:
+
+```powershell
+node -v
 ```
 
-## 1. Build The MCP Server
+## Build And Validate A Local Checkout
 
 ```powershell
 cd C:\path\to\codedna-plugin\mcp-server
 npm ci
 npm run build
+cd ..
+python "$env:USERPROFILE\.codex\skills\.system\plugin-creator\scripts\validate_plugin.py" .
 ```
 
-## 2. Validate The Plugin Files
+The plugin should contain one skill, `codedna-project-genetics`, and these four tools:
 
-```powershell
-python "%USERPROFILE%\.codex\skills\.system\plugin-creator\scripts\validate_plugin.py" "C:\path\to\codedna-plugin"
-```
+- `codedna_express_genes`
+- `codedna_observe_project`
+- `codedna_propose_mutation`
+- `codedna_decide_mutation`
 
-## 3. Install With CLI When Available
+## Install From The Local Marketplace
 
-Register the local marketplace:
+When the Codex CLI is available:
 
 ```powershell
 codex plugin marketplace add C:\path\to\codedna-plugin\.agents\plugins
-```
-
-Install the plugin:
-
-```powershell
 codex plugin add codedna-plugin@codedna-local
 ```
 
-Start a new Codex thread after installing.
+When the packaged Windows app does not expose a usable CLI, use the Codex app plugin screen to add the marketplace repository and install CodeDNA there. Do not add a second manual MCP registration; the plugin manifest already owns its server.
 
-## 4. If PowerShell Returns Access Is Denied
+Open a new Codex task after every install or update so the skill and tool inventory reloads.
 
-On this machine, `Get-Command codex -All` resolves to:
+## First Check
 
-```text
-C:\Program Files\WindowsApps\OpenAI.Codex_<version>_x64__<package-id>\app\resources\codex.exe
-```
-
-Calling that executable directly from PowerShell returned:
+Run an ordinary task first:
 
 ```text
-Access is denied
+Read package.json and tell me the package name. Do not edit files.
 ```
 
-Calling `cmd /c codex plugin --help` returned the same result. This indicates that the WindowsApps packaged app executable is not available as a normal CLI entry point from this shell. It does not mean the plugin files are invalid.
+Ordinary Codex work makes zero CodeDNA calls. No CodeDNA storage should be created.
 
-Use one of these alternatives:
-
-1. Open the Codex app.
-2. Open plugin or marketplace settings.
-3. Add the GitHub marketplace:
+Then explicitly initialize a disposable project:
 
 ```text
-Source: https://github.com/ljw47756-hash/codedna-plugin.git
-Git ref: main
-Sparse path: leave blank
+Initialize CodeDNA project genetics here with continuous inheritance disabled.
 ```
 
-4. Install or enable `codedna-plugin` from the `codedna-local` marketplace.
-5. Start a new Codex thread.
+The project should receive `.codedna/project.json`; stable data should appear under `%LOCALAPPDATA%\CodeDNA\kernel\projects\<project-id>`.
 
-## 5. Confirm The Plugin Loaded
+## Update
 
-In a new Codex thread, ask:
-
-```text
-Use CodeDNA to prepare this coding task: add a login page with a dark minimal style and do not modify unrelated files.
-```
-
-The plugin is loaded when Codex can use CodeDNA skills and MCP tools named:
-
-```text
-codedna_load_memory
-codedna_scan_project
-codedna_build_project_genome
-codedna_run_full_workflow
-codedna_parse_requirement
-codedna_reverse_analyze
-codedna_pair_strands
-codedna_generate_task_pack
-codedna_generate_guardrails
-codedna_validate_changes
-codedna_review_diff
-codedna_review_output
-codedna_generate_repair_task
-codedna_propose_memory_update
-codedna_confirm_memory_update
-codedna_generate_test_plan
-codedna_score_outcome
-codedna_update_memory
-```
-
-For a quick functional check, ask CodeDNA to run a full workflow:
-
-```text
-Use CodeDNA full workflow for this task: add a small README section, do not modify unrelated files, and run verification.
-```
-
-Expected result: a Requirement Strand, Analysis Strand, Pairing Result, optional Project Genome, and a gated task pack or clarification questions.
-
-## 6. Reinstall During Local Development
-
-Update the plugin cachebuster:
-
-```powershell
-python "%USERPROFILE%\.codex\skills\.system\plugin-creator\scripts\update_plugin_cachebuster.py" "C:\path\to\codedna-plugin"
-```
-
-Then reinstall from the same marketplace when the CLI is available:
-
-```powershell
-codex plugin add codedna-plugin@codedna-local
-```
-
-Open a new Codex thread after reinstalling.
+Build and validate the new checkout, update the marketplace cachebuster, reinstall the plugin, and open a new task. Keep the previously installed `0.1.14` cache until `0.2.0` acceptance is complete so rollback remains possible.

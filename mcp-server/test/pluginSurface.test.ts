@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const mirrorRoot = join(packageRoot, "plugins", "codedna-plugin");
 
 test("plugin exposes exactly one project-genetics skill", async () => {
   assert.deepEqual(await skillDirectoryNames(packageRoot), ["codedna-project-genetics"]);
@@ -34,6 +35,18 @@ test("manifest positions CodeDNA as project genetic memory only", async () => {
   for (const action of ["initialize", "express", "observe", "remember", "supersede", "revoke", "erase"]) {
     assert.match(prompts, new RegExp(action, "i"));
   }
+});
+
+test("marketplace mirror exposes the same one-skill genetic surface", async () => {
+  assert.deepEqual(await skillDirectoryNames(mirrorRoot), ["codedna-project-genetics"]);
+  const rootManifest = JSON.parse(
+    await readFile(join(packageRoot, ".codex-plugin", "plugin.json"), "utf8")
+  );
+  const mirrorManifest = JSON.parse(
+    await readFile(join(mirrorRoot, ".codex-plugin", "plugin.json"), "utf8")
+  );
+  assert.equal(rootManifest.version, mirrorManifest.version);
+  assert.equal(rootManifest.version.split("+")[0], "0.2.0");
 });
 
 test("current user documentation describes genetics without retired workflows", async () => {
