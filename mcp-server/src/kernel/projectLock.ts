@@ -618,19 +618,20 @@ async function acquireRecoveryGate(root: string, deadline: number): Promise<Reco
   if (!await reclaimStaleRecoveryGateStaging(root, deadline)) return null;
 
   while (Date.now() <= deadline) {
-    let targetExists: boolean;
+    let targetMetadata: Awaited<ReturnType<typeof lstatSnapshotOrNull>>;
     try {
-      await stat(target);
-      targetExists = true;
+      targetMetadata = await lstatSnapshotOrNull(target);
     } catch (error) {
-      if (isNodeError(error, "ENOENT")) targetExists = false;
-      else if (isTransientWindowsContention(error)) return null;
+      if (isTransientWindowsContention(error)) return null;
       else throw new Error(`Failed to inspect project lock recovery gate ${target}: ${messageFrom(error)}`, {
         cause: error
       });
     }
-    if (targetExists) {
-      if (await recoverStaleRecoveryGate(target)) continue;
+    if (targetMetadata) {
+      if (!targetMetadata.is_directory || targetMetadata.is_symbolic_link) {
+        throw new Error(`Unsafe project lock recovery gate ${target}: symbolic links and non-directories are forbidden.`);
+      }
+      if (await recoverStaleRecoveryGate(root, target, deadline)) continue;
       return null;
     }
 
@@ -660,7 +661,7 @@ async function acquireRecoveryGate(root: string, deadline: number): Promise<Reco
     } catch (error) {
       await cleanupGateStaging(staging, stagingOwner, deadline, error);
       if (isGateContentionError(error)) {
-        if (await recoverStaleRecoveryGate(target)) continue;
+        if (await recoverStaleRecoveryGate(root, target, deadline)) continue;
         return null;
       }
       throw new Error(`Failed to publish project lock recovery gate ${target}: ${messageFrom(error)}`, {
@@ -694,16 +695,23 @@ async function writeGateOwner(path: string, content: string): Promise<void> {
   if (primaryError) throw primaryError;
 }
 
-async function recoverStaleRecoveryGate(target: string): Promise<boolean> {
-  let observed: LockSnapshot;
+async function recoverStaleRecoveryGate(
+  root: string,
+  target: string,
+  deadline: number
+): Promise<boolean> {
+  let observed: Awaited<ReturnType<typeof lstatSnapshotOrNull>>;
   try {
-    observed = snapshot(await stat(target));
+    observed = await lstatSnapshotOrNull(target);
   } catch (error) {
-    if (isNodeError(error, "ENOENT")) return true;
     if (isTransientWindowsContention(error)) return false;
     throw error;
   }
-  if (Date.now() - observed.mtimeMs < RECOVERY_GATE_STALE_MS) return false;
+  if (!observed) return true;
+  if (!observed.is_directory || observed.is_symbolic_link) {
+    throw new Error(`Unsafe project lock recovery gate ${target}: symbolic links and non-directories are forbidden.`);
+  }
+  if (Date.now() - observed.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS) return false;
 
   let entries: string[];
   try {
@@ -715,24 +723,27 @@ async function recoverStaleRecoveryGate(target: string): Promise<boolean> {
   }
 
   if (entries.length === 0) {
-    const current = await statOrNull(target);
-    if (!current || !sameSnapshot(observed, current) || Date.now() - current.mtimeMs < RECOVERY_GATE_STALE_MS) {
-      return current === null;
+    const current = await lstatSnapshotOrNull(target);
+    if (!current) return true;
+    if (!current.is_directory || current.is_symbolic_link) {
+      throw new Error(`Unsafe project lock recovery gate ${target}: symbolic links and non-directories are forbidden.`);
     }
-    try {
-      await rmdir(target);
-      return true;
-    } catch (error) {
-      if (isNodeError(error, "ENOENT")) return true;
-      if (isNodeError(error, "ENOTEMPTY") || isTransientWindowsContention(error)) return false;
-      throw error;
-    }
+    if (
+      !sameSnapshot(observed.snapshot, current.snapshot)
+      || Date.now() - current.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS
+    ) return false;
+    return claimAndRemoveRecoveryStaging(root, target, observed, null, deadline);
   }
 
   if (entries.length !== 1 || !entries[0].startsWith(RECOVERY_GATE_OWNER_PREFIX)) {
     throw new Error(`Invalid project lock recovery gate ${target}: unexpected artifacts.`);
   }
   const ownerPath = resolveContainedPath(target, entries[0]);
+  const ownerBefore = await lstatSnapshotOrNull(ownerPath);
+  if (!ownerBefore) return true;
+  if (!ownerBefore.is_file || ownerBefore.is_symbolic_link) {
+    throw new Error(`Unsafe project lock recovery gate owner ${ownerPath}: symbolic links and non-files are forbidden.`);
+  }
   let raw: string;
   try {
     raw = await readFile(ownerPath, "utf8");
@@ -741,13 +752,17 @@ async function recoverStaleRecoveryGate(target: string): Promise<boolean> {
     if (isTransientWindowsContention(error)) return false;
     throw error;
   }
+  const ownerAfter = await lstatSnapshotOrNull(ownerPath);
+  if (!ownerAfter || !sameSnapshot(ownerBefore.snapshot, ownerAfter.snapshot)) return false;
   if (gateOwnerIsAlive(raw)) return false;
 
   let currentEntries: string[];
   let currentRaw: string;
-  let current: LockSnapshot | null;
+  let current: Awaited<ReturnType<typeof lstatSnapshotOrNull>>;
+  let currentOwner: Awaited<ReturnType<typeof lstatSnapshotOrNull>>;
   try {
-    current = await statOrNull(target);
+    current = await lstatSnapshotOrNull(target);
+    currentOwner = await lstatSnapshotOrNull(ownerPath);
     currentEntries = await readdir(target);
     currentRaw = await readFile(ownerPath, "utf8");
   } catch (error) {
@@ -757,23 +772,25 @@ async function recoverStaleRecoveryGate(target: string): Promise<boolean> {
   }
   if (
     !current
-    || !sameSnapshot(observed, current)
-    || Date.now() - current.mtimeMs < RECOVERY_GATE_STALE_MS
+    || !currentOwner
+    || !current.is_directory
+    || current.is_symbolic_link
+    || !currentOwner.is_file
+    || currentOwner.is_symbolic_link
+    || !sameSnapshot(observed.snapshot, current.snapshot)
+    || !sameSnapshot(ownerAfter.snapshot, currentOwner.snapshot)
+    || Date.now() - current.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS
     || currentEntries.length !== 1
     || currentEntries[0] !== entries[0]
     || currentRaw !== raw
     || gateOwnerIsAlive(currentRaw)
   ) return false;
 
-  try {
-    await rm(ownerPath);
-    await rmdir(target);
-    return true;
-  } catch (error) {
-    if (isNodeError(error, "ENOENT")) return true;
-    if (isNodeError(error, "ENOTEMPTY") || isTransientWindowsContention(error)) return false;
-    throw error;
-  }
+  return claimAndRemoveRecoveryStaging(root, target, observed, {
+    basename: entries[0],
+    metadata: ownerAfter,
+    raw
+  }, deadline);
 }
 
 async function releaseRecoveryGate(gate: RecoveryGate): Promise<void> {
@@ -916,15 +933,6 @@ function snapshot(value: {
     mtimeMs: value.mtimeMs,
     size: value.size
   };
-}
-
-async function statOrNull(path: string): Promise<LockSnapshot | null> {
-  try {
-    return snapshot(await stat(path));
-  } catch (error) {
-    if (isNodeError(error, "ENOENT")) return null;
-    throw error;
-  }
 }
 
 function sameStaleLock(

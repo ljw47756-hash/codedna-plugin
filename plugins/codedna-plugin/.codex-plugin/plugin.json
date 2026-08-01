@@ -1,6 +1,6 @@
 {
   "name": "codedna-plugin",
-  "version": "0.2.0+codex.20260801091006",
+  "version": "0.2.0+codex.20260801094137",
   "description": "Durable local project genetic memory for Codex.",
   "author": {
     "name": "CodeDNA",

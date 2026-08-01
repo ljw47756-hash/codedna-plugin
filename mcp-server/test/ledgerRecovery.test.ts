@@ -291,6 +291,47 @@ test("many waiters reclaim one abandoned lock without overlapping or leaving art
   }
 });
 
+test("a stale recovery-gate junction never touches its target outside project storage", async () => {
+  const fixture = await initializedKernelFixture();
+  const deadPid = 999_999_999;
+  const staleDate = new Date(Date.now() - LOCK_LEASE_MS * 2);
+  const gatePath = join(fixture.storage_root, "project.lock.recovery");
+  const externalGate = join(fixture.workspace_root, "external-recovery-gate");
+  const token = randomUUID();
+  const externalOwner = join(externalGate, `.owner.${token}`);
+  const ownerRaw = JSON.stringify({
+    token,
+    pid: deadPid,
+    acquired_at: staleDate.toISOString()
+  });
+
+  try {
+    await mkdir(fixture.storage_root, { recursive: true });
+    await mkdir(externalGate);
+    await writeFile(externalOwner, ownerRaw, "utf8");
+    await symlink(externalGate, gatePath, "junction");
+    await utimes(gatePath, staleDate, staleDate);
+    await writeExpiredProjectLock(fixture.storage_root, deadPid);
+
+    const outcome = await new ProjectLock(fixture.storage_root).withLock(
+      async () => undefined
+    ).then(
+      () => ({ status: "fulfilled" as const, error: null }),
+      (error: unknown) => ({ status: "rejected" as const, error })
+    );
+    const externalOwnerAfter = await readFile(externalOwner, "utf8").then(
+      (raw) => raw,
+      (error: unknown) => errorCode(error) === "ENOENT" ? null : Promise.reject(error)
+    );
+
+    assert.equal(externalOwnerAfter, ownerRaw);
+    assert.equal(outcome.status, "rejected");
+    assert.match(messageFrom(outcome.error), /symbolic link|junction|unsafe/i);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("stale internal recovery-gate staging is reclaimed without artifacts", async () => {
   const fixture = await initializedKernelFixture();
   const deadPid = 999_999_999;

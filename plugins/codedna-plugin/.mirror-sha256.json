@@ -4,7 +4,7 @@
     {
       "path": ".codex-plugin/plugin.json",
       "bytes": 2310,
-      "sha256": "b3f3a76763a89c3362dad84744ea680ab4d49442fcd66827136ece9af4404648"
+      "sha256": "2a0e21614fba473cfa7ac98de5a424093fd9a10baa48ebaab14f8f07512de2ae"
     },
     {
       "path": ".mcp.json",
@@ -53,8 +53,8 @@
     },
     {
       "path": "mcp-server/dist/server.js",
-      "bytes": 880055,
-      "sha256": "5da447b45d24cdb8f3b0adade1fb5daf712897fdb0fbff08d07dcfdb38bbd678"
+      "bytes": 884445,
+      "sha256": "4356360c2da2659cb61d2400c08ff5f53427c9f9d1a24d185a6d705180345220"
     },
     {
       "path": "mcp-server/package.json",

@@ -15456,7 +15456,7 @@ var StdioServerTransport = class {
 
 // src/kernel/projectIdentity.ts
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -15835,14 +15835,11 @@ async function acquireIdentityRecoveryGate(projectRoot2, deadline, fileOperation
   const ownerFilename = `${IDENTITY_RECOVERY_GATE_OWNER_PREFIX}${token}`;
   const content = JSON.stringify({ token, pid: process.pid, acquired_at: (/* @__PURE__ */ new Date()).toISOString() });
   while (Date.now() <= deadline) {
-    let targetExists;
+    let targetMetadata;
     try {
-      await stat(target);
-      targetExists = true;
+      targetMetadata = await lstatLockPathOrNull(target);
     } catch (error2) {
-      if (isNodeError(error2, "ENOENT")) {
-        targetExists = false;
-      } else if (isTransientWindowsContention(error2)) {
+      if (isTransientWindowsContention(error2)) {
         return null;
       } else {
         throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error2)}`, {
@@ -15850,8 +15847,11 @@ async function acquireIdentityRecoveryGate(projectRoot2, deadline, fileOperation
         });
       }
     }
-    if (targetExists) {
-      if (await recoverStaleIdentityRecoveryGate(target)) continue;
+    if (targetMetadata) {
+      if (!targetMetadata.isDirectory || targetMetadata.isSymbolicLink) {
+        throw new Error(`Unsafe identity recovery gate ${target}: symbolic links and non-directories are forbidden.`);
+      }
+      if (await recoverStaleIdentityRecoveryGate(projectRoot2, target, deadline)) continue;
       return null;
     }
     const stagingPath = join(
@@ -15892,7 +15892,7 @@ async function acquireIdentityRecoveryGate(projectRoot2, deadline, fileOperation
         );
       }
       if (isIdentityRecoveryGateContentionError(error2)) {
-        if (await recoverStaleIdentityRecoveryGate(target)) continue;
+        if (await recoverStaleIdentityRecoveryGate(projectRoot2, target, deadline)) continue;
         return null;
       }
       throw new Error(`Failed to publish identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
@@ -15900,16 +15900,19 @@ async function acquireIdentityRecoveryGate(projectRoot2, deadline, fileOperation
   }
   return null;
 }
-async function recoverStaleIdentityRecoveryGate(target) {
+async function recoverStaleIdentityRecoveryGate(projectRoot2, target, deadline) {
   let observed;
   try {
-    observed = snapshotLockFile(await stat(target));
+    observed = await lstatLockPathOrNull(target);
   } catch (error2) {
-    if (isNodeError(error2, "ENOENT")) return true;
     if (isTransientWindowsContention(error2)) return false;
     throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
   }
-  if (Date.now() - observed.mtimeMs < IDENTITY_LOCK_STALE_MS) return false;
+  if (!observed) return true;
+  if (!observed.isDirectory || observed.isSymbolicLink) {
+    throw new Error(`Unsafe identity recovery gate ${target}: symbolic links and non-directories are forbidden.`);
+  }
+  if (Date.now() - observed.snapshot.mtimeMs < IDENTITY_LOCK_STALE_MS) return false;
   let entries;
   try {
     entries = await readdir(target);
@@ -15921,28 +15924,27 @@ async function recoverStaleIdentityRecoveryGate(target) {
   if (entries.length === 0) {
     let current2;
     try {
-      current2 = snapshotLockFile(await stat(target));
+      current2 = await lstatLockPathOrNull(target);
     } catch (error2) {
-      if (isNodeError(error2, "ENOENT")) return true;
       if (isTransientWindowsContention(error2)) return false;
       throw new Error(`Failed to inspect identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
     }
-    if (!sameLockSnapshot(observed, current2) || Date.now() - current2.mtimeMs < IDENTITY_LOCK_STALE_MS) {
-      return false;
+    if (!current2) return true;
+    if (!current2.isDirectory || current2.isSymbolicLink) {
+      throw new Error(`Unsafe identity recovery gate ${target}: symbolic links and non-directories are forbidden.`);
     }
-    try {
-      await rmdir(target);
-      return true;
-    } catch (error2) {
-      if (isNodeError(error2, "ENOENT")) return true;
-      if (isNodeError(error2, "ENOTEMPTY") || isTransientWindowsContention(error2)) return false;
-      throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
-    }
+    if (!sameLockSnapshot(observed.snapshot, current2.snapshot) || Date.now() - current2.snapshot.mtimeMs < IDENTITY_LOCK_STALE_MS) return false;
+    return claimAndRemoveIdentityRecoveryGate(projectRoot2, target, observed, null, deadline);
   }
   if (entries.length !== 1 || !entries[0].startsWith(IDENTITY_RECOVERY_GATE_OWNER_PREFIX)) {
     throw new Error(`Invalid identity recovery gate ${target}: unexpected recovery artifacts.`);
   }
   const ownerPath = join(target, entries[0]);
+  const ownerBefore = await lstatLockPathOrNull(ownerPath);
+  if (!ownerBefore) return true;
+  if (!ownerBefore.isFile || ownerBefore.isSymbolicLink) {
+    throw new Error(`Unsafe identity recovery gate owner ${ownerPath}: symbolic links and non-files are forbidden.`);
+  }
   let owner;
   try {
     owner = await readFile(ownerPath, "utf8");
@@ -15951,12 +15953,16 @@ async function recoverStaleIdentityRecoveryGate(target) {
     if (isTransientWindowsContention(error2)) return false;
     throw new Error(`Failed to read identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
   }
+  const ownerAfter = await lstatLockPathOrNull(ownerPath);
+  if (!ownerAfter || !sameLockSnapshot(ownerBefore.snapshot, ownerAfter.snapshot)) return false;
   if (lockOwnerIsAlive(owner)) return false;
   let currentEntries;
   let currentOwner;
   let current;
+  let currentOwnerMetadata;
   try {
-    current = snapshotLockFile(await stat(target));
+    current = await lstatLockPathOrNull(target);
+    currentOwnerMetadata = await lstatLockPathOrNull(ownerPath);
     currentEntries = await readdir(target);
     currentOwner = await readFile(ownerPath, "utf8");
   } catch (error2) {
@@ -15964,23 +15970,80 @@ async function recoverStaleIdentityRecoveryGate(target) {
     if (isTransientWindowsContention(error2)) return false;
     throw new Error(`Failed to revalidate identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
   }
-  if (!sameLockSnapshot(observed, current) || Date.now() - current.mtimeMs < IDENTITY_LOCK_STALE_MS || currentEntries.length !== 1 || currentEntries[0] !== entries[0] || currentOwner !== owner || lockOwnerIsAlive(currentOwner)) {
+  if (!current || !currentOwnerMetadata || !current.isDirectory || current.isSymbolicLink || !currentOwnerMetadata.isFile || currentOwnerMetadata.isSymbolicLink || !sameLockSnapshot(observed.snapshot, current.snapshot) || !sameLockSnapshot(ownerAfter.snapshot, currentOwnerMetadata.snapshot) || Date.now() - current.snapshot.mtimeMs < IDENTITY_LOCK_STALE_MS || currentEntries.length !== 1 || currentEntries[0] !== entries[0] || currentOwner !== owner || lockOwnerIsAlive(currentOwner)) {
     return false;
   }
+  return claimAndRemoveIdentityRecoveryGate(projectRoot2, target, observed, {
+    filename: entries[0],
+    metadata: ownerAfter,
+    content: owner
+  }, deadline);
+}
+async function claimAndRemoveIdentityRecoveryGate(projectRoot2, target, observed, owner, deadline) {
+  const claimed = join(
+    projectRoot2,
+    `${IDENTITY_RECOVERY_GATE_FILENAME}.staging.${process.pid}.${randomUUID()}`
+  );
   try {
-    await rm(ownerPath);
+    await rename(target, claimed);
   } catch (error2) {
     if (isNodeError(error2, "ENOENT")) return true;
     if (isTransientWindowsContention(error2)) return false;
-    throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+    throw new Error(`Failed to claim identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
   }
+  const claimedMetadata = await lstatLockPathOrNull(claimed);
+  if (!claimedMetadata || !claimedMetadata.isDirectory || claimedMetadata.isSymbolicLink || !sameLockIdentity(observed.snapshot, claimedMetadata.snapshot)) return false;
+  const claimedEntries = (await readdir(claimed)).sort();
+  if (owner === null) {
+    if (claimedEntries.length !== 0) return false;
+  } else {
+    if (claimedEntries.length !== 1 || claimedEntries[0] !== owner.filename) return false;
+    const claimedOwnerPath = join(claimed, owner.filename);
+    const claimedOwner = await lstatLockPathOrNull(claimedOwnerPath);
+    if (!claimedOwner || !claimedOwner.isFile || claimedOwner.isSymbolicLink || !sameLockIdentity(owner.metadata.snapshot, claimedOwner.snapshot) || await readFile(claimedOwnerPath, "utf8") !== owner.content) return false;
+    if (!await removeIdentityRecoveryFile(claimedOwnerPath, deadline)) return false;
+  }
+  return removeIdentityRecoveryDirectory(claimed, deadline);
+}
+async function lstatLockPathOrNull(path) {
   try {
-    await rmdir(target);
-    return true;
+    const metadata = await lstat(path);
+    return {
+      snapshot: snapshotLockFile(metadata),
+      isDirectory: metadata.isDirectory(),
+      isFile: metadata.isFile(),
+      isSymbolicLink: metadata.isSymbolicLink()
+    };
   } catch (error2) {
-    if (isNodeError(error2, "ENOENT")) return true;
-    if (isNodeError(error2, "ENOTEMPTY") || isTransientWindowsContention(error2)) return false;
-    throw new Error(`Failed to recover identity recovery gate ${target}: ${messageFrom(error2)}`, { cause: error2 });
+    if (isNodeError(error2, "ENOENT")) return null;
+    throw error2;
+  }
+}
+async function removeIdentityRecoveryFile(path, deadline) {
+  while (true) {
+    try {
+      await rm(path);
+      return true;
+    } catch (error2) {
+      if (isNodeError(error2, "ENOENT")) return true;
+      if (isTransientWindowsContention(error2) && await delayBeforeDeadline(deadline)) continue;
+      if (isTransientWindowsContention(error2)) return false;
+      throw error2;
+    }
+  }
+}
+async function removeIdentityRecoveryDirectory(path, deadline) {
+  while (true) {
+    try {
+      await rmdir(path);
+      return true;
+    } catch (error2) {
+      if (isNodeError(error2, "ENOENT")) return true;
+      if (isNodeError(error2, "ENOTEMPTY")) return false;
+      if (isTransientWindowsContention(error2) && await delayBeforeDeadline(deadline)) continue;
+      if (isTransientWindowsContention(error2)) return false;
+      throw error2;
+    }
   }
 }
 async function cleanupIdentityRecoveryGateStaging(stagingPath, ownerPath, deadline) {
@@ -16046,6 +16109,7 @@ async function releaseIdentityRecoveryGate(gate) {
 }
 function snapshotLockFile(value) {
   return {
+    birthtimeMs: value.birthtimeMs,
     ctimeMs: value.ctimeMs,
     dev: value.dev,
     ino: value.ino,
@@ -16057,7 +16121,10 @@ function sameStaleLock(left, right) {
   return left.content === right.content && sameLockSnapshot(left.snapshot, right.snapshot);
 }
 function sameLockSnapshot(left, right) {
-  return left.ctimeMs === right.ctimeMs && left.dev === right.dev && left.ino === right.ino && left.mtimeMs === right.mtimeMs && left.size === right.size;
+  return left.birthtimeMs === right.birthtimeMs && left.ctimeMs === right.ctimeMs && left.dev === right.dev && left.ino === right.ino && left.mtimeMs === right.mtimeMs && left.size === right.size;
+}
+function sameLockIdentity(left, right) {
+  return left.birthtimeMs === right.birthtimeMs && left.dev === right.dev && left.ino === right.ino;
 }
 async function delayBeforeDeadline(deadline) {
   const remaining = deadline - Date.now();
@@ -16568,7 +16635,7 @@ function requiredRecord(value, label) {
 import { randomUUID as randomUUID2 } from "node:crypto";
 import {
   mkdir as mkdir2,
-  lstat,
+  lstat as lstat2,
   open,
   readFile as readFile2,
   readdir as readdir2,
@@ -16964,7 +17031,7 @@ function parseRecoveryStagingOwner(raw) {
 }
 async function lstatSnapshotOrNull(path) {
   try {
-    const metadata = await lstat(path);
+    const metadata = await lstat2(path);
     return {
       snapshot: snapshot(metadata),
       is_directory: metadata.isDirectory(),
@@ -17025,19 +17092,20 @@ async function acquireRecoveryGate(root, deadline) {
   });
   if (!await reclaimStaleRecoveryGateStaging(root, deadline)) return null;
   while (Date.now() <= deadline) {
-    let targetExists;
+    let targetMetadata;
     try {
-      await stat2(target);
-      targetExists = true;
+      targetMetadata = await lstatSnapshotOrNull(target);
     } catch (error2) {
-      if (isNodeError2(error2, "ENOENT")) targetExists = false;
-      else if (isTransientWindowsContention2(error2)) return null;
+      if (isTransientWindowsContention2(error2)) return null;
       else throw new Error(`Failed to inspect project lock recovery gate ${target}: ${messageFrom2(error2)}`, {
         cause: error2
       });
     }
-    if (targetExists) {
-      if (await recoverStaleRecoveryGate(target)) continue;
+    if (targetMetadata) {
+      if (!targetMetadata.is_directory || targetMetadata.is_symbolic_link) {
+        throw new Error(`Unsafe project lock recovery gate ${target}: symbolic links and non-directories are forbidden.`);
+      }
+      if (await recoverStaleRecoveryGate(root, target, deadline)) continue;
       return null;
     }
     const staging = resolveContainedPath(
@@ -17065,7 +17133,7 @@ async function acquireRecoveryGate(root, deadline) {
     } catch (error2) {
       await cleanupGateStaging(staging, stagingOwner, deadline, error2);
       if (isGateContentionError(error2)) {
-        if (await recoverStaleRecoveryGate(target)) continue;
+        if (await recoverStaleRecoveryGate(root, target, deadline)) continue;
         return null;
       }
       throw new Error(`Failed to publish project lock recovery gate ${target}: ${messageFrom2(error2)}`, {
@@ -17097,16 +17165,19 @@ async function writeGateOwner(path, content) {
   }
   if (primaryError) throw primaryError;
 }
-async function recoverStaleRecoveryGate(target) {
+async function recoverStaleRecoveryGate(root, target, deadline) {
   let observed;
   try {
-    observed = snapshot(await stat2(target));
+    observed = await lstatSnapshotOrNull(target);
   } catch (error2) {
-    if (isNodeError2(error2, "ENOENT")) return true;
     if (isTransientWindowsContention2(error2)) return false;
     throw error2;
   }
-  if (Date.now() - observed.mtimeMs < RECOVERY_GATE_STALE_MS) return false;
+  if (!observed) return true;
+  if (!observed.is_directory || observed.is_symbolic_link) {
+    throw new Error(`Unsafe project lock recovery gate ${target}: symbolic links and non-directories are forbidden.`);
+  }
+  if (Date.now() - observed.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS) return false;
   let entries;
   try {
     entries = await readdir2(target);
@@ -17116,23 +17187,23 @@ async function recoverStaleRecoveryGate(target) {
     throw error2;
   }
   if (entries.length === 0) {
-    const current2 = await statOrNull(target);
-    if (!current2 || !sameSnapshot(observed, current2) || Date.now() - current2.mtimeMs < RECOVERY_GATE_STALE_MS) {
-      return current2 === null;
+    const current2 = await lstatSnapshotOrNull(target);
+    if (!current2) return true;
+    if (!current2.is_directory || current2.is_symbolic_link) {
+      throw new Error(`Unsafe project lock recovery gate ${target}: symbolic links and non-directories are forbidden.`);
     }
-    try {
-      await rmdir2(target);
-      return true;
-    } catch (error2) {
-      if (isNodeError2(error2, "ENOENT")) return true;
-      if (isNodeError2(error2, "ENOTEMPTY") || isTransientWindowsContention2(error2)) return false;
-      throw error2;
-    }
+    if (!sameSnapshot(observed.snapshot, current2.snapshot) || Date.now() - current2.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS) return false;
+    return claimAndRemoveRecoveryStaging(root, target, observed, null, deadline);
   }
   if (entries.length !== 1 || !entries[0].startsWith(RECOVERY_GATE_OWNER_PREFIX)) {
     throw new Error(`Invalid project lock recovery gate ${target}: unexpected artifacts.`);
   }
   const ownerPath = resolveContainedPath(target, entries[0]);
+  const ownerBefore = await lstatSnapshotOrNull(ownerPath);
+  if (!ownerBefore) return true;
+  if (!ownerBefore.is_file || ownerBefore.is_symbolic_link) {
+    throw new Error(`Unsafe project lock recovery gate owner ${ownerPath}: symbolic links and non-files are forbidden.`);
+  }
   let raw;
   try {
     raw = await readFile2(ownerPath, "utf8");
@@ -17141,12 +17212,16 @@ async function recoverStaleRecoveryGate(target) {
     if (isTransientWindowsContention2(error2)) return false;
     throw error2;
   }
+  const ownerAfter = await lstatSnapshotOrNull(ownerPath);
+  if (!ownerAfter || !sameSnapshot(ownerBefore.snapshot, ownerAfter.snapshot)) return false;
   if (gateOwnerIsAlive(raw)) return false;
   let currentEntries;
   let currentRaw;
   let current;
+  let currentOwner;
   try {
-    current = await statOrNull(target);
+    current = await lstatSnapshotOrNull(target);
+    currentOwner = await lstatSnapshotOrNull(ownerPath);
     currentEntries = await readdir2(target);
     currentRaw = await readFile2(ownerPath, "utf8");
   } catch (error2) {
@@ -17154,16 +17229,12 @@ async function recoverStaleRecoveryGate(target) {
     if (isTransientWindowsContention2(error2)) return false;
     throw error2;
   }
-  if (!current || !sameSnapshot(observed, current) || Date.now() - current.mtimeMs < RECOVERY_GATE_STALE_MS || currentEntries.length !== 1 || currentEntries[0] !== entries[0] || currentRaw !== raw || gateOwnerIsAlive(currentRaw)) return false;
-  try {
-    await rm2(ownerPath);
-    await rmdir2(target);
-    return true;
-  } catch (error2) {
-    if (isNodeError2(error2, "ENOENT")) return true;
-    if (isNodeError2(error2, "ENOTEMPTY") || isTransientWindowsContention2(error2)) return false;
-    throw error2;
-  }
+  if (!current || !currentOwner || !current.is_directory || current.is_symbolic_link || !currentOwner.is_file || currentOwner.is_symbolic_link || !sameSnapshot(observed.snapshot, current.snapshot) || !sameSnapshot(ownerAfter.snapshot, currentOwner.snapshot) || Date.now() - current.snapshot.mtimeMs < RECOVERY_GATE_STALE_MS || currentEntries.length !== 1 || currentEntries[0] !== entries[0] || currentRaw !== raw || gateOwnerIsAlive(currentRaw)) return false;
+  return claimAndRemoveRecoveryStaging(root, target, observed, {
+    basename: entries[0],
+    metadata: ownerAfter,
+    raw
+  }, deadline);
 }
 async function releaseRecoveryGate(gate) {
   const deadline = Date.now() + PROJECT_LOCK_WAIT_MS;
@@ -17287,14 +17358,6 @@ function snapshot(value) {
     size: value.size
   };
 }
-async function statOrNull(path) {
-  try {
-    return snapshot(await stat2(path));
-  } catch (error2) {
-    if (isNodeError2(error2, "ENOENT")) return null;
-    throw error2;
-  }
-}
 function sameStaleLock2(left, right) {
   return left.raw === right.raw && sameSnapshot(left.snapshot, right.snapshot);
 }
@@ -17351,7 +17414,7 @@ function errorWithCleanup(prefix, primaryError, cleanupLabel, cleanupErrors) {
 // src/kernel/indexes.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
 import {
-  lstat as lstat2,
+  lstat as lstat3,
   mkdir as mkdir3,
   open as open2,
   readFile as readFile3,
@@ -17503,7 +17566,7 @@ async function readIndex(root, filename, expectedHead, parse3) {
   }
   const path = containedPath(root, "indexes", filename);
   try {
-    const metadata = await lstat2(path);
+    const metadata = await lstat3(path);
     if (!metadata.isFile() || metadata.isSymbolicLink()) {
       return { status: "invalid", index: null };
     }
@@ -17511,7 +17574,7 @@ async function readIndex(root, filename, expectedHead, parse3) {
     if (await inspectIndexParent(root, directory) !== "ok") {
       return { status: "invalid", index: null };
     }
-    const afterRead = await lstat2(path);
+    const afterRead = await lstat3(path);
     if (!afterRead.isFile() || afterRead.isSymbolicLink()) {
       return { status: "invalid", index: null };
     }
@@ -17562,7 +17625,7 @@ async function inspectIndexParent(root, directory) {
   }
 }
 async function assertPlainDirectory(path, label) {
-  const metadata = await lstat2(path);
+  const metadata = await lstat3(path);
   if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
     throw new Error(`${label} must be a plain directory.`);
   }
@@ -17576,7 +17639,7 @@ async function assertReplaceableIndexTarget(path) {
   }
 }
 async function assertRegularIndexFile(path) {
-  const metadata = await lstat2(path);
+  const metadata = await lstat3(path);
   if (!metadata.isFile() || metadata.isSymbolicLink()) {
     throw new Error("Kernel index target must be a regular file.");
   }
@@ -17785,7 +17848,7 @@ function messageFrom3(error2) {
 // src/kernel/recovery.ts
 import { randomUUID as randomUUID5 } from "node:crypto";
 import {
-  lstat as lstat4,
+  lstat as lstat5,
   mkdir as mkdir5,
   open as open4,
   readFile as readFile5,
@@ -17798,7 +17861,7 @@ import { basename as basename3, isAbsolute as isAbsolute4, relative as relative4
 // src/kernel/recoveryJournal.ts
 import { createHash as createHash2, randomUUID as randomUUID4 } from "node:crypto";
 import {
-  lstat as lstat3,
+  lstat as lstat4,
   mkdir as mkdir4,
   open as open3,
   readFile as readFile4,
@@ -17874,7 +17937,7 @@ async function readPendingRecovery(root) {
   const target = recoveryPendingPath(root);
   let metadata;
   try {
-    metadata = await lstat3(target);
+    metadata = await lstat4(target);
   } catch (error2) {
     if (isNodeError4(error2, "ENOENT")) return null;
     throw new Error(`Failed to inspect pending ledger recovery: ${safeMessage(error2)}`, {
@@ -18462,7 +18525,7 @@ async function readRegularFile(path, label) {
 async function readRegularFileOrNull(path, label) {
   let metadata;
   try {
-    metadata = await lstat4(path);
+    metadata = await lstat5(path);
   } catch (error2) {
     if (isNodeError5(error2, "ENOENT")) return null;
     throw new Error(`Failed to inspect ${label}: ${safeErrorCode2(error2)}`, { cause: error2 });
@@ -18479,7 +18542,7 @@ async function readRegularFileOrNull(path, label) {
 async function regularFileExists(path, label) {
   let metadata;
   try {
-    metadata = await lstat4(path);
+    metadata = await lstat5(path);
   } catch (error2) {
     if (isNodeError5(error2, "ENOENT")) return false;
     throw new Error(`Failed to inspect ${label}: ${safeErrorCode2(error2)}`, { cause: error2 });
@@ -23221,7 +23284,7 @@ async function expressGenes(value, deps) {
 
 // src/kernel/observer.ts
 import { createHash as createHash4 } from "node:crypto";
-import { lstat as lstat6, readFile as readFile8, readdir as readdir6 } from "node:fs/promises";
+import { lstat as lstat7, readFile as readFile8, readdir as readdir6 } from "node:fs/promises";
 import { extname, join as join3, relative as relative7, resolve as resolve9 } from "node:path";
 import { performance } from "node:perf_hooks";
 
@@ -23229,7 +23292,7 @@ import { performance } from "node:perf_hooks";
 import { createHash as createHash3, randomUUID as randomUUID8 } from "node:crypto";
 import {
   chmod,
-  lstat as lstat5,
+  lstat as lstat6,
   mkdir as mkdir7,
   readFile as readFile7,
   readdir as readdir5,
@@ -23332,7 +23395,7 @@ async function recognizedSourcePaths(projectRoot2, roots) {
     const root = resolve8(requiredString5(rootValue, "LEGACY_ROOT_INVALID"));
     let metadata;
     try {
-      metadata = await lstat5(root);
+      metadata = await lstat6(root);
     } catch (error2) {
       if (isNodeError7(error2, "ENOENT")) continue;
       throw error2;
@@ -23460,7 +23523,7 @@ function legacySchema(value, path) {
 }
 async function regularFileMetadata(path) {
   try {
-    const metadata = await lstat5(path);
+    const metadata = await lstat6(path);
     return metadata.isFile() && !metadata.isSymbolicLink() ? { size: metadata.size } : null;
   } catch (error2) {
     if (isNodeError7(error2, "ENOENT")) return null;
@@ -23676,7 +23739,7 @@ async function scanProjectPhenotype(input) {
         truncated = true;
         continue;
       }
-      const metadata = await lstat6(path);
+      const metadata = await lstat7(path);
       const relativePath = relative7(projectRoot2, path).replaceAll("\\", "/");
       files.push({
         path: boundedObservedPath(relativePath),

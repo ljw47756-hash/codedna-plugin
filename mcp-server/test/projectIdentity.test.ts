@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -388,6 +388,50 @@ test("stale identity lock is recovered and cleaned up", async () => {
 
     assert.equal(marker.continuous_inheritance, true);
     await assertNoIdentityArtifacts(fixture.project_root);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a stale identity recovery-gate junction never touches its external target", async () => {
+  const fixture = await initializedKernelFixture({ continuous_inheritance: false });
+  const lockPath = join(fixture.project_root, IDENTITY_LOCK_FILENAME);
+  const gatePath = join(fixture.project_root, IDENTITY_RECOVERY_GATE_FILENAME);
+  const externalGate = join(fixture.workspace_root, "external-identity-recovery-gate");
+  const token = "12345678-1234-4123-8123-123456789abc";
+  const externalOwner = join(externalGate, `.owner.${token}`);
+  const staleTime = new Date(Date.now() - 60 * 60 * 1000);
+  const ownerRaw = JSON.stringify({
+    token,
+    pid: 999_999_999,
+    acquired_at: staleTime.toISOString()
+  });
+
+  try {
+    await writeFile(lockPath, "abandoned lock", "utf8");
+    await mkdir(externalGate);
+    await writeFile(externalOwner, ownerRaw, "utf8");
+    await symlink(externalGate, gatePath, "junction");
+    await utimes(lockPath, staleTime, staleTime);
+    await utimes(gatePath, staleTime, staleTime);
+
+    const outcome = await setContinuousInheritance(fixture.project_root, true).then(
+      () => ({ status: "fulfilled" as const, error: null }),
+      (error: unknown) => ({ status: "rejected" as const, error })
+    );
+    const externalOwnerAfter = await readFile(externalOwner, "utf8").then(
+      (raw) => raw,
+      (error: unknown) => error instanceof Error && "code" in error && error.code === "ENOENT"
+        ? null
+        : Promise.reject(error)
+    );
+
+    assert.equal(externalOwnerAfter, ownerRaw);
+    assert.equal(outcome.status, "rejected");
+    assert.match(
+      outcome.error instanceof Error ? outcome.error.message : String(outcome.error),
+      /symbolic link|junction|unsafe/i
+    );
   } finally {
     await fixture.cleanup();
   }
