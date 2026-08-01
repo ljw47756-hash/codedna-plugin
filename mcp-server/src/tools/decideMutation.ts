@@ -8,7 +8,7 @@ import {
   strictRecord,
   uuidString,
   type KernelToolDependencies
-} from "./kernelToolCommon.js";
+} from "./toolCatalog.js";
 
 export async function decideMutation(
   value: unknown,

@@ -6,15 +6,26 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { resolveKernelDataRoot } from "./kernel/projectIdentity.js";
-import type { KernelToolDependencies } from "./tools/kernelToolCommon.js";
+import { decideMutation } from "./tools/decideMutation.js";
+import { expressGenes } from "./tools/expressGenes.js";
+import { observeProject } from "./tools/observeProject.js";
+import { proposeMutation } from "./tools/proposeMutation.js";
 import {
   toolDefinitions,
-  toolHandlers,
   type CodeDnaToolName,
+  type KernelToolDependencies,
+  type ToolHandler,
   type ToolResult
 } from "./tools/toolCatalog.js";
 
 export type ServerDependencies = KernelToolDependencies;
+
+const toolHandlers = {
+  codedna_express_genes: expressGenes,
+  codedna_observe_project: observeProject,
+  codedna_propose_mutation: proposeMutation,
+  codedna_decide_mutation: decideMutation
+} satisfies Record<CodeDnaToolName, ToolHandler>;
 
 export function systemDependencies(): ServerDependencies {
   return { data_root: resolveKernelDataRoot(process.env, homedir()) };

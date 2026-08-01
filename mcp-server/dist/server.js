@@ -22156,10 +22156,195 @@ function assertOnlyKeys2(value, allowed, code) {
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) throw new Error(code);
 }
 
-// src/tools/kernelToolCommon.ts
+// src/tools/toolCatalog.ts
 import { resolve as resolve7 } from "node:path";
 var HASH_PATTERN7 = /^[0-9a-f]{64}$/;
 var UUID_PATTERN3 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var nonemptyStringSchema = { type: "string", minLength: 1 };
+var projectRoot = { ...nonemptyStringSchema, maxLength: 4096 };
+var boundedString2 = { ...nonemptyStringSchema, maxLength: 512 };
+var semanticKey = {
+  ...nonemptyStringSchema,
+  maxLength: 128,
+  pattern: "^[a-z0-9][a-z0-9._-]*$"
+};
+var hash = { type: "string", pattern: "^[0-9a-f]{64}$" };
+var uuid2 = {
+  type: "string",
+  pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+};
+var nullableBoundedString = {
+  anyOf: [{ ...nonemptyStringSchema, maxLength: 256 }, { type: "null" }]
+};
+var boundedStringArray = {
+  type: "array",
+  maxItems: 64,
+  items: boundedString2
+};
+var authoritySchema = strictObject(
+  ["type", "actor_ref", "confirmation_ref"],
+  {
+    type: { type: "string", enum: ["explicit_user", "project_policy"] },
+    actor_ref: boundedString2,
+    confirmation_ref: boundedString2
+  }
+);
+var relationshipSchema = strictObject(
+  ["gene_id", "type"],
+  {
+    gene_id: uuid2,
+    type: {
+      type: "string",
+      enum: ["extends", "compatible_with", "conflicts_with", "supersedes"]
+    }
+  }
+);
+var relationshipArray = {
+  type: "array",
+  maxItems: 64,
+  items: relationshipSchema
+};
+var geneScopeSchema = strictObject(
+  ["paths", "modules"],
+  { paths: boundedStringArray, modules: boundedStringArray }
+);
+var expressionPredicatesSchema = strictObject(
+  ["task_kinds", "operations"],
+  { task_kinds: boundedStringArray, operations: boundedStringArray }
+);
+var geneDraftSchema = strictObject(
+  [
+    "gene_id",
+    "semantic_key",
+    "kind",
+    "statement",
+    "scope",
+    "expression_predicates",
+    "regulates",
+    "relationships",
+    "evidence_refs",
+    "git_anchor"
+  ],
+  {
+    gene_id: uuid2,
+    semantic_key: semanticKey,
+    kind: {
+      type: "string",
+      enum: ["hard_constraint", "contract", "decision", "invariant", "preference"]
+    },
+    statement: boundedString2,
+    scope: geneScopeSchema,
+    expression_predicates: expressionPredicatesSchema,
+    regulates: boundedStringArray,
+    relationships: relationshipArray,
+    evidence_refs: boundedStringArray,
+    git_anchor: nullableBoundedString
+  }
+);
+var taskContextSchema = strictObject(
+  ["task_kind", "operations", "paths", "modules", "regulates"],
+  {
+    task_kind: boundedString2,
+    operations: boundedStringArray,
+    paths: boundedStringArray,
+    modules: boundedStringArray,
+    regulates: boundedStringArray
+  }
+);
+var evidenceRefSchema = strictObject(
+  ["evidence_id", "kind", "summary", "paths", "sha256", "git_anchor"],
+  {
+    evidence_id: boundedString2,
+    kind: {
+      type: "string",
+      enum: ["project_scan", "git", "test", "build", "ui", "performance", "host", "legacy"]
+    },
+    summary: { ...nonemptyStringSchema, maxLength: 1024 },
+    paths: boundedStringArray,
+    sha256: { anyOf: [hash, { type: "null" }] },
+    git_anchor: nullableBoundedString
+  }
+);
+var expressGenesSchema = strictObject(
+  ["project_root", "git_head", "task_context"],
+  {
+    project_root: projectRoot,
+    git_head: nullableBoundedString,
+    task_context: taskContextSchema
+  }
+);
+var observeProjectSchema = strictObject(
+  ["project_root", "mode"],
+  {
+    project_root: projectRoot,
+    mode: { type: "string", enum: ["initialize", "milestone", "post_task", "recover"] },
+    continuous_inheritance: { type: "boolean" },
+    max_files: { type: "integer", minimum: 1, maximum: 1e4 },
+    max_depth: { type: "integer", minimum: 0, maximum: 16 },
+    host_evidence: { type: "array", maxItems: 64, items: evidenceRefSchema },
+    legacy_roots: boundedStringArray,
+    git_anchor: nullableBoundedString
+  }
+);
+var proposeMutationSchema = strictObject(
+  [
+    "project_root",
+    "expected_head",
+    "action",
+    "semantic_key",
+    "candidate_gene",
+    "target_gene_id",
+    "relationships",
+    "evidence_refs",
+    "git_anchor",
+    "authority"
+  ],
+  {
+    project_root: projectRoot,
+    expected_head: hash,
+    action: { type: "string", enum: ["introduce", "supersede", "revoke", "erase"] },
+    semantic_key: semanticKey,
+    candidate_gene: { anyOf: [geneDraftSchema, { type: "null" }] },
+    target_gene_id: { anyOf: [uuid2, { type: "null" }] },
+    relationships: relationshipArray,
+    evidence_refs: boundedStringArray,
+    git_anchor: nullableBoundedString,
+    authority: authoritySchema
+  }
+);
+var decideMutationSchema = strictObject(
+  ["project_root", "proposal_id", "proposal_hash", "expected_head", "decision", "authority"],
+  {
+    project_root: projectRoot,
+    proposal_id: uuid2,
+    proposal_hash: hash,
+    expected_head: hash,
+    decision: { type: "string", enum: ["accept", "reject", "supersede", "revoke", "erase"] },
+    authority: authoritySchema
+  }
+);
+var toolDefinitions = [
+  {
+    name: "codedna_express_genes",
+    description: "Read only the relevant confirmed project genes for one structured task context.",
+    inputSchema: expressGenesSchema
+  },
+  {
+    name: "codedna_observe_project",
+    description: "Explicitly record bounded project phenotype evidence and return inert mutation candidates.",
+    inputSchema: observeProjectSchema
+  },
+  {
+    name: "codedna_propose_mutation",
+    description: "Create an immutable project-gene mutation proposal without activating it.",
+    inputSchema: proposeMutationSchema
+  },
+  {
+    name: "codedna_decide_mutation",
+    description: "Accept, reject, supersede, revoke, or erase one exact pending mutation proposal.",
+    inputSchema: decideMutationSchema
+  }
+];
 async function initializedLedger(projectRoot2, deps) {
   const marker = await readProjectMarker(projectRoot2);
   if (!marker) throw new Error("PROJECT_NOT_INITIALIZED");
@@ -22180,8 +22365,9 @@ function requiredDataRoot(deps) {
 function strictRecord(value, allowedKeys, requiredKeys, code) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(code);
   const record3 = value;
-  const keys = Object.keys(record3);
-  if (keys.some((key) => !allowedKeys.includes(key))) throw new Error(`${code}:UNKNOWN_FIELD`);
+  if (Object.keys(record3).some((key) => !allowedKeys.includes(key))) {
+    throw new Error(`${code}:UNKNOWN_FIELD`);
+  }
   const missing = requiredKeys.find((key) => !(key in record3));
   if (missing) throw new Error(`${code}:MISSING_${missing.toUpperCase()}`);
   return record3;
@@ -22273,12 +22459,7 @@ function geneDraft(value) {
   if (!["hard_constraint", "contract", "decision", "invariant", "preference"].includes(kind)) {
     throw new Error("GENE_KIND_INVALID");
   }
-  const scope = strictRecord(
-    record3.scope,
-    ["paths", "modules"],
-    ["paths", "modules"],
-    "GENE_SCOPE_INVALID"
-  );
+  const scope = strictRecord(record3.scope, ["paths", "modules"], ["paths", "modules"], "GENE_SCOPE_INVALID");
   const predicates = strictRecord(
     record3.expression_predicates,
     ["task_kinds", "operations"],
@@ -22305,19 +22486,12 @@ function geneDraft(value) {
   };
 }
 function taskContext(value) {
-  const record3 = strictRecord(value, [
-    "task_kind",
-    "operations",
-    "paths",
-    "modules",
-    "regulates"
-  ], [
-    "task_kind",
-    "operations",
-    "paths",
-    "modules",
-    "regulates"
-  ], "TASK_CONTEXT_INVALID");
+  const record3 = strictRecord(
+    value,
+    ["task_kind", "operations", "paths", "modules", "regulates"],
+    ["task_kind", "operations", "paths", "modules", "regulates"],
+    "TASK_CONTEXT_INVALID"
+  );
   return {
     task_kind: nonemptyString(record3.task_kind, "TASK_KIND_INVALID"),
     operations: stringArray3(record3.operations, "TASK_OPERATIONS_INVALID"),
@@ -22351,12 +22525,20 @@ function evidenceRefs(value) {
     return {
       evidence_id: nonemptyString(record3.evidence_id, "HOST_EVIDENCE_ID_INVALID"),
       kind,
-      summary: nonemptyString(record3.summary, "HOST_EVIDENCE_SUMMARY_INVALID"),
+      summary: nonemptyString(record3.summary, "HOST_EVIDENCE_SUMMARY_INVALID", 1024),
       paths: stringArray3(record3.paths, "HOST_EVIDENCE_PATHS_INVALID"),
       sha256: record3.sha256 === null ? null : hashString(record3.sha256, "HOST_EVIDENCE_HASH_INVALID"),
       git_anchor: nullableString3(record3.git_anchor, "HOST_EVIDENCE_GIT_ANCHOR_INVALID")
     };
   });
+}
+function strictObject(required2, properties) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: required2,
+    properties
+  };
 }
 
 // src/tools/decideMutation.ts
@@ -22750,7 +22932,7 @@ function selectedGene(value, index) {
     operations: stringArray4(predicates.operations, "operations")
   };
   const lineage = record2(raw.lineage, "lineage");
-  const relationships2 = relationshipArray(lineage.relationships);
+  const relationships2 = relationshipArray2(lineage.relationships);
   const authority2 = parseAuthority2(raw.authority);
   const kind = requiredKind(raw.kind);
   const status = requiredString4(raw.status, "status");
@@ -22880,13 +23062,13 @@ function normalizePath(value) {
 function validateInput(input) {
   if (!input || typeof input !== "object") throw new Error("EXPRESSION_INPUT_INVALID");
   const projectRoot2 = requiredString4(input.project_root, "project root");
-  if (input.git_head !== null) boundedString2(input.git_head, "git head");
+  if (input.git_head !== null) boundedString3(input.git_head, "git head");
   const context = record2(input.task_context, "task context");
   return {
     project_root: projectRoot2,
     git_head: input.git_head,
     task_context: {
-      task_kind: boundedString2(context.task_kind, "task kind"),
+      task_kind: boundedString3(context.task_kind, "task kind"),
       operations: contextArray(context.operations, "operations"),
       paths: contextArray(context.paths, "paths"),
       modules: contextArray(context.modules, "modules"),
@@ -22941,7 +23123,7 @@ function parseAuthority2(value) {
     confirmation_ref: requiredString4(authority2.confirmation_ref, "authority confirmation_ref")
   };
 }
-function relationshipArray(value) {
+function relationshipArray2(value) {
   if (!Array.isArray(value) || value.length > MAX_CONTEXT_ITEMS) {
     throw new Error("EXPRESSION_RELATIONSHIPS_INVALID");
   }
@@ -22964,7 +23146,7 @@ function requiredKind(value) {
 }
 function contextArray(value, label) {
   const values = stringArray4(value, label);
-  for (const item of values) boundedString2(item, label);
+  for (const item of values) boundedString3(item, label);
   return values;
 }
 function stringArray4(value, label) {
@@ -22982,7 +23164,7 @@ function requiredString4(value, label) {
   }
   return value;
 }
-function boundedString2(value, label) {
+function boundedString3(value, label) {
   const text = requiredString4(value, label);
   if (Buffer.byteLength(text, "utf8") > MAX_CONTEXT_TEXT_BYTES || /[\0\r\n]/.test(text)) {
     throw new Error(`EXPRESSION_${label.toUpperCase().replaceAll(" ", "_")}_INVALID`);
@@ -23951,208 +24133,13 @@ async function proposeMutation(value, deps) {
   }).propose(proposal);
 }
 
-// src/tools/toolCatalog.ts
-var nonemptyString2 = { type: "string", minLength: 1 };
-var projectRoot = { ...nonemptyString2, maxLength: 4096 };
-var boundedString3 = { ...nonemptyString2, maxLength: 512 };
-var semanticKey = {
-  ...nonemptyString2,
-  maxLength: 128,
-  pattern: "^[a-z0-9][a-z0-9._-]*$"
-};
-var hash = { type: "string", pattern: "^[0-9a-f]{64}$" };
-var uuid2 = {
-  type: "string",
-  pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
-};
-var nullableBoundedString = {
-  anyOf: [{ ...nonemptyString2, maxLength: 256 }, { type: "null" }]
-};
-var boundedStringArray = {
-  type: "array",
-  maxItems: 64,
-  items: boundedString3
-};
-var authoritySchema = strictObject(
-  ["type", "actor_ref", "confirmation_ref"],
-  {
-    type: { type: "string", enum: ["explicit_user", "project_policy"] },
-    actor_ref: boundedString3,
-    confirmation_ref: boundedString3
-  }
-);
-var relationshipSchema = strictObject(
-  ["gene_id", "type"],
-  {
-    gene_id: uuid2,
-    type: {
-      type: "string",
-      enum: ["extends", "compatible_with", "conflicts_with", "supersedes"]
-    }
-  }
-);
-var relationshipArray2 = {
-  type: "array",
-  maxItems: 64,
-  items: relationshipSchema
-};
-var geneScopeSchema = strictObject(
-  ["paths", "modules"],
-  { paths: boundedStringArray, modules: boundedStringArray }
-);
-var expressionPredicatesSchema = strictObject(
-  ["task_kinds", "operations"],
-  { task_kinds: boundedStringArray, operations: boundedStringArray }
-);
-var geneDraftSchema = strictObject(
-  [
-    "gene_id",
-    "semantic_key",
-    "kind",
-    "statement",
-    "scope",
-    "expression_predicates",
-    "regulates",
-    "relationships",
-    "evidence_refs",
-    "git_anchor"
-  ],
-  {
-    gene_id: uuid2,
-    semantic_key: semanticKey,
-    kind: {
-      type: "string",
-      enum: ["hard_constraint", "contract", "decision", "invariant", "preference"]
-    },
-    statement: boundedString3,
-    scope: geneScopeSchema,
-    expression_predicates: expressionPredicatesSchema,
-    regulates: boundedStringArray,
-    relationships: relationshipArray2,
-    evidence_refs: boundedStringArray,
-    git_anchor: nullableBoundedString
-  }
-);
-var taskContextSchema = strictObject(
-  ["task_kind", "operations", "paths", "modules", "regulates"],
-  {
-    task_kind: boundedString3,
-    operations: boundedStringArray,
-    paths: boundedStringArray,
-    modules: boundedStringArray,
-    regulates: boundedStringArray
-  }
-);
-var evidenceRefSchema = strictObject(
-  ["evidence_id", "kind", "summary", "paths", "sha256", "git_anchor"],
-  {
-    evidence_id: boundedString3,
-    kind: {
-      type: "string",
-      enum: ["project_scan", "git", "test", "build", "ui", "performance", "host", "legacy"]
-    },
-    summary: { ...nonemptyString2, maxLength: 1024 },
-    paths: boundedStringArray,
-    sha256: { anyOf: [hash, { type: "null" }] },
-    git_anchor: nullableBoundedString
-  }
-);
-var expressGenesSchema = strictObject(
-  ["project_root", "git_head", "task_context"],
-  {
-    project_root: projectRoot,
-    git_head: nullableBoundedString,
-    task_context: taskContextSchema
-  }
-);
-var observeProjectSchema = strictObject(
-  ["project_root", "mode"],
-  {
-    project_root: projectRoot,
-    mode: { type: "string", enum: ["initialize", "milestone", "post_task", "recover"] },
-    continuous_inheritance: { type: "boolean" },
-    max_files: { type: "integer", minimum: 1, maximum: 1e4 },
-    max_depth: { type: "integer", minimum: 0, maximum: 16 },
-    host_evidence: { type: "array", maxItems: 64, items: evidenceRefSchema },
-    legacy_roots: boundedStringArray,
-    git_anchor: nullableBoundedString
-  }
-);
-var proposeMutationSchema = strictObject(
-  [
-    "project_root",
-    "expected_head",
-    "action",
-    "semantic_key",
-    "candidate_gene",
-    "target_gene_id",
-    "relationships",
-    "evidence_refs",
-    "git_anchor",
-    "authority"
-  ],
-  {
-    project_root: projectRoot,
-    expected_head: hash,
-    action: { type: "string", enum: ["introduce", "supersede", "revoke", "erase"] },
-    semantic_key: semanticKey,
-    candidate_gene: { anyOf: [geneDraftSchema, { type: "null" }] },
-    target_gene_id: { anyOf: [uuid2, { type: "null" }] },
-    relationships: relationshipArray2,
-    evidence_refs: boundedStringArray,
-    git_anchor: nullableBoundedString,
-    authority: authoritySchema
-  }
-);
-var decideMutationSchema = strictObject(
-  ["project_root", "proposal_id", "proposal_hash", "expected_head", "decision", "authority"],
-  {
-    project_root: projectRoot,
-    proposal_id: uuid2,
-    proposal_hash: hash,
-    expected_head: hash,
-    decision: { type: "string", enum: ["accept", "reject", "supersede", "revoke", "erase"] },
-    authority: authoritySchema
-  }
-);
-var toolDefinitions = [
-  {
-    name: "codedna_express_genes",
-    description: "Read only the relevant confirmed project genes for one structured task context.",
-    inputSchema: expressGenesSchema
-  },
-  {
-    name: "codedna_observe_project",
-    description: "Explicitly record bounded project phenotype evidence and return inert mutation candidates.",
-    inputSchema: observeProjectSchema
-  },
-  {
-    name: "codedna_propose_mutation",
-    description: "Create an immutable project-gene mutation proposal without activating it.",
-    inputSchema: proposeMutationSchema
-  },
-  {
-    name: "codedna_decide_mutation",
-    description: "Accept, reject, supersede, revoke, or erase one exact pending mutation proposal.",
-    inputSchema: decideMutationSchema
-  }
-];
+// src/server.ts
 var toolHandlers = {
   codedna_express_genes: expressGenes,
   codedna_observe_project: observeProject2,
   codedna_propose_mutation: proposeMutation,
   codedna_decide_mutation: decideMutation
 };
-function strictObject(required2, properties) {
-  return {
-    type: "object",
-    additionalProperties: false,
-    required: required2,
-    properties
-  };
-}
-
-// src/server.ts
 function systemDependencies() {
   return { data_root: resolveKernelDataRoot(process.env, homedir()) };
 }

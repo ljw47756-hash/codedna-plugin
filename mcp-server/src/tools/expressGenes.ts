@@ -7,7 +7,7 @@ import {
   strictRecord,
   taskContext,
   type KernelToolDependencies
-} from "./kernelToolCommon.js";
+} from "./toolCatalog.js";
 
 export async function expressGenes(
   value: unknown,

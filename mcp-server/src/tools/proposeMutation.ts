@@ -12,7 +12,7 @@ import {
   stringArray,
   uuidString,
   type KernelToolDependencies
-} from "./kernelToolCommon.js";
+} from "./toolCatalog.js";
 
 export async function proposeMutation(
   value: unknown,
