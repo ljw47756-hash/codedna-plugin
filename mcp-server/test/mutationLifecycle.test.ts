@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { canonicalJson, sha256Canonical } from "../src/kernel/canonicalJson.js";
 import { MAX_ARRAY_ITEMS } from "../src/kernel/constants.js";
+import { authorizeErasurePayload } from "../src/kernel/erasureAuthorization.js";
 import { LedgerWriteError, type LedgerFailpoint } from "../src/kernel/ledger.js";
 import { MutationService } from "../src/kernel/mutationService.js";
 import type {
@@ -422,6 +423,220 @@ test("erase removes the complete target payload lineage and retains bound termin
   }
 });
 
+test("raw erasure rejects cross-gene direct and terminal hashes before head commit", async (t) => {
+  for (const forgedField of ["direct", "terminal"] as const) {
+    await t.test(forgedField, async () => {
+      const fixture = await mutationFixture();
+      try {
+        const proposalA = await fixture.mutations.propose(
+          validIntroduceInput(await fixture.headHash())
+        );
+        const acceptedA = await fixture.mutations.decide(decisionInput(proposalA, "accept"));
+        const proposalB = await fixture.mutations.propose(
+          validIntroduceInput(
+            acceptedA.ledger_head,
+            "Preserve the unrelated private contract",
+            GENE_V2,
+            "testing.unrelated"
+          )
+        );
+        const acceptedB = await fixture.mutations.decide(decisionInput(proposalB, "accept"));
+        const terminalA = await decisionTerminal(fixture, proposalA);
+        const terminalB = await decisionTerminal(fixture, proposalB);
+        const eraseA = await fixture.mutations.propose(
+          validTargetInput(acceptedB.ledger_head, "erase", GENE_V1)
+        );
+        const headBefore = await fixture.base.ledger().readHead();
+        const eventCountBefore = (await fixture.base.ledger().readCommittedEvents()).length;
+
+        await assert.rejects(
+          () => fixture.base.ledger().append({
+            event_type: "mutation_erased",
+            payload: {
+              proposal_id: requiredProposalId(eraseA),
+              proposal_hash: requiredProposalHash(eraseA),
+              gene_id: GENE_V1,
+              semantic_key: "testing.gene",
+              erased_payload_hashes: forgedField === "direct"
+                ? [terminalB.decision_payload_hash]
+                : [],
+              authority: explicitAuthority("forged-raw-erasure"),
+              tombstone: {
+                prior_kind: "hard_constraint",
+                prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+                superseded_gene_ids: [],
+                decision_terminals: forgedField === "terminal"
+                  ? [terminalA, { ...terminalB, gene_id: GENE_V1 }]
+                  : [terminalA]
+              }
+            },
+            expected_head: requiredHeadHash(headBefore),
+            git_anchor: null
+          }),
+          /ERASURE_(?:AUTHORIZATION|CLOSURE|DECISION)/
+        );
+
+        assert.deepEqual(await fixture.base.ledger().readHead(), headBefore);
+        assert.equal(
+          (await fixture.base.ledger().readCommittedEvents()).length,
+          eventCountBefore
+        );
+        assert.equal(
+          typeof (
+            await fixture.base.ledger().readPayload(terminalB.proposal_payload_hash)
+          ).payload_id,
+          "string"
+        );
+        assert.equal(
+          typeof (
+            await fixture.base.ledger().readPayload(terminalB.decision_payload_hash)
+          ).payload_id,
+          "string"
+        );
+      } finally {
+        await fixture.cleanup();
+      }
+    });
+  }
+});
+
+test("raw erasure rejects a target whose establishment decision never reduced", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const introduced = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash())
+    );
+    const proposalEvent = (await fixture.base.ledger().readCommittedEvents()).at(-1);
+    assert.equal(proposalEvent?.event_type, "mutation_proposed");
+    assert.ok(proposalEvent);
+
+    const wrongDraft = geneDraft(
+      GENE_V2,
+      "testing.unrelated",
+      "This is not the accepted target gene"
+    );
+    const { relationships, ...wrongGeneFields } = wrongDraft;
+    const malformedAcceptance = await fixture.base.ledger().append({
+      event_type: "mutation_accepted",
+      payload: (eventId) => ({
+        proposal_id: requiredProposalId(introduced),
+        proposal_hash: requiredProposalHash(introduced),
+        authority: explicitAuthority("malformed-acceptance"),
+        gene: {
+          ...wrongGeneFields,
+          authority: explicitAuthority("malformed-acceptance"),
+          status: "active",
+          lineage: {
+            parent_gene_ids: [],
+            relationships,
+            payload_hashes: []
+          },
+          created_event_id: eventId
+        }
+      }),
+      expected_head: introduced.ledger_head,
+      git_anchor: null
+    });
+
+    const eraseProposalId = "99999999-9999-4999-8999-999999999999";
+    let eraseProposal: MutationProposal | null = null;
+    const proposedErase = await fixture.base.ledger().append({
+      event_type: "mutation_proposed",
+      payload: (eventId) => {
+        const withoutHash: Omit<MutationProposal, "proposal_hash"> = {
+          proposal_id: eraseProposalId,
+          project_id: fixture.base.marker.project_id,
+          expected_head: malformedAcceptance.head.event_hash,
+          action: "erase",
+          semantic_key: "testing.gene",
+          candidate_gene: null,
+          target_gene_id: GENE_V1,
+          relationships: [],
+          evidence_refs: [],
+          git_anchor: null,
+          authority: explicitAuthority("malformed-erasure-proposal"),
+          created_event_id: eventId
+        };
+        eraseProposal = {
+          ...withoutHash,
+          proposal_hash: sha256Canonical(withoutHash)
+        };
+        return { proposal: eraseProposal };
+      },
+      expected_head: malformedAcceptance.head.event_hash,
+      git_anchor: null
+    });
+    assert.ok(eraseProposal);
+    const headBefore = await fixture.base.ledger().readHead();
+    const eventCountBefore = (await fixture.base.ledger().readCommittedEvents()).length;
+
+    const malformedErasurePayload = {
+      proposal_id: eraseProposal.proposal_id,
+      proposal_hash: eraseProposal.proposal_hash,
+      gene_id: GENE_V1,
+      semantic_key: "testing.gene",
+      erased_payload_hashes: [],
+      authority: explicitAuthority("malformed-erasure-decision"),
+      tombstone: {
+        prior_kind: "hard_constraint",
+        prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+        superseded_gene_ids: [],
+        decision_terminals: [{
+          proposal_id: requiredProposalId(introduced),
+          proposal_hash: requiredProposalHash(introduced),
+          action: "introduce" as const,
+          outcome: "accepted" as const,
+          decision_event_id: malformedAcceptance.event.event_id,
+          decision_payload_hash: malformedAcceptance.payload_hash,
+          proposal_event_id: proposalEvent.event_id,
+          proposal_payload_hash: proposalEvent.payload_hash,
+          gene_id: GENE_V1
+        }]
+      }
+    };
+    const eventsBeforeErasure = await fixture.base.ledger().readCommittedEvents();
+    await assert.rejects(
+      () => authorizeErasurePayload({
+        project_id: fixture.base.marker.project_id,
+        erasure_sequence: eventsBeforeErasure.length + 1,
+        events: eventsBeforeErasure,
+        payload: malformedErasurePayload,
+        load_payload: async (hash) => (await fixture.base.ledger().readPayload(hash)).value,
+        allow_missing_authorized_payloads: true
+      }),
+      /ERASURE_AUTHORIZATION_DECISION_PAYLOAD_MISMATCH/
+    );
+
+    await assert.rejects(
+      () => fixture.base.ledger().append({
+        event_type: "mutation_erased",
+        payload: malformedErasurePayload,
+        expected_head: proposedErase.head.event_hash,
+        git_anchor: null
+      }),
+      /ERASURE_AUTHORIZATION_PRESTATE_INVALID/
+    );
+
+    assert.deepEqual(await fixture.base.ledger().readHead(), headBefore);
+    assert.equal(
+      (await fixture.base.ledger().readCommittedEvents()).length,
+      eventCountBefore
+    );
+    assert.equal(
+      typeof (await fixture.base.ledger().readPayload(proposalEvent.payload_hash)).payload_id,
+      "string"
+    );
+    assert.equal(
+      typeof (
+        await fixture.base.ledger().readPayload(malformedAcceptance.payload_hash)
+      ).payload_id,
+      "string"
+    );
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("erase removes private payloads from 32 rejected target-only proposals", async () => {
   const fixture = await mutationFixture();
   try {
@@ -642,6 +857,95 @@ test("legacy five-field decision binding blocks erasure before any write", async
   }
 });
 
+test("raw erasure fails closed when mixed history contains a legacy target binding", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const acceptedCandidate = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash(), "legacy-mixed-private-marker")
+    );
+    const accepted = await fixture.mutations.decide(
+      decisionInput(acceptedCandidate, "accept")
+    );
+    const legacyCandidate = await fixture.mutations.propose(
+      validTargetInput(accepted.ledger_head, "revoke", GENE_V1)
+    );
+    const legacyRejected = await fixture.mutations.decide(
+      decisionInput(legacyCandidate, "reject")
+    );
+    await downgradeFinalDecisionBindingToLegacy(fixture.base, "mutation_rejected");
+    const acceptedTerminal = await decisionTerminal(fixture, acceptedCandidate);
+    const legacyHead = requiredHeadHash(await fixture.base.ledger().readHead());
+    const proposalId = "88888888-8888-4888-8888-888888888888";
+    let eraseProposal: MutationProposal | null = null;
+    const proposedErase = await fixture.base.ledger().append({
+      event_type: "mutation_proposed",
+      payload: (eventId) => {
+        const withoutHash: Omit<MutationProposal, "proposal_hash"> = {
+          proposal_id: proposalId,
+          project_id: fixture.base.marker.project_id,
+          expected_head: legacyHead,
+          action: "erase",
+          semantic_key: "testing.gene",
+          candidate_gene: null,
+          target_gene_id: GENE_V1,
+          relationships: [],
+          evidence_refs: [],
+          git_anchor: null,
+          authority: explicitAuthority("raw-legacy-erasure-proposal"),
+          created_event_id: eventId
+        };
+        eraseProposal = {
+          ...withoutHash,
+          proposal_hash: sha256Canonical(withoutHash)
+        };
+        return { proposal: eraseProposal };
+      },
+      expected_head: legacyHead,
+      git_anchor: null
+    });
+    assert.ok(eraseProposal);
+    const headBefore = await fixture.base.ledger().readHead();
+
+    await assert.rejects(
+      () => fixture.base.ledger().append({
+        event_type: "mutation_erased",
+        payload: {
+          proposal_id: eraseProposal.proposal_id,
+          proposal_hash: eraseProposal.proposal_hash,
+          gene_id: GENE_V1,
+          semantic_key: "testing.gene",
+          erased_payload_hashes: [],
+          authority: explicitAuthority("raw-legacy-erasure-decision"),
+          tombstone: {
+            prior_kind: "hard_constraint",
+            prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+            superseded_gene_ids: [],
+            decision_terminals: [acceptedTerminal]
+          }
+        },
+        expected_head: proposedErase.head.event_hash,
+        git_anchor: null
+      }),
+      /ERASURE_AUTHORIZATION_DECISION_BINDING_TARGET_MISSING/
+    );
+    assert.deepEqual(await fixture.base.ledger().readHead(), headBefore);
+    assert.equal(
+      (await fixture.state()).genotype.proposals.get(
+        requiredProposalId(legacyCandidate)
+      )?.status,
+      "rejected"
+    );
+    assert.doesNotMatch(
+      await fixture.allStorageText(),
+      /raw-legacy-erasure-decision/
+    );
+    assert.match(await fixture.allStorageText(), /legacy-mixed-private-marker/);
+    assert.equal(legacyRejected.status, "rejected");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("committed erasure degradation is returned and the next write completes recovery", async () => {
   const fixture = await mutationFixture({ fail_once: "after_erasure_commit" });
   try {
@@ -670,6 +974,84 @@ test("committed erasure degradation is returned and the next write completes rec
     for (const hash of lineage) {
       await assert.rejects(() => fixture.base.ledger().readPayload(hash), /PAYLOAD_NOT_FOUND/);
     }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("large committed erasure recovery journals use bounded hash batches and recover idempotently", async () => {
+  const fixture = await mutationFixture({ fail_once: "after_erasure_commit" });
+  try {
+    const introduced = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash(), "bounded-recovery-private-gene")
+    );
+    let currentHead = (await fixture.mutations.decide(
+      decisionInput(introduced, "accept")
+    )).ledger_head;
+    const erasedHashes = new Set(
+      (await fixture.state()).genotype.genes.get(GENE_V1)?.lineage.payload_hashes ?? []
+    );
+
+    for (let index = 0; index < 32; index += 1) {
+      const input = validTargetInput(currentHead, "revoke", GENE_V1);
+      input.evidence_refs = [`bounded-recovery-private-${index}`];
+      const proposal = await fixture.mutations.propose(input);
+      const proposalEvent = (await fixture.base.ledger().readCommittedEvents()).at(-1);
+      assert.ok(proposalEvent);
+      erasedHashes.add(proposalEvent.payload_hash);
+      currentHead = (await fixture.mutations.decide(
+        decisionInput(proposal, "reject")
+      )).ledger_head;
+      const decisionEvent = (await fixture.base.ledger().readCommittedEvents()).at(-1);
+      assert.ok(decisionEvent);
+      erasedHashes.add(decisionEvent.payload_hash);
+    }
+    assert.equal(erasedHashes.size, 66);
+
+    const erase = await fixture.mutations.propose(
+      validTargetInput(currentHead, "erase", GENE_V1)
+    );
+    const erased = await fixture.mutations.decide(decisionInput(erase, "erase"));
+    assert.equal(erased.index_degraded, true);
+    fixture.base.fail_once("after_recovery_pending_sync");
+
+    await assert.rejects(
+      () => fixture.mutations.propose(validIntroduceInput(
+        erased.ledger_head,
+        "Trigger bounded recovery",
+        GENE_V3,
+        "testing.recovery-batches"
+      )),
+      /INJECTED_FAILURE:after_recovery_pending_sync/
+    );
+
+    const pendingPath = join(
+      fixture.base.storage_root,
+      "ledger",
+      "recovery.pending.json"
+    );
+    const pending = JSON.parse(await readFile(pendingPath, "utf8")) as unknown;
+    assertPersistedArraysBounded(pending);
+    assert.equal(flattenPendingErasureHashes(pending).length, 66);
+
+    fixture.base.clear_failpoint();
+    const recovered = await fixture.mutations.propose(validIntroduceInput(
+      erased.ledger_head,
+      "Trigger bounded recovery",
+      GENE_V3,
+      "testing.recovery-batches"
+    ));
+    assert.equal(recovered.status, "proposed");
+    for (const hash of erasedHashes) {
+      await assert.rejects(
+        () => fixture.base.ledger().readPayload(hash),
+        new RegExp(`PAYLOAD_NOT_FOUND:${hash}`)
+      );
+    }
+    assert.deepEqual(
+      await fixture.base.ledger().removeCommittedPayloads([...erasedHashes]),
+      []
+    );
   } finally {
     await fixture.cleanup();
   }
@@ -916,6 +1298,72 @@ function decisionForAction(action: ProposeMutationInput["action"]): MutationDeci
   }
 }
 
+async function decisionTerminal(
+  fixture: Awaited<ReturnType<typeof mutationFixture>>,
+  result: ProposeMutationResult
+): Promise<{
+  proposal_id: string;
+  proposal_hash: string;
+  action: ProposeMutationInput["action"];
+  outcome: "accepted" | "rejected" | "superseded" | "revoked";
+  decision_event_id: string;
+  decision_payload_hash: string;
+  proposal_event_id: string;
+  proposal_payload_hash: string;
+  gene_id: string;
+}> {
+  const proposalId = requiredProposalId(result);
+  const state = await fixture.state();
+  const proposalState = state.genotype.proposals.get(proposalId);
+  assert.ok(proposalState);
+  assert.ok(proposalState.decision_event_id);
+  const events = await fixture.base.ledger().readCommittedEvents();
+  const proposalEvent = events.find(
+    ({ event_id }) => event_id === proposalState.proposal.created_event_id
+  );
+  const decisionEvent = events.find(
+    ({ event_id }) => event_id === proposalState.decision_event_id
+  );
+  assert.ok(proposalEvent);
+  assert.ok(decisionEvent);
+  assert.ok(decisionEvent.decision_binding);
+  assert.ok(decisionEvent.decision_binding.gene_id);
+  return {
+    proposal_id: proposalState.proposal.proposal_id,
+    proposal_hash: proposalState.proposal.proposal_hash,
+    action: proposalState.proposal.action,
+    outcome: decisionEvent.decision_binding.outcome,
+    decision_event_id: decisionEvent.event_id,
+    decision_payload_hash: decisionEvent.payload_hash,
+    proposal_event_id: proposalEvent.event_id,
+    proposal_payload_hash: proposalEvent.payload_hash,
+    gene_id: decisionEvent.decision_binding.gene_id
+  };
+}
+
+function assertPersistedArraysBounded(value: unknown): void {
+  if (Array.isArray(value)) {
+    assert.ok(value.length <= MAX_ARRAY_ITEMS, `persisted array length ${value.length}`);
+    for (const item of value) assertPersistedArraysBounded(item);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  for (const item of Object.values(value)) assertPersistedArraysBounded(item);
+}
+
+function flattenPendingErasureHashes(value: unknown): string[] {
+  assert.ok(value && typeof value === "object" && !Array.isArray(value));
+  const pending = value as Record<string, unknown>;
+  if (Array.isArray(pending.erased_payload_hashes)) {
+    return pending.erased_payload_hashes as string[];
+  }
+  assert.ok(Array.isArray(pending.erased_payload_hash_batches));
+  return pending.erased_payload_hash_batches.flatMap((batch) => {
+    assert.ok(Array.isArray(batch));
+    return batch as string[];
+  });
+}
+
 function requiredProposalId(result: ProposeMutationResult): string {
   assert.ok(result.proposal_id);
   return result.proposal_id;
@@ -932,12 +1380,13 @@ function requiredHeadHash(head: { event_hash: string } | null): string {
 }
 
 async function downgradeFinalDecisionBindingToLegacy(
-  fixture: InitializedGenomeFixture
+  fixture: InitializedGenomeFixture,
+  expectedEventType = "mutation_accepted"
 ): Promise<void> {
   const ledger = fixture.ledger();
   const events = await ledger.readCommittedEvents();
   const final = events.at(-1);
-  assert.equal(final?.event_type, "mutation_accepted");
+  assert.equal(final?.event_type, expectedEventType);
   assert.ok(final?.decision_binding);
   const {
     gene_id: _geneId,

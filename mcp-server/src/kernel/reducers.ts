@@ -389,6 +389,14 @@ function futureErasedAncestor(
     proposal.action === "erase"
     && proposal.target_gene_id === payload.gene_id
     && proposal.semantic_key === payload.semantic_key
+  )).filter(({ decision_terminals: terminals }) => (
+    terminals.some(({ terminal }) => (
+      terminal.gene_id === geneId
+      && (
+        (terminal.action === "introduce" && terminal.outcome === "accepted")
+        || (terminal.action === "supersede" && terminal.outcome === "superseded")
+      )
+    ))
   ));
   if (matching.length === 0) return undefined;
   if (matching.length > 1) {

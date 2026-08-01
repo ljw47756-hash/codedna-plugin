@@ -19,7 +19,11 @@ import {
 } from "../src/kernel/constants.js";
 import { ProjectLock } from "../src/kernel/projectLock.js";
 import type { LedgerEvent, LedgerHead } from "../src/kernel/types.js";
-import { initializedKernelFixture } from "./helpers/kernelFixture.js";
+import {
+  initializedGenomeFixture,
+  initializedKernelFixture,
+  type InitializedGenomeFixture
+} from "./helpers/kernelFixture.js";
 
 test("after_payload_sync leaves an orphan that the next write quarantines before recovery", async () => {
   const fixture = await initializedKernelFixture({ fail_once: "after_payload_sync" });
@@ -377,32 +381,12 @@ test("live or unrecognized recovery-gate staging is preserved", async () => {
 });
 
 test("erasure recovery completes tombstone-authorized deletion idempotently", async () => {
-  const fixture = await initializedKernelFixture({ fail_once: "after_erasure_commit" });
+  const fixture = await initializedGenomeFixture({ fail_once: "after_erasure_commit" });
   try {
-    const first = await fixture.seed_one_event();
-    const second = await fixture.ledger().append({
-      event_type: "observation_recorded",
-      payload: { summary: "erase-me-secret" },
-      expected_head: first.head.event_hash,
-      git_anchor: null
-    });
-    const erasedHashes = [first.payload_hash, second.payload_hash];
-    const erasureError = await fixture.ledger().append({
-      event_type: "mutation_erased",
-      payload: {
-        gene_id: "gene-1",
-        semantic_key: "private.preference",
-        erased_payload_hashes: erasedHashes,
-        tombstone: { prior_kind: "preference", prior_scope: ["src/private.ts"] }
-      },
-      expected_head: second.head.event_hash,
-      git_anchor: null
-    }).then(() => undefined, (error: unknown) => error);
-
-    assert.equal(errorCode(erasureError), "INJECTED_FAILURE");
-    assert.equal(errorCommitted(erasureError), true);
-    const tombstoneHead = errorCurrentHead(erasureError) as LedgerHead;
-    assert.equal(tombstoneHead.sequence, 3);
+    const prepared = await prepareAuthorizedErasure(fixture, "erase-me-secret");
+    const { erasedHashes, tombstoneHead } = prepared;
+    assert.equal(prepared.result.index_degraded, true);
+    assert.equal(tombstoneHead.sequence, 5);
     for (const hash of erasedHashes) {
       assert.equal(typeof (await fixture.ledger().readPayload(hash)).payload_id, "string");
     }
@@ -419,7 +403,7 @@ test("erasure recovery completes tombstone-authorized deletion idempotently", as
     assert.ok(tombstoneEvent);
     const tombstoneEnvelope = await fixture.ledger().readPayload(tombstoneEvent.payload_hash);
 
-    assert.equal(recovered.head.sequence, 5);
+    assert.equal(recovered.head.sequence, 7);
     for (const hash of erasedHashes) {
       await assert.rejects(() => fixture.ledger().readPayload(hash), /PAYLOAD_NOT_FOUND/);
     }
@@ -558,39 +542,40 @@ test("a pending recovery event hash must identify its matching ledger_recovered 
 });
 
 test("direct committed-payload removal completes pending recovery first", async () => {
-  const fixture = await initializedKernelFixture({ fail_once: "after_recovery_pending_sync" });
+  const fixture = await initializedGenomeFixture({ fail_once: "after_recovery_pending_sync" });
   const pendingPath = join(fixture.storage_root, "ledger", "recovery.pending.json");
   try {
-    const target = await fixture.seed_one_event();
+    const prepared = await prepareAuthorizedErasure(fixture, "direct-recovery-secret");
+    const targetHash = prepared.erasedHashes[0];
     const targetPath = join(
       fixture.storage_root,
       "payloads",
-      `${target.payload_hash}.json`
+      `${targetHash}.json`
     );
-    const targetBytes = await readFile(targetPath);
-    const tombstone = await fixture.ledger().append({
-      event_type: "mutation_erased",
-      payload: { erased_payload_hashes: [target.payload_hash] },
-      expected_head: target.head.event_hash,
-      git_anchor: null
-    });
-    await writeFile(targetPath, targetBytes);
+    await writeFile(targetPath, prepared.payloadBytes.get(targetHash) as Buffer);
 
     await assert.rejects(() => fixture.ledger().append({
       event_type: "observation_recorded",
       payload: { summary: "arm erasure recovery" },
-      expected_head: tombstone.head.event_hash,
+      expected_head: prepared.tombstoneHead.event_hash,
       git_anchor: null
     }), /INJECTED_FAILURE:after_recovery_pending_sync/);
     fixture.clear_failpoint();
 
     assert.deepEqual(
-      await fixture.ledger().removeCommittedPayloads([target.payload_hash]),
+      await fixture.ledger().removeCommittedPayloads([targetHash]),
       []
     );
     assert.deepEqual(
       (await fixture.ledger().readCommittedEvents()).map((event) => event.event_type),
-      ["project_initialized", "mutation_erased", "ledger_recovered"]
+      [
+        "project_initialized",
+        "mutation_proposed",
+        "mutation_accepted",
+        "mutation_proposed",
+        "mutation_erased",
+        "ledger_recovered"
+      ]
     );
     await assert.rejects(() => access(targetPath), { code: "ENOENT" });
     await assert.rejects(() => access(pendingPath), { code: "ENOENT" });
@@ -757,23 +742,20 @@ test("pending recovery survives every repair and recovery-record crash window", 
 
   for (const failpoint of failpoints) {
     await t.test(failpoint, async () => {
-      const fixture = await initializedKernelFixture({ fail_once: failpoint as never });
+      const fixture = await initializedGenomeFixture({ fail_once: failpoint as never });
       const pendingPath = join(fixture.storage_root, "ledger", "recovery.pending.json");
       try {
-        const target = await fixture.seed_one_event();
+        const prepared = await prepareAuthorizedErasure(
+          fixture,
+          `recovery-window-${failpoint}`
+        );
+        const targetHash = prepared.erasedHashes[0];
         const targetPath = join(
           fixture.storage_root,
           "payloads",
-          `${target.payload_hash}.json`
+          `${targetHash}.json`
         );
-        const targetBytes = await readFile(targetPath);
-        const tombstone = await fixture.ledger().append({
-          event_type: "mutation_erased",
-          payload: { erased_payload_hashes: [target.payload_hash] },
-          expected_head: target.head.event_hash,
-          git_anchor: null
-        });
-        await writeFile(targetPath, targetBytes);
+        await writeFile(targetPath, prepared.payloadBytes.get(targetHash) as Buffer);
         await fixture.write_orphan_payload({ private_marker: "orphan-private-value" });
         await fixture.append_raw_ledger_text("damaged-tail-private-value");
         let originalCallerEvaluated = false;
@@ -784,7 +766,7 @@ test("pending recovery survives every repair and recovery-record crash window", 
             originalCallerEvaluated = true;
             return { private_marker: "caller-never-run" };
           },
-          expected_head: tombstone.head.event_hash,
+          expected_head: prepared.tombstoneHead.event_hash,
           git_anchor: null
         }), new RegExp(`INJECTED_FAILURE:${failpoint}`));
 
@@ -807,10 +789,13 @@ test("pending recovery survives every repair and recovery-record crash window", 
         const events = await fixture.ledger().readCommittedEvents();
         const recoveryEvents = events.filter((event) => event.event_type === "ledger_recovered");
 
-        assert.equal(committed.head.sequence, 4);
+        assert.equal(committed.head.sequence, 7);
         assert.equal(recoveryEvents.length, 1);
         assert.deepEqual(events.map((event) => event.event_type), [
           "project_initialized",
+          "mutation_proposed",
+          "mutation_accepted",
+          "mutation_proposed",
           "mutation_erased",
           "ledger_recovered",
           "observation_recorded"
@@ -925,6 +910,89 @@ test("temporary recovery rejects matching links without following them", async (
 
 async function readBuffers(paths: string[]): Promise<Buffer[]> {
   return Promise.all(paths.map((path) => readFile(path)));
+}
+
+async function prepareAuthorizedErasure(
+  fixture: InitializedGenomeFixture,
+  statement: string
+): Promise<{
+  erasedHashes: string[];
+  payloadBytes: Map<string, Buffer>;
+  tombstoneHead: LedgerHead;
+  result: Awaited<ReturnType<ReturnType<InitializedGenomeFixture["mutations"]>["decide"]>>;
+}> {
+  const mutations = fixture.mutations();
+  const geneId = "77777777-7777-4777-8777-777777777777";
+  const semanticKey = "testing.recovery-erasure";
+  const authority = {
+    type: "explicit_user" as const,
+    actor_ref: "project-owner",
+    confirmation_ref: "recovery-test"
+  };
+  const introduced = await mutations.propose({
+    expected_head: await fixture.head_hash(),
+    action: "introduce",
+    semantic_key: semanticKey,
+    candidate_gene: {
+      gene_id: geneId,
+      semantic_key: semanticKey,
+      kind: "hard_constraint",
+      statement,
+      scope: { paths: ["src/**"], modules: ["kernel"] },
+      expression_predicates: { task_kinds: ["implementation"], operations: ["edit"] },
+      regulates: ["testing"],
+      relationships: [],
+      evidence_refs: ["recovery-test"],
+      git_anchor: null
+    },
+    target_gene_id: null,
+    relationships: [],
+    evidence_refs: ["recovery-test"],
+    git_anchor: null,
+    authority
+  });
+  assert.ok(introduced.proposal_id);
+  assert.ok(introduced.proposal_hash);
+  const accepted = await mutations.decide({
+    proposal_id: introduced.proposal_id,
+    proposal_hash: introduced.proposal_hash,
+    expected_head: introduced.ledger_head,
+    decision: "accept",
+    authority
+  });
+  const erasedHashes = [
+    ...(await fixture.state()).genotype.genes.get(geneId)?.lineage.payload_hashes ?? []
+  ];
+  const payloadBytes = new Map<string, Buffer>();
+  for (const hash of erasedHashes) {
+    payloadBytes.set(
+      hash,
+      await readFile(join(fixture.storage_root, "payloads", `${hash}.json`))
+    );
+  }
+  const erase = await mutations.propose({
+    expected_head: accepted.ledger_head,
+    action: "erase",
+    semantic_key: semanticKey,
+    candidate_gene: null,
+    target_gene_id: geneId,
+    relationships: [],
+    evidence_refs: [],
+    git_anchor: null,
+    authority
+  });
+  assert.ok(erase.proposal_id);
+  assert.ok(erase.proposal_hash);
+  const result = await mutations.decide({
+    proposal_id: erase.proposal_id,
+    proposal_hash: erase.proposal_hash,
+    expected_head: erase.ledger_head,
+    decision: "erase",
+    authority
+  });
+  const tombstoneHead = await fixture.ledger().readHead();
+  assert.ok(tombstoneHead);
+  return { erasedHashes, payloadBytes, tombstoneHead, result };
 }
 
 async function writeExpiredProjectLock(storageRoot: string, pid: number): Promise<void> {

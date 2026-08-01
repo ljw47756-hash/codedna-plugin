@@ -15,6 +15,7 @@ import {
   LEDGER_SEGMENT_EVENT_LIMIT,
   MAX_EVENT_PAYLOAD_BYTES
 } from "./constants.js";
+import { authorizeErasurePayload } from "./erasureAuthorization.js";
 import { ProjectLock } from "./projectLock.js";
 import {
   writeIndexesAtomically,
@@ -29,7 +30,6 @@ import {
   isMissingErasedPayloadError,
   recoverLedgerForWrite,
   recoveryEventPayload,
-  validateErasedPayloadHashes,
   type RecoveryFailpoint,
   type RecoveryResult,
   type RecoveryStore,
@@ -384,11 +384,8 @@ export class LedgerStore implements RecoveryStore {
       eventId
     );
     const erasureHashes = input.event_type === "mutation_erased"
-      ? validateErasedPayloadHashes(payloadValue)
+      ? await this.authorizeErasureAppend(payloadValue, (current?.sequence ?? 0) + 1)
       : [];
-    if (erasureHashes.length > 0) {
-      await this.assertErasureTargetsCommitted(erasureHashes);
-    }
     const payloadEnvelope: PayloadEnvelope<unknown> = {
       payload_id: randomUUID(),
       schema_version: KERNEL_SCHEMA_VERSION,
@@ -527,6 +524,49 @@ export class LedgerStore implements RecoveryStore {
     throw new Error(`DECISION_BINDING_PROPOSAL_NOT_FOUND:${identity.proposal_id}`);
   }
 
+  private async authorizeErasureAppend(
+    payload: unknown,
+    erasureSequence: number
+  ): Promise<string[]> {
+    const events = await this.readCommittedEvents();
+    let state;
+    try {
+      state = await reduceKernelState(events, async (hash) => (
+        await this.readPayload(hash)
+      ).value);
+    } catch (error) {
+      throw new Error("ERASURE_AUTHORIZATION_PRESTATE_INVALID", { cause: error });
+    }
+
+    const authorized = await authorizeErasurePayload({
+      project_id: this.project_id,
+      erasure_sequence: erasureSequence,
+      events,
+      payload,
+      load_payload: async (hash) => (await this.readPayload(hash)).value
+    });
+    const target = state.genotype.genes.get(authorized.gene_id);
+    if (
+      !target
+      || target.semantic_key !== authorized.semantic_key
+      || target.status === "erased"
+    ) {
+      throw new Error("ERASURE_AUTHORIZATION_TARGET_STATE_INVALID");
+    }
+    const proposal = state.genotype.proposals.get(authorized.proposal_id);
+    if (
+      !proposal
+      || proposal.status !== "proposed"
+      || proposal.proposal.proposal_hash !== authorized.proposal_hash
+      || proposal.proposal.action !== "erase"
+      || proposal.proposal.target_gene_id !== authorized.gene_id
+      || proposal.proposal.semantic_key !== authorized.semantic_key
+    ) {
+      throw new Error("ERASURE_AUTHORIZATION_PROPOSAL_STATE_INVALID");
+    }
+    return authorized.erased_payload_hashes;
+  }
+
   private async rebuildIndexes(head: LedgerHead): Promise<void> {
     const events = await this.readCommittedEvents();
     const state = await reduceKernelState(events, async (hash) => (
@@ -546,24 +586,6 @@ export class LedgerStore implements RecoveryStore {
 
   async runRecoveryFailpoint(name: RecoveryFailpoint): Promise<void> {
     await this.runFailpoint(name);
-  }
-
-  private async assertErasureTargetsCommitted(hashes: readonly string[]): Promise<void> {
-    const events = await this.readCommittedEvents();
-    const referenced = new Set(events.map((event) => event.payload_hash));
-    const tombstonePayloads = new Set(
-      events
-        .filter((event) => event.event_type === "mutation_erased")
-        .map((event) => event.payload_hash)
-    );
-    for (const hash of hashes) {
-      if (!referenced.has(hash)) {
-        throw new Error(`ERASURE_TOMBSTONE_INVALID:uncommitted payload hash ${hash}`);
-      }
-      if (tombstonePayloads.has(hash)) {
-        throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payloads cannot be erased");
-      }
-    }
   }
 
   async verifyCommittedChain(): Promise<LedgerVerificationResult> {

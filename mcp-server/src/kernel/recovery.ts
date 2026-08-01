@@ -14,12 +14,15 @@ import {
   LEDGER_SEGMENT_EVENT_LIMIT,
   MAX_ARRAY_ITEMS
 } from "./constants.js";
+import { authorizeErasurePayload } from "./erasureAuthorization.js";
 import {
   clearPendingRecovery,
   HEAD_PUBLISH_TEMP_PATTERN,
   hashRecoveryBytes,
   LEDGER_RECOVERY_TEMP_PATTERN,
   PAYLOAD_PUBLISH_TEMP_PATTERN,
+  pendingErasedPayloadHashes,
+  pendingRecoveryWithErasedPayloadHashes,
   readPendingRecovery,
   RECOVERY_PENDING_TEMP_PATTERN,
   writePendingRecovery,
@@ -147,7 +150,7 @@ export async function recoverLedgerForWrite(store: RecoveryStore): Promise<Recov
     removed_orphan_payloads: pending.orphan_files
       .map(({ source_basename }) => /^([0-9a-f]{64})\.json$/.exec(source_basename)?.[1])
       .filter((hash): hash is string => Boolean(hash)),
-    completed_erasure_hashes: pending.erased_payload_hashes,
+    completed_erasure_hashes: pendingErasedPayloadHashes(pending),
     pending_recovery: pending
   };
 }
@@ -249,7 +252,9 @@ async function discoverPendingRecovery(
   }
 
   const erasureState = await collectCommittedErasureState(store, events);
-  const erasedPayloadHashes = new Set(existing?.erased_payload_hashes ?? []);
+  const erasedPayloadHashes = new Set(
+    existing ? pendingErasedPayloadHashes(existing) : []
+  );
   for (const hash of erasureState.erased_payload_hashes) {
     const target = containedPath(paths.root, "payloads", `${hash}.json`);
     if (await regularFileExists(target, `committed erasure ${hash}`)) {
@@ -265,17 +270,15 @@ async function discoverPendingRecovery(
   ) {
     return null;
   }
-  return {
-    schema_version: 1,
+  return pendingRecoveryWithErasedPayloadHashes({
     base_head_sequence: head?.sequence ?? 0,
     base_head_hash: head?.event_hash ?? null,
     base_head_segment: head?.segment ?? null,
     recovery_event_hash: null,
     tail_repairs: tailRepairs,
     orphan_files: orphanFiles,
-    ledger_orphan_files: ledgerOrphanFiles,
-    erased_payload_hashes: [...erasedPayloadHashes].sort()
-  };
+    ledger_orphan_files: ledgerOrphanFiles
+  }, [...erasedPayloadHashes].sort());
 }
 
 async function executePendingRecovery(
@@ -292,7 +295,7 @@ async function executePendingRecovery(
   for (const orphan of pending.ledger_orphan_files) {
     await executeOrphanRemoval(paths, paths.ledger, orphan, store);
   }
-  for (const hash of pending.erased_payload_hashes) {
+  for (const hash of pendingErasedPayloadHashes(pending)) {
     const target = containedPath(paths.root, "payloads", `${hash}.json`);
     if (!await regularFileExists(target, `committed erasure ${hash}`)) continue;
     await removePublishedFile(target, paths.payloads, `committed erasure ${hash}`);
@@ -510,7 +513,7 @@ export function recoveryEventPayload(pending: PendingRecovery): RecoveryEventPay
     removed_orphan_payload_count: pending.orphan_files.filter(({ source_basename }) => (
       /^([0-9a-f]{64})\.json$/.test(source_basename)
     )).length,
-    completed_erasure_count: pending.erased_payload_hashes.length
+    completed_erasure_count: pendingErasedPayloadHashes(pending).length
   };
 }
 
@@ -561,7 +564,7 @@ async function assertPendingRecoveryAuthority(
   const erased = new Set(
     (await collectCommittedErasureState(store, events)).erased_payload_hashes
   );
-  if (pending.erased_payload_hashes.some((hash) => !erased.has(hash))) {
+  if (pendingErasedPayloadHashes(pending).some((hash) => !erased.has(hash))) {
     throw new Error("PENDING_RECOVERY_UNAUTHORIZED:erasure");
   }
 
@@ -597,22 +600,21 @@ export async function collectCommittedErasureState(
   store: Pick<RecoveryStore, "readPayload">,
   events: readonly LedgerEvent[]
 ): Promise<CommittedErasureState> {
-  const referencedPayloads = new Set(events.map((event) => event.payload_hash));
   const tombstones = events.filter((event) => event.event_type === "mutation_erased");
   const tombstonePayloadHashes = new Set(tombstones.map((event) => event.payload_hash));
   const erased = new Set<string>();
 
   for (const event of tombstones) {
     const envelope = await store.readPayload(event.payload_hash);
-    for (const hash of validateErasedPayloadHashes(envelope.value)) {
-      if (!referencedPayloads.has(hash)) {
-        throw new Error(`ERASURE_TOMBSTONE_INVALID:uncommitted payload hash ${hash}`);
-      }
-      if (tombstonePayloadHashes.has(hash)) {
-        throw new Error("ERASURE_TOMBSTONE_INVALID:tombstone payloads cannot be erased");
-      }
-      erased.add(hash);
-    }
+    const authorized = await authorizeErasurePayload({
+      project_id: event.project_id,
+      erasure_sequence: event.sequence,
+      events,
+      payload: envelope.value,
+      load_payload: async (hash) => (await store.readPayload(hash)).value,
+      allow_missing_authorized_payloads: true
+    });
+    for (const hash of authorized.erased_payload_hashes) erased.add(hash);
   }
 
   return {

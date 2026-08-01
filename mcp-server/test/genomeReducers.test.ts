@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { access, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { canonicalJson, sha256Canonical } from "../src/kernel/canonicalJson.js";
-import { MAX_ARRAY_ITEMS } from "../src/kernel/constants.js";
+import { KERNEL_SCHEMA_VERSION, MAX_ARRAY_ITEMS } from "../src/kernel/constants.js";
 import {
   buildExpressionIndex,
   buildPhenotypeIndex,
@@ -577,40 +577,36 @@ test("an erased decision cannot terminalize another same-action same-target prop
       expected_head: decidedFirst.head.event_hash,
       git_anchor: null
     });
-    await ledger.append({
-      event_type: "mutation_erased",
-      payload: {
-        proposal_id: erase.proposal_id,
-        proposal_hash: erase.proposal_hash,
-        gene_id: sharedGeneId,
-        semantic_key: `testing.${sharedGeneId}`,
-        erased_payload_hashes: [decidedFirst.payload_hash],
-        tombstone: {
-          prior_kind: "hard_constraint",
-          prior_scope: { paths: ["src/**"], modules: ["kernel"] },
-          superseded_gene_ids: [],
-          decision_terminals: [{
-            proposal_id: second.proposal_id,
-            proposal_hash: second.proposal_hash,
-            action: second.action,
-            outcome: "accepted",
-            decision_event_id: decidedFirst.event.event_id,
-            decision_payload_hash: decidedFirst.payload_hash
-          }]
-        }
-      },
-      expected_head: proposedErase.head.event_hash,
-      git_anchor: null
-    });
-
-    const events = await ledger.readCommittedEvents();
-    assert.equal((await ledger.verifyCommittedChain()).valid, true);
     await assert.rejects(
-      () => reduceKernelState(events, async (payloadHash) => (
-        await ledger.readPayload(payloadHash)
-      ).value),
-      new RegExp(`ERASURE_DECISION_BINDING_MISMATCH:${decidedFirst.event.event_id}`)
+      () => ledger.append({
+        event_type: "mutation_erased",
+        payload: {
+          proposal_id: erase.proposal_id,
+          proposal_hash: erase.proposal_hash,
+          gene_id: sharedGeneId,
+          semantic_key: `testing.${sharedGeneId}`,
+          erased_payload_hashes: [decidedFirst.payload_hash],
+          tombstone: {
+            prior_kind: "hard_constraint",
+            prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+            superseded_gene_ids: [],
+            decision_terminals: [{
+              proposal_id: second.proposal_id,
+              proposal_hash: second.proposal_hash,
+              action: second.action,
+              outcome: "accepted",
+              decision_event_id: decidedFirst.event.event_id,
+              decision_payload_hash: decidedFirst.payload_hash
+            }]
+          }
+        },
+        expected_head: proposedErase.head.event_hash,
+        git_anchor: null
+      }),
+      /ERASURE_AUTHORIZATION/
     );
+    assert.deepEqual(await ledger.readHead(), proposedErase.head);
+    assert.equal(typeof (await ledger.readPayload(decidedFirst.payload_hash)).payload_id, "string");
   } finally {
     await fixture.cleanup();
   }
@@ -665,41 +661,156 @@ test("an erasure tombstone cannot use another gene's bound proposal and decision
       expected_head: decidedB.head.event_hash,
       git_anchor: null
     });
-    await ledger.append({
-      event_type: "mutation_erased",
-      payload: {
-        proposal_id: eraseA.proposal_id,
-        proposal_hash: eraseA.proposal_hash,
-        gene_id: geneA,
-        semantic_key: `testing.${geneA}`,
-        erased_payload_hashes: [proposedB.payload_hash, decidedB.payload_hash],
-        tombstone: {
-          prior_kind: "hard_constraint",
-          prior_scope: { paths: ["src/**"], modules: ["kernel"] },
-          superseded_gene_ids: [],
-          decision_terminals: [{
-            proposal_id: proposalB.proposal_id,
-            proposal_hash: proposalB.proposal_hash,
-            action: proposalB.action,
-            outcome: "accepted",
-            decision_event_id: decidedB.event.event_id,
-            decision_payload_hash: decidedB.payload_hash,
-            proposal_event_id: proposedB.event.event_id,
-            proposal_payload_hash: proposedB.payload_hash,
-            gene_id: geneA
-          }]
-        }
-      },
-      expected_head: proposedEraseA.head.event_hash,
+    await assert.rejects(
+      () => ledger.append({
+        event_type: "mutation_erased",
+        payload: {
+          proposal_id: eraseA.proposal_id,
+          proposal_hash: eraseA.proposal_hash,
+          gene_id: geneA,
+          semantic_key: `testing.${geneA}`,
+          erased_payload_hashes: [proposedB.payload_hash, decidedB.payload_hash],
+          tombstone: {
+            prior_kind: "hard_constraint",
+            prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+            superseded_gene_ids: [],
+            decision_terminals: [{
+              proposal_id: proposalB.proposal_id,
+              proposal_hash: proposalB.proposal_hash,
+              action: proposalB.action,
+              outcome: "accepted",
+              decision_event_id: decidedB.event.event_id,
+              decision_payload_hash: decidedB.payload_hash,
+              proposal_event_id: proposedB.event.event_id,
+              proposal_payload_hash: proposedB.payload_hash,
+              gene_id: geneA
+            }]
+          }
+        },
+        expected_head: proposedEraseA.head.event_hash,
+        git_anchor: null
+      }),
+      /ERASURE_AUTHORIZATION/
+    );
+    assert.deepEqual(await ledger.readHead(), proposedEraseA.head);
+    assert.equal(typeof (await ledger.readPayload(proposedB.payload_hash)).payload_id, "string");
+    assert.equal(typeof (await ledger.readPayload(decidedB.payload_hash)).payload_id, "string");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a future erasure cannot synthesize an ancestor without a bound establishment terminal", async () => {
+  const fixture = await initializedKernelFixture();
+  const ledger = fixture.ledger();
+  try {
+    const initialized = await ledger.append({
+      event_type: "project_initialized",
+      payload: {},
+      expected_head: null,
       git_anchor: null
     });
+    const disposable = await ledger.append({
+      event_type: "observation_recorded",
+      payload: { observation: observation("forged-ancestor", "Disposable phenotype") },
+      expected_head: initialized.head.event_hash,
+      git_anchor: null
+    });
+    const missingAncestor = "gene-never-established";
+    const successor = "gene-forged-successor";
+    const successorDraft = geneDraft(successor);
+    successorDraft.semantic_key = `testing.${missingAncestor}`;
+    const successorGene = projectGene(successor);
+    successorGene.semantic_key = successorDraft.semantic_key;
+    const supersede = proposal(
+      "proposal-forged-successor",
+      "supersede",
+      successorDraft,
+      missingAncestor
+    );
+    const proposedSuccessor = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: supersede },
+      expected_head: disposable.head.event_hash,
+      git_anchor: null
+    });
+    const decidedSuccessor = await ledger.append({
+      event_type: "mutation_superseded",
+      payload: {
+        proposal_id: supersede.proposal_id,
+        proposal_hash: supersede.proposal_hash,
+        target_gene_id: missingAncestor,
+        gene: successorGene
+      },
+      expected_head: proposedSuccessor.head.event_hash,
+      git_anchor: null
+    });
+    const erase = proposal(
+      "proposal-forged-missing-ancestor-erasure",
+      "erase",
+      null,
+      missingAncestor
+    );
+    const proposedErase = await ledger.append({
+      event_type: "mutation_proposed",
+      payload: { proposal: erase },
+      expected_head: decidedSuccessor.head.event_hash,
+      git_anchor: null
+    });
+    const tombstoneValue = {
+      proposal_id: erase.proposal_id,
+      proposal_hash: erase.proposal_hash,
+      gene_id: missingAncestor,
+      semantic_key: erase.semantic_key,
+      erased_payload_hashes: [disposable.payload_hash],
+      tombstone: {
+        prior_kind: "hard_constraint",
+        prior_scope: { paths: ["src/**"], modules: ["kernel"] },
+        superseded_gene_ids: [],
+        decision_terminals: []
+      }
+    };
+    const tombstonePayload = await fixture.write_orphan_payload(tombstoneValue);
+    const eventWithoutHash: Omit<LedgerEvent, "event_hash"> = {
+      event_id: randomUUID(),
+      sequence: proposedErase.head.sequence + 1,
+      event_type: "mutation_erased",
+      project_id: fixture.marker.project_id,
+      previous_event_hash: proposedErase.head.event_hash,
+      payload_hash: tombstonePayload.hash,
+      git_anchor: null,
+      recorded_at: "2026-07-31T00:00:00.000Z",
+      schema_version: KERNEL_SCHEMA_VERSION
+    };
+    const forgedErasure: LedgerEvent = {
+      ...eventWithoutHash,
+      event_hash: sha256Canonical(eventWithoutHash)
+    };
+    await fixture.append_raw_ledger_text(`${canonicalJson(forgedErasure)}\n`);
+    await writeFile(
+      join(fixture.storage_root, "ledger", "head.json"),
+      `${canonicalJson({
+        sequence: forgedErasure.sequence,
+        event_id: forgedErasure.event_id,
+        event_hash: forgedErasure.event_hash,
+        segment: "events-000001.jsonl"
+      })}\n`,
+      "utf8"
+    );
+    const events = [
+      ...await ledger.readCommittedEvents(),
+      forgedErasure
+    ].filter((event, index, all) => (
+      all.findIndex(({ event_id }) => event_id === event.event_id) === index
+    ));
 
-    const events = await ledger.readCommittedEvents();
+    const { event_hash: eventHash, ...canonicalEvent } = forgedErasure;
+    assert.equal(sha256Canonical(canonicalEvent), eventHash);
     await assert.rejects(
       () => reduceKernelState(events, async (payloadHash) => (
         await ledger.readPayload(payloadHash)
       ).value),
-      /ERASURE_DECISION_BINDING_TARGET_MISMATCH/
+      new RegExp(`(?:GENE_NOT_FOUND|ERASURE_.*ESTABLISHMENT).*${missingAncestor}`)
     );
   } finally {
     await fixture.cleanup();
@@ -732,6 +843,16 @@ test("decision binding skips unrelated erased proposals but never binds the eras
       expected_head: proposedRetained.head.event_hash,
       git_anchor: null
     });
+    const decidedErased = await ledger.append({
+      event_type: "mutation_accepted",
+      payload: {
+        proposal_id: erased.proposal_id,
+        proposal_hash: erased.proposal_hash,
+        gene: projectGene("gene-binding-erased")
+      },
+      expected_head: proposedErased.head.event_hash,
+      git_anchor: null
+    });
     const eraseProposal = proposal(
       "proposal-binding-erase-payload",
       "erase",
@@ -741,7 +862,7 @@ test("decision binding skips unrelated erased proposals but never binds the eras
     const proposedErase = await ledger.append({
       event_type: "mutation_proposed",
       payload: { proposal: eraseProposal },
-      expected_head: proposedErased.head.event_hash,
+      expected_head: decidedErased.head.event_hash,
       git_anchor: null
     });
     const erasedPayload = await ledger.append({
@@ -751,12 +872,22 @@ test("decision binding skips unrelated erased proposals but never binds the eras
         proposal_hash: eraseProposal.proposal_hash,
         gene_id: "gene-binding-erased",
         semantic_key: "testing.gene-binding-erased",
-        erased_payload_hashes: [proposedErased.payload_hash],
+        erased_payload_hashes: [],
         tombstone: {
           prior_kind: "hard_constraint",
           prior_scope: { paths: ["src/**"], modules: ["kernel"] },
           superseded_gene_ids: [],
-          decision_terminals: []
+          decision_terminals: [{
+            proposal_id: erased.proposal_id,
+            proposal_hash: erased.proposal_hash,
+            action: erased.action,
+            outcome: "accepted",
+            decision_event_id: decidedErased.event.event_id,
+            decision_payload_hash: decidedErased.payload_hash,
+            proposal_event_id: proposedErased.event.event_id,
+            proposal_payload_hash: proposedErased.payload_hash,
+            gene_id: "gene-binding-erased"
+          }]
         }
       },
       expected_head: proposedErase.head.event_hash,
@@ -764,6 +895,10 @@ test("decision binding skips unrelated erased proposals but never binds the eras
     });
     await assert.rejects(
       () => ledger.readPayload(proposedErased.payload_hash),
+      /PAYLOAD_NOT_FOUND/
+    );
+    await assert.rejects(
+      () => ledger.readPayload(decidedErased.payload_hash),
       /PAYLOAD_NOT_FOUND/
     );
 

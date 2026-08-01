@@ -29,8 +29,10 @@ const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const SEGMENT_PATTERN = /^events-([0-9]{6,})\.jsonl$/;
 const PAYLOAD_BASENAME_PATTERN = /^[0-9a-f]{64}\.json$/;
 const QUARANTINE_PATTERN = new RegExp(`^q-${UUID_PATTERN_TEXT}\\.bin$`);
-const MAX_PENDING_BYTES = 262_144;
+const MAX_LEGACY_PENDING_BYTES = 262_144;
+const MAX_PENDING_WRITE_BYTES = 65_536;
 const MAX_PENDING_ACTIONS = 1_024;
+const MAX_PERSISTED_ARRAY_ITEMS = 64;
 const WINDOWS_RETRY_LIMIT = 8;
 const WINDOWS_RETRY_MS = 10;
 const WINDOWS_UNSUPPORTED_DIRECTORY_SYNC_CODES = new Set([
@@ -55,8 +57,7 @@ export interface PendingOrphanFile {
   content_hash: string;
 }
 
-export interface PendingRecovery {
-  schema_version: 1;
+interface PendingRecoveryBase {
   base_head_sequence: number;
   base_head_hash: string | null;
   base_head_segment: string | null;
@@ -64,7 +65,51 @@ export interface PendingRecovery {
   tail_repairs: PendingTailRepair[];
   orphan_files: PendingOrphanFile[];
   ledger_orphan_files: PendingOrphanFile[];
+}
+
+export interface PendingRecoveryV1 extends PendingRecoveryBase {
+  schema_version: 1;
   erased_payload_hashes: string[];
+}
+
+export interface PendingRecoveryV2 extends PendingRecoveryBase {
+  schema_version: 2;
+  erased_payload_hash_batches: string[][];
+}
+
+export type PendingRecovery = PendingRecoveryV1 | PendingRecoveryV2;
+
+export function pendingErasedPayloadHashes(pending: PendingRecovery): string[] {
+  return pending.schema_version === 1
+    ? [...pending.erased_payload_hashes]
+    : pending.erased_payload_hash_batches.flat();
+}
+
+export function pendingRecoveryWithErasedPayloadHashes(
+  base: Omit<PendingRecoveryBase, never>,
+  hashes: readonly string[]
+): PendingRecovery {
+  const validated = hashes.map((hash) => requiredHash(hash, "erased payload hash"));
+  assertUnique(validated, "erased payload hashes");
+  if (validated.length <= MAX_PERSISTED_ARRAY_ITEMS) {
+    return {
+      ...base,
+      schema_version: 1,
+      erased_payload_hashes: [...validated]
+    };
+  }
+  const batches: string[][] = [];
+  for (let index = 0; index < validated.length; index += MAX_PERSISTED_ARRAY_ITEMS) {
+    batches.push(validated.slice(index, index + MAX_PERSISTED_ARRAY_ITEMS));
+  }
+  if (batches.length > MAX_PERSISTED_ARRAY_ITEMS) {
+    throw new Error("Pending ledger recovery erasure batches exceed the item limit.");
+  }
+  return {
+    ...base,
+    schema_version: 2,
+    erased_payload_hash_batches: batches
+  };
 }
 
 export function recoveryPendingPath(root: string): string {
@@ -89,7 +134,7 @@ export async function readPendingRecovery(root: string): Promise<PendingRecovery
   if (!metadata.isFile() || metadata.isSymbolicLink()) {
     throw new Error("Invalid pending ledger recovery artifact.");
   }
-  if (metadata.size > MAX_PENDING_BYTES) {
+  if (metadata.size > MAX_LEGACY_PENDING_BYTES) {
     throw new Error("Invalid pending ledger recovery: metadata exceeds the size limit.");
   }
 
@@ -124,7 +169,7 @@ export async function writePendingRecovery(root: string, pending: PendingRecover
   }
   const temporary = containedPath(ledger, temporaryName);
   const bytes = Buffer.from(`${canonicalJson(validated)}\n`, "utf8");
-  if (bytes.length > MAX_PENDING_BYTES) {
+  if (bytes.length > MAX_PENDING_WRITE_BYTES) {
     throw new Error("Pending ledger recovery metadata exceeds the size limit.");
   }
   await mkdir(ledger, { recursive: true });
@@ -203,18 +248,23 @@ export async function syncRecoveryDirectory(path: string): Promise<void> {
 
 function validatePendingRecovery(value: unknown): PendingRecovery {
   if (!isRecord(value)) throw new Error("Invalid pending ledger recovery metadata.");
-  const expectedKeys = [
+  const commonKeys = [
     "base_head_hash",
     "base_head_segment",
     "base_head_sequence",
-    "erased_payload_hashes",
     "ledger_orphan_files",
     "orphan_files",
     "recovery_event_hash",
     "schema_version",
     "tail_repairs"
   ];
-  if (!sameKeys(value, expectedKeys) || value.schema_version !== 1) {
+  const schemaVersion = value.schema_version;
+  const erasureKey = schemaVersion === 1
+    ? "erased_payload_hashes"
+    : schemaVersion === 2
+      ? "erased_payload_hash_batches"
+      : null;
+  if (erasureKey === null || !sameKeys(value, [...commonKeys, erasureKey])) {
     throw new Error("Invalid pending ledger recovery schema.");
   }
   if (!Number.isSafeInteger(value.base_head_sequence) || Number(value.base_head_sequence) < 0) {
@@ -265,7 +315,20 @@ function validatePendingRecovery(value: unknown): PendingRecovery {
     || LEDGER_RECOVERY_TEMP_PATTERN.test(name)
     || RECOVERY_PENDING_TEMP_PATTERN.test(name)
   ));
-  const erasedPayloadHashes = validateArray(value.erased_payload_hashes, "erased payload hashes")
+  const erasedPayloadHashBatches = schemaVersion === 1
+    ? [validatePersistedArray(value.erased_payload_hashes, "erased payload hashes")]
+    : validatePersistedArray(
+        value.erased_payload_hash_batches,
+        "erased payload hash batches"
+      ).map((batch) => {
+        const values = validatePersistedArray(batch, "erased payload hash batch");
+        if (values.length === 0) {
+          throw new Error("Invalid pending ledger recovery empty erased payload hash batch.");
+        }
+        return values;
+      });
+  const erasedPayloadHashes = erasedPayloadHashBatches
+    .flat()
     .map((hash) => requiredHash(hash, "erased payload hash"));
   assertUnique(
     tailRepairs.map((item) => `${item.source_basename}:${item.source_hash}`),
@@ -283,17 +346,28 @@ function validatePendingRecovery(value: unknown): PendingRecovery {
   ], "quarantine basenames");
   assertUnique(erasedPayloadHashes, "erased payload hashes");
 
-  return {
-    schema_version: 1,
+  const base = {
     base_head_sequence: baseHeadSequence,
     base_head_hash: baseHeadHash,
     base_head_segment: baseHeadSegment,
     recovery_event_hash: recoveryEventHash,
     tail_repairs: tailRepairs,
     orphan_files: orphanFiles,
-    ledger_orphan_files: ledgerOrphanFiles,
-    erased_payload_hashes: erasedPayloadHashes
+    ledger_orphan_files: ledgerOrphanFiles
   };
+  return schemaVersion === 1
+    ? {
+        ...base,
+        schema_version: 1,
+        erased_payload_hashes: erasedPayloadHashes
+      }
+    : {
+        ...base,
+        schema_version: 2,
+        erased_payload_hash_batches: erasedPayloadHashBatches.map((batch) => (
+          batch.map((hash) => requiredHash(hash, "erased payload hash"))
+        ))
+      };
 }
 
 function validateOrphanFiles(
@@ -324,6 +398,13 @@ function validateOrphanFiles(
 
 function validateArray(value: unknown, label: string): unknown[] {
   if (!Array.isArray(value) || value.length > MAX_PENDING_ACTIONS) {
+    throw new Error(`Invalid pending ledger recovery ${label}.`);
+  }
+  return value;
+}
+
+function validatePersistedArray(value: unknown, label: string): unknown[] {
+  if (!Array.isArray(value) || value.length > MAX_PERSISTED_ARRAY_ITEMS) {
     throw new Error(`Invalid pending ledger recovery ${label}.`);
   }
   return value;
