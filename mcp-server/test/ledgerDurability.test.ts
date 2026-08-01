@@ -863,6 +863,14 @@ test("changed committed event hash produces invalid verification", async () => {
     event.event_type = "tampered";
     await writeFile(segmentPath, `${canonicalJson(event)}\n`, "utf8");
 
+    await assert.rejects(
+      () => fixture.store.readCommittedEvents(),
+      (error: unknown) => {
+        assert.equal(errorCode(error), "EVENT_HASH_MISMATCH");
+        assert.equal(errorSegment(error), "events-000001.jsonl");
+        return true;
+      }
+    );
     const verification = await fixture.store.verifyCommittedChain();
     assert.equal(verification.valid, false);
     assert.equal(verification.error?.code, "EVENT_HASH_MISMATCH");

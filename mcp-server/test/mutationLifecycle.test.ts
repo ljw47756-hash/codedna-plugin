@@ -80,6 +80,35 @@ test("decision binds the proposal hash and the exact post-proposal head", async 
   }
 });
 
+test("mutation decision rejects a tampered committed event chain without writing", async () => {
+  const fixture = await mutationFixture();
+  try {
+    const proposal = await fixture.mutations.propose(
+      validIntroduceInput(await fixture.headHash())
+    );
+    const segmentPath = join(
+      fixture.base.storage_root,
+      "ledger",
+      "events-000001.jsonl"
+    );
+    const events = (await readFile(segmentPath, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as LedgerEvent);
+    events[0].event_type = "tampered";
+    await writeFile(segmentPath, `${events.map(canonicalJson).join("\n")}\n`, "utf8");
+    const digestBefore = await fixture.base.storage_digest();
+
+    await assert.rejects(
+      () => fixture.mutations.decide(decisionInput(proposal, "accept")),
+      /invalid canonical hash/i
+    );
+    assert.equal(await fixture.base.storage_digest(), digestBefore);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("a second proposal is rejected without a write while the first remains decidable", async () => {
   const fixture = await mutationFixture();
   try {

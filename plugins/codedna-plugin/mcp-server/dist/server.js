@@ -20026,6 +20026,41 @@ var LedgerDataError = class extends Error {
   sequence;
   segment;
 };
+function assertCommittedEventIntegrity(event, previousHash, projectId, segment) {
+  if (event.previous_event_hash !== previousHash) {
+    throw new LedgerDataError(
+      "EVENT_PREVIOUS_HASH_MISMATCH",
+      `Ledger sequence ${event.sequence} has an invalid previous hash.`,
+      event.sequence,
+      segment
+    );
+  }
+  if (event.project_id !== projectId) {
+    throw new LedgerDataError(
+      "EVENT_PROJECT_MISMATCH",
+      `Ledger sequence ${event.sequence} belongs to another project.`,
+      event.sequence,
+      segment
+    );
+  }
+  if (event.schema_version !== KERNEL_SCHEMA_VERSION) {
+    throw new LedgerDataError(
+      "EVENT_SCHEMA_MISMATCH",
+      `Ledger sequence ${event.sequence} has an unsupported schema.`,
+      event.sequence,
+      segment
+    );
+  }
+  const { event_hash: eventHash, ...eventWithoutHash } = event;
+  if (sha256Canonical(eventWithoutHash) !== eventHash) {
+    throw new LedgerDataError(
+      "EVENT_HASH_MISMATCH",
+      `Ledger sequence ${event.sequence} has an invalid canonical hash.`,
+      event.sequence,
+      segment
+    );
+  }
+}
 var LedgerWriteError = class extends Error {
   constructor(code, message, current_head, committed, options) {
     super(message, options);
@@ -20412,41 +20447,9 @@ var LedgerStore = class {
         for (let index = 0; index < availableRecordCount; index += 1) {
           const record3 = records[index];
           const event = parseCommittedEventRecord(record3, committedEventCount + 1);
-          if (event.previous_event_hash !== previousHash) {
-            throw new LedgerDataError(
-              "EVENT_PREVIOUS_HASH_MISMATCH",
-              `Ledger sequence ${event.sequence} has an invalid previous hash.`,
-              event.sequence,
-              record3.segment
-            );
-          }
-          if (event.project_id !== this.project_id) {
-            throw new LedgerDataError(
-              "EVENT_PROJECT_MISMATCH",
-              `Ledger sequence ${event.sequence} belongs to another project.`,
-              event.sequence,
-              record3.segment
-            );
-          }
-          if (event.schema_version !== KERNEL_SCHEMA_VERSION) {
-            throw new LedgerDataError(
-              "EVENT_SCHEMA_MISMATCH",
-              `Ledger sequence ${event.sequence} has an unsupported schema.`,
-              event.sequence,
-              record3.segment
-            );
-          }
-          const { event_hash: eventHash, ...eventWithoutHash } = event;
-          if (sha256Canonical(eventWithoutHash) !== eventHash) {
-            throw new LedgerDataError(
-              "EVENT_HASH_MISMATCH",
-              `Ledger sequence ${event.sequence} has an invalid canonical hash.`,
-              event.sequence,
-              record3.segment
-            );
-          }
+          assertCommittedEventIntegrity(event, previousHash, this.project_id, record3.segment);
           committedEventCount += 1;
-          previousHash = eventHash;
+          previousHash = event.event_hash;
           finalEvent = event;
           headRecord = record3;
           committedEvents.push({ event, segment: record3.segment });
@@ -20692,6 +20695,7 @@ var LedgerStore = class {
   async scanCommittedSegments(head) {
     const committed = [];
     let headRecord;
+    let previousHash = null;
     const headSegmentNumber = requiredHeadSegmentNumber(head);
     for (let segmentNumber2 = 1; segmentNumber2 <= headSegmentNumber; segmentNumber2 += 1) {
       const segment = segmentNameForNumber(segmentNumber2);
@@ -20702,8 +20706,10 @@ var LedgerStore = class {
       for (let index = 0; index < availableRecordCount; index += 1) {
         const record3 = records[index];
         const event = parseCommittedEventRecord(record3, committed.length + 1);
+        assertCommittedEventIntegrity(event, previousHash, this.project_id, record3.segment);
         committed.push({ event, segment: record3.segment });
         headRecord = record3;
+        previousHash = event.event_hash;
       }
       assertRequiredRecordCount(records, requiredRecordCount, firstSequence, segment);
       if (segmentNumber2 < headSegmentNumber && records.length > requiredRecordCount) {
