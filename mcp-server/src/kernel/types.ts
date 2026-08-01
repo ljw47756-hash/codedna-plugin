@@ -257,6 +257,19 @@ export interface ExpressGenesResult {
   diagnostics: string[];
 }
 
+export type ObserveProjectMode = "initialize" | "milestone" | "post_task" | "recover";
+
+export interface ObserveProjectInput {
+  project_root: string;
+  mode: ObserveProjectMode;
+  continuous_inheritance?: boolean;
+  max_files?: number;
+  max_depth?: number;
+  host_evidence?: EvidenceRef[];
+  legacy_roots?: string[];
+  git_anchor?: string | null;
+}
+
 export interface ObserveProjectResult {
   status: "observed" | "recovered" | "rejected_sensitive_payload";
   project_id: string;

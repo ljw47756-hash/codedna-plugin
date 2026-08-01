@@ -253,6 +253,26 @@ function recordProject(state: KernelState, event: LedgerEvent, payload: unknown)
 
 function recordObservation(state: KernelState, event: LedgerEvent, payload: unknown): void {
   const value = asRecord(payload, "observation payload");
+  if ("observations" in value) {
+    const observations = parseArray(value.observations, "observations", parseObservation);
+    const candidates = value.mutation_candidates === undefined
+      ? []
+      : parseArray(value.mutation_candidates, "mutation candidates", parseMutationCandidate);
+    for (const observation of observations) {
+      if (state.phenotype.observations.has(observation.observation_id)) {
+        throw new Error(`DUPLICATE_OBSERVATION:${observation.observation_id}`);
+      }
+      state.phenotype.observations.set(observation.observation_id, observation);
+    }
+    for (const candidate of candidates) {
+      if (state.phenotype.candidates.has(candidate.gene_id)) {
+        throw new Error(`DUPLICATE_CANDIDATE:${candidate.gene_id}`);
+      }
+      state.phenotype.candidates.set(candidate.gene_id, candidate);
+    }
+    setProjectFromEvent(state, event);
+    return;
+  }
   const item = "observation" in value
     ? parseObservation(value.observation)
     : compactObservation(value, event);
