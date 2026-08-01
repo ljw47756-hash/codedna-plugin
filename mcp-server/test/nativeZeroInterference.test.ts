@@ -8,7 +8,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import {
   codexExecArguments,
   countCodeDnaToolEvents,
-  countPostTaskCodeDnaToolEvents
+  countPostTaskCodeDnaToolEvents,
+  resolveCodexCommand
 } from "../scripts/blackBoxCodex.js";
 
 test("starting, listing, and stopping the server creates no storage", async () => {
@@ -89,8 +90,23 @@ test("black-box harness marks post-task calls after the last file change", () =>
 
 test("black-box Codex arguments allow isolated temporary fixtures", () => {
   assert.deepEqual(codexExecArguments("Do the task."), [
-    "exec", "--ephemeral", "--json", "--skip-git-repo-check", "Do the task."
+    "exec",
+    "--ephemeral",
+    "--json",
+    "--skip-git-repo-check",
+    "--model",
+    "gpt-5.6-sol",
+    "--config",
+    "model_reasoning_effort=\"low\"",
+    "--config",
+    "service_tier=\"priority\"",
+    "Do the task."
   ]);
+});
+
+test("black-box harness honors the explicit Codex CLI path", () => {
+  assert.equal(resolveCodexCommand({ CODEX_CLI_PATH: "C:\\Codex\\codex.exe" }), "C:\\Codex\\codex.exe");
+  assert.equal(resolveCodexCommand({}), "codex");
 });
 
 function stringEnvironment(): Record<string, string> {

@@ -74,7 +74,23 @@ export function countPostTaskCodeDnaToolEvents(jsonl: string): number {
 }
 
 export function codexExecArguments(prompt: string): string[] {
-  return ["exec", "--ephemeral", "--json", "--skip-git-repo-check", prompt];
+  return [
+    "exec",
+    "--ephemeral",
+    "--json",
+    "--skip-git-repo-check",
+    "--model",
+    "gpt-5.6-sol",
+    "--config",
+    "model_reasoning_effort=\"low\"",
+    "--config",
+    "service_tier=\"priority\"",
+    prompt
+  ];
+}
+
+export function resolveCodexCommand(env: NodeJS.ProcessEnv = process.env): string {
+  return env.CODEX_CLI_PATH?.trim() || "codex";
 }
 
 export async function runBlackBoxCodex(command = "codex"): Promise<BlackBoxSummary> {
@@ -149,13 +165,55 @@ async function runCodex(
     });
     let stdout = "";
     let stderr = "";
+    const timeoutMs = hostTimeoutMs(process.env.CODEDNA_HOST_TIMEOUT_MS);
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      void terminateProcessTree(child.pid);
+    }, timeoutMs);
     child.stdout.on("data", (chunk) => { stdout += String(chunk); });
     child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-    child.on("error", reject);
+    child.on("error", (error) => {
+      clearTimeout(timeout);
+      reject(error);
+    });
     child.on("close", (code) => {
+      clearTimeout(timeout);
+      if (timedOut) {
+        reject(new Error(`codex exec timed out after ${timeoutMs} ms`));
+        return;
+      }
       if (code === 0) resolvePromise(stdout);
       else reject(new Error(`codex exec failed with exit code ${code}: ${stderr.trim()}`));
     });
+  });
+}
+
+function hostTimeoutMs(value: string | undefined): number {
+  if (!value) return 180_000;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 10_000 && parsed <= 600_000
+    ? parsed
+    : 180_000;
+}
+
+async function terminateProcessTree(pid: number | undefined): Promise<void> {
+  if (!pid) return;
+  if (process.platform !== "win32") {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // The process may have exited between the timeout and termination.
+    }
+    return;
+  }
+  await new Promise<void>((resolvePromise) => {
+    const killer = spawn("taskkill.exe", ["/PID", String(pid), "/T", "/F"], {
+      stdio: "ignore",
+      windowsHide: true
+    });
+    killer.on("error", () => resolvePromise());
+    killer.on("close", () => resolvePromise());
   });
 }
 
@@ -204,5 +262,5 @@ async function listFiles(root: string): Promise<string[]> {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(JSON.stringify(await runBlackBoxCodex(), null, 2));
+  console.log(JSON.stringify(await runBlackBoxCodex(resolveCodexCommand()), null, 2));
 }

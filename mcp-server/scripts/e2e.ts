@@ -8,7 +8,7 @@ import type { ExpressGenesResult, ObserveProjectResult } from "../src/kernel/typ
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serverRoot = resolve(here, "..");
-const pluginRoot = resolve(serverRoot, "..");
+const defaultPluginRoot = resolve(serverRoot, "..");
 const expectedTools = [
   "codedna_express_genes",
   "codedna_observe_project",
@@ -20,10 +20,12 @@ export interface CodeDnaMcpE2EOptions {
   scenario?: "list_only" | "full_lifecycle";
   dataRoot?: string;
   projectPath?: string;
+  pluginRoot?: string;
 }
 
 export interface CodeDnaMcpE2EResult {
   ok: true;
+  plugin_root: string;
   mcp_server_command: string;
   tools_available: string[];
   tools_called: string[];
@@ -34,6 +36,7 @@ export async function runCodeDnaMcpE2E(
   options: CodeDnaMcpE2EOptions = {}
 ): Promise<CodeDnaMcpE2EResult> {
   const scenario = options.scenario ?? "full_lifecycle";
+  const pluginRoot = resolve(options.pluginRoot ?? defaultPluginRoot);
   const ownedWorkspace = options.dataRoot && (scenario === "list_only" || options.projectPath)
     ? null
     : await mkdtemp(join(tmpdir(), "codedna-mcp-e2e-"));
@@ -81,6 +84,7 @@ export async function runCodeDnaMcpE2E(
     if (scenario === "list_only") {
       return {
         ok: true,
+        plugin_root: pluginRoot,
         mcp_server_command: `${command} ${args.join(" ")}`,
         tools_available: toolsAvailable,
         tools_called: []
@@ -155,6 +159,7 @@ export async function runCodeDnaMcpE2E(
 
     return {
       ok: true,
+      plugin_root: pluginRoot,
       mcp_server_command: `${command} ${args.join(" ")}`,
       tools_available: toolsAvailable,
       tools_called: toolsCalled,
@@ -217,5 +222,9 @@ function stringRecord(value: unknown): Record<string, string> {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(JSON.stringify(await runCodeDnaMcpE2E(), null, 2));
+  const scenario = process.env.CODEDNA_E2E_SCENARIO === "list_only" ? "list_only" : "full_lifecycle";
+  console.log(JSON.stringify(await runCodeDnaMcpE2E({
+    scenario,
+    pluginRoot: process.env.CODEDNA_E2E_PLUGIN_ROOT
+  }), null, 2));
 }

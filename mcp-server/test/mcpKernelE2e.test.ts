@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,28 @@ test("MCP exposes exactly four genetic tools", async () => {
     assert.deepEqual(result.tools_available, [...EXPECTED_TOOLS]);
     assert.equal(result.tools_available.includes("codedna_run_full_workflow"), false);
     assert.deepEqual(result.tools_called, []);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("E2E can target an installed plugin root", async () => {
+  const workspace = await mkdtemp(join(tmpdir(), "codedna-installed-e2e-"));
+  const installedRoot = join(workspace, "installed-plugin");
+  try {
+    await mkdir(join(installedRoot, "mcp-server", "dist"), { recursive: true });
+    await copyFile(join(serverRoot, "..", ".mcp.json"), join(installedRoot, ".mcp.json"));
+    await copyFile(
+      join(serverRoot, "dist", "server.js"),
+      join(installedRoot, "mcp-server", "dist", "server.js")
+    );
+    const result = await runCodeDnaMcpE2E({
+      scenario: "list_only",
+      dataRoot: join(workspace, "data"),
+      pluginRoot: installedRoot
+    });
+    assert.equal(result.plugin_root, resolve(installedRoot));
+    assert.deepEqual(result.tools_available, [...EXPECTED_TOOLS]);
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
